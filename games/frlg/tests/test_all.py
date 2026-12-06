@@ -620,6 +620,24 @@ class TestOCR(unittest.TestCase):
         self.assertEqual([r["text"] for r in recs], ["やせいの ビードルは たおれた!"])
         self.assertEqual(recs[0]["events"][0]["type"], "opp_fainted")
 
+    def test_watcher_recalibrates_by_score(self):
+        """一致度が低い読みでは、画素の取り方のずれを、実際に読んだ一致度で選び直す（2026-12-06 育成22: 外れたずれで
+        「リザードの」が「リザー1Pの」0.79 になり捨てられていた）"""
+        from recognition import ocr
+        import recognition.textwatch as TW
+        w = TW.TextWatcher(write=False, stable_s=0.0)
+        w._off = (0, 2)
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        orig_s, orig_r = ocr.sample_gba, ocr.read_gba
+        try:
+            ocr.sample_gba = lambda fr, rect=None, off=(0, 0): ("g", tuple(off))
+            ocr.read_gba = lambda g, kind="dialog": ("リザードの", 1.0, []) if g[1] == (2, 0) else ("リザー1Pの", 0.79, [])
+            text, score, _ = w._read(frame, np.zeros((160, 240, 3), np.uint8), "battle", True)
+        finally:
+            ocr.sample_gba, ocr.read_gba = orig_s, orig_r
+        self.assertEqual((text, score, w._off), ("リザードの", 1.0, (2, 0)))
+        self.assertEqual(w.recal_log[-1]["to"], (2, 0))
+
     def test_watcher_sequence_log(self):
         """文の時系列: 読みが変わるたびに画像と結果、確定・閉じたの印を残す（同じ読みの繰り返しは残さない）"""
         import tempfile

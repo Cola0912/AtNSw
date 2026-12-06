@@ -51,6 +51,10 @@ SEQ = LOGS / "ocr_seq"
 # 以前は差の平均 1.5 未満だったが、1文字増えても平均は 1.2 ほどしか変わらず、表示途中の古い文を使い続けた
 # （「や」のまま ▼ で確定し、「やせいの 〜は たおれた!」が記録されなかった）。字の線が1画素でも区画に入ると差は 10 前後になる
 SIG_MAX_DIFF = 6
+# 画素の取り方のずれの選び直し: 一致度がこれ未満の読みで、最短この間隔で、次のずれ（撮影画像の画素）を試す
+RECAL_BELOW = 0.95
+RECAL_EVERY_S = 0.5
+RECAL_OFFSETS = tuple((ox, oy) for ox in range(-3, 4) for oy in (-1, 0, 1))
 LEDGER = LOGS / "event_ledger.jsonl"
 TEXT_STATE = LOGS / "text_state.json"
 
@@ -105,6 +109,8 @@ class TextWatcher:
         self._sig = None
         self._last_read = None                # (文, スコア, 行)
         self._off = None
+        self._recal_t = -1e9
+        self.recal_log = deque(maxlen=50)     # ずれを選び直した記録（デバッグ表示・調査用）
         self._lock = threading.RLock()        # 主の処理と見張りのスレッドの両方から呼ばれる
         self._t_start = time.time()
         self._prev_session = self._load_state() if write else None
@@ -185,7 +191,7 @@ class TextWatcher:
         if self._sig is not None and self._last_read is not None and int(np.abs(sig - self._sig).max()) < SIG_MAX_DIFF:
             text, score, lines = self._last_read[:3]
         else:
-            if self._off is None or self.reads % 50 == 0:
+            if self._off is None:
                 self._off = ocr.calibrate_offset(frame) if frame.shape[1] != ocr.GBA_W else (0, 0)
             g = ocr.sample_gba(frame, off=self._off or (0, 0))
             used = box
@@ -193,6 +199,25 @@ class TextWatcher:
             if box == "dialog" and in_battle and score < self.min_score:
                 used = "battle"
                 text, score, lines = ocr.read_gba(g, "battle")
+            if text.strip() and score < RECAL_BELOW and frame.shape[1] != ocr.GBA_W \
+                    and time.monotonic() - self._recal_t >= RECAL_EVERY_S:
+                # 一致度が低い: 画素の取り方のずれを、実際に読んだ一致度で選び直す（2026-12-06 育成22）。
+                # 以前は 50 回読むごとに、文字の無い画面も含めて「くっきり具合」で測り直し、外れたずれに変えることがあった
+                self._recal_t = time.monotonic()
+                best = (score, self._off, g, text, lines)
+                for off in RECAL_OFFSETS:
+                    if off == tuple(self._off or (0, 0)):
+                        continue
+                    g2 = ocr.sample_gba(frame, off=off)
+                    t2, s2, l2 = ocr.read_gba(g2, used)
+                    if t2.strip() and s2 > best[0]:
+                        best = (s2, off, g2, t2, l2)
+                if best[0] >= score + 0.05:
+                    self.recal_log.append({"t": round(time.monotonic(), 3), "from": self._off, "to": best[1],
+                                           "score_from": round(score, 3), "score_to": round(best[0], 3)})
+                    self._seq_note("recal", off_from=list(self.recal_log[-1]["from"] or (0, 0)), off_to=list(best[1]),
+                                   score_from=round(score, 3), score_to=round(best[0], 3))
+                    score, self._off, g, text, lines = best
             self.reads += 1
             self._last_read = (text, score, lines, g, used)
             self._fresh = True
