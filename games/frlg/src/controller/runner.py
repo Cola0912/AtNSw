@@ -160,7 +160,8 @@ class Runner:
         self.text = TextWatcher(path=STREAM if not dry_run else STREAM.with_name("ocr_stream_dry.jsonl"),
                                 ledger=LOGS_DIR / ("event_ledger.jsonl" if not dry_run else "event_ledger_dry.jsonl"),
                                 state_path=LOGS_DIR / ("text_state.json" if not dry_run else "text_state_dry.json"),
-                                sample_dir=None if dry_run else LOGS_DIR / "ocr_samples")
+                                sample_dir=None if dry_run else LOGS_DIR / "ocr_samples",
+                                seq_dir=None if dry_run else LOGS_DIR / "ocr_seq")
         self.text.on_state = self._ocr_state
         self.expect_moves = {}            # レベルで覚えるはずの技（覚える技の表からの予定。文で確かめるまで記録しない）
         # 進化は既定で許す（ユーザーの方針 2026-12-06。ヒトカゲのキャンセルも解禁した）

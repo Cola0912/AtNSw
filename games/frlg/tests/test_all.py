@@ -620,6 +620,30 @@ class TestOCR(unittest.TestCase):
         self.assertEqual([r["text"] for r in recs], ["やせいの ビードルは たおれた!"])
         self.assertEqual(recs[0]["events"][0]["type"], "opp_fainted")
 
+    def test_watcher_sequence_log(self):
+        """文の時系列: 読みが変わるたびに画像と結果、確定・閉じたの印を残す（同じ読みの繰り返しは残さない）"""
+        import tempfile
+        from recognition.textwatch import TextWatcher
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表が無い")
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            w = TextWatcher(path=d / "s.jsonl", ledger=d / "l.jsonl", state_path=d / "st.json", low_dir=d / "low",
+                            sample_dir=None, seq_dir=d / "seq", session_id="S", stable_s=0.0)
+            fid = 0
+            for t, arrow, n in (("や", False, 2), ("やせいの ビードルは たおれた!", True, 3)):
+                fr, h = self._battle_frame(t, arrow)
+                for _ in range(n):
+                    fid += 1
+                    w.update(fr, "battle", gba=h, frame_id=fid)
+            w.update(np.zeros((1080, 1920, 3), np.uint8), "field_or_other", frame_id=fid + 1)
+            idx = [json.loads(x) for x in (d / "seq" / "S" / "index.jsonl").read_text(encoding="utf-8").splitlines()]
+            kinds = [r["kind"] for r in idx]
+            self.assertEqual(kinds, ["read", "read", "commit", "close"])
+            self.assertEqual(idx[1]["arrow"], True)
+            self.assertEqual(idx[2]["events"][0][0], "opp_fainted")
+            self.assertTrue((d / "seq" / "S" / idx[0]["file"]).exists())
+
     def test_watcher_alerts_and_restart(self):
         """表示途中でも安全に関わる文は警戒（alerts）に出す・再起動の直後に同じ文を確定しても出来事を二重に出さない"""
         import tempfile
@@ -635,7 +659,7 @@ class TestOCR(unittest.TestCase):
         self.assertTrue(al and al[0]["provisional"])
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            kw = dict(path=d / "s.jsonl", ledger=d / "l.jsonl", state_path=d / "st.json", low_dir=d / "low", sample_dir=d / "smp", stable_s=0.0)
+            kw = dict(path=d / "s.jsonl", ledger=d / "l.jsonl", state_path=d / "st.json", low_dir=d / "low", sample_dir=d / "smp", seq_dir=d / "seq", stable_s=0.0)
             fr, h = self._battle_frame("バタフリーは\n30 けいけんちを もらった!")
             a = TextWatcher(session_id="A", **kw)
             a.update(fr, "battle", gba=h, frame_id=1)

@@ -46,6 +46,7 @@ from recognition.textfix import correct
 
 STREAM = LOGS / "ocr_stream.jsonl"
 SAMPLES = LOGS / "ocr_samples"
+SEQ = LOGS / "ocr_seq"
 # 読み直さない条件: 文の枠を 60x12 に縮めた見た目で、どの区画の差もこれ未満（2026-12-06 育成21）。
 # 以前は差の平均 1.5 未満だったが、1文字増えても平均は 1.2 ほどしか変わらず、表示途中の古い文を使い続けた
 # （「や」のまま ▼ で確定し、「やせいの 〜は たおれた!」が記録されなかった）。字の線が1画素でも区画に入ると差は 10 前後になる
@@ -77,7 +78,8 @@ def red_arrow(gba, min_px=8):
 
 class TextWatcher:
     def __init__(self, path=STREAM, min_score=0.8, keep=50, write=True, stable_s=0.2, low_dir=LOGS / "ocr_low", low_keep=60,
-                 ledger=LEDGER, state_path=TEXT_STATE, session_id=None, on_state=None, sample_dir=SAMPLES, sample_keep=400):
+                 ledger=LEDGER, state_path=TEXT_STATE, session_id=None, on_state=None, sample_dir=SAMPLES, sample_keep=400,
+                 seq_dir=SEQ, seq_keep=4000):
         self.path = path
         self.min_score = min_score
         self.write = write
@@ -89,6 +91,10 @@ class TextWatcher:
         self.ledger_path, self.state_path = ledger, state_path
         # 確定した文のGBA画像（240x160）と読んだ結果を残す（正解を付けて評価に使う: scripts/ocr_eval.py）
         self.sample_dir, self.sample_keep, self._sample_n = sample_dir, sample_keep, 0
+        # 文の時系列（読みが変わるたびの GBA 画像と結果。捨てた読み・空の枠・確定・閉じたも残す）。
+        # 確定した文だけを残すと、読めなかった文が評価に入らず、結果が実際より良く見えるため（2026-12-06 ユーザーの指示）
+        self.seq_dir, self.seq_keep, self._seq_n, self._seq_key = seq_dir, seq_keep, 0, None
+        self._fresh = False
         self.session_id = session_id or f"{datetime.datetime.now():%Y%m%d%H%M%S}-{os.getpid()}"
         self.on_state = on_state              # 状態が変わったら呼ぶ（デバッグ表示へ送る）。引数は snapshot()
         self.battle_id = None                 # runner が戦闘ごとに設定する
@@ -189,6 +195,7 @@ class TextWatcher:
                 text, score, lines = ocr.read_gba(g, "battle")
             self.reads += 1
             self._last_read = (text, score, lines, g, used)
+            self._fresh = True
         self._sig = sig
         self._last_g = self._last_read[3:5]
         return text, score, lines
@@ -202,7 +209,9 @@ class TextWatcher:
         if gba is None:
             from recognition.localize import to_gba
             gba = to_gba(frame)
+        self._fresh = False
         text, score, lines = self._read(frame, gba, box, in_battle)
+        self._seq_read(text, score, gba, kind, frame_id)
         if text.strip() and 0.5 <= score < 0.9 and self.write and self._low_n < self.low_keep and self.reads % 5 == 0:
             self.low_dir.mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(self.low_dir / f"{datetime.datetime.now():%H%M%S_%f}_{score:.2f}.png"), frame)
@@ -355,7 +364,53 @@ class TextWatcher:
                               "message_id": self.message_id, "partial": partial, "processed": False})
             self._save_state(rec)
             self._save_sample(rec)
+            self._seq_note("commit", text=rec["text"], raw=rec["raw"], ready=reason, partial=partial,
+                           fixes=rec.get("fixes"), dup=dup, events=[[e["type"], e["event_id"]] for e in out_ev])
         return rec
+
+    # ---------- 時系列（評価・実機検証用） ----------
+    def _seq_path(self):
+        d = self.seq_dir / self.session_id
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _seq_line(self, rec):
+        try:
+            with (self._seq_path() / "index.jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+
+    def _seq_read(self, text, score, gba, kind, frame_id):
+        """読み直したとき、読み（文・足切り・▼）が前と変わっていたら、GBA画像と結果を残す"""
+        if not self.write or self.seq_dir is None or not self._fresh or self._last_read is None:
+            return
+        arrow = red_arrow(gba)
+        status = "empty" if not text.strip() else ("rejected" if score < self.min_score else "read")
+        key = (text, status, arrow)
+        if key == self._seq_key:
+            return
+        self._seq_key = key
+        rec = {"t": datetime.datetime.now().isoformat(timespec="milliseconds"), "mono": round(time.monotonic(), 3),
+               "frame_id": frame_id if isinstance(frame_id, (int, str)) else None, "kind": status, "screen": kind,
+               "box": self._last_read[4], "text": text, "score": round(float(score), 3), "arrow": arrow,
+               "message_id": self.message_id, "rev": self._rev, "state": self.state, "battle_id": self.battle_id}
+        if self._seq_n < self.seq_keep:
+            name = f"{self.reads:06d}.png"
+            try:
+                cv2.imwrite(str(self._seq_path() / name), self._last_read[3])
+                rec["file"] = name
+                self._seq_n += 1
+            except Exception:
+                pass
+        self._seq_line(rec)
+
+    def _seq_note(self, kind, **kw):
+        """確定・閉じた などの印（画像なし）"""
+        if not self.write or self.seq_dir is None:
+            return
+        self._seq_line({"t": datetime.datetime.now().isoformat(timespec="milliseconds"), "mono": round(time.monotonic(), 3),
+                        "kind": kind, "message_id": self.message_id, "rev": self._rev, "battle_id": self.battle_id, **kw})
 
     def _save_sample(self, rec):
         """確定した文のGBA画像と読んだ結果を残す（正解はまだ無い。scripts/ocr_eval.py で付ける）"""
@@ -382,10 +437,12 @@ class TextWatcher:
             out = self._commit("next")
         if self._cur is not None:
             self.state = CLOSED
+            self._seq_note("close", reason=reason)
         else:
             self.state = EMPTY
         self._reset_message()
         self._sig = None
+        self._seq_key = None
         if self.state == CLOSED:
             self._notify()
             self.state = EMPTY
