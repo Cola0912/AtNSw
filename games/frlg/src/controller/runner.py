@@ -22,6 +22,7 @@ from battle.data import moves as moves_data
 from navigation.items import approaches, load_collected, mark_collected, pickups
 from navigation.pathfind import Caps, Costs, Options, State, find_route, map_graph
 from recognition.battle import MonRecognizer, caught_mark, encounter_species, hp_fraction, opp_hp_fraction, wild_gender
+from recognition.hpdigits import battle_hp
 from recognition.localize import to_gba
 from recognition.screen import sign_box, text_waiting
 from recognition.textwatch import STREAM, TextWatcher
@@ -110,6 +111,7 @@ class Runner:
         self.ball_floor = 0              # これ以下になったら、捕獲の途中でも投げない（色違い用の予備。ev_train の --ball-reserve）
         self.allow_switch = True         # 弱らせるために手持ちを入れ替えてよい
         self.max_weaken = 3              # 捕まえる前に弱らせる最大の回数
+        self.member_hp_exact = {}        # 種類 -> (いまのHP, 最大HP)。戦闘画面の数字で読めたもの
         self.status_bad = False          # 自分のポケモンが状態異常（まひ・どく など）。回復するまで True
         self.pp_low = 2                  # 主力の攻撃技のPPがこれ以下になったら、倒せなくなる前に回復しに行く
         self.on_wild_result = None       # (種類, "defeated"/"fled") を受け取る
@@ -296,7 +298,8 @@ class Runner:
                           localization=loc, pos=self.pos, facing=self.facing, note=note,
                           in_battle=getattr(ctx, "in_battle", None), active=getattr(ctx, "active", None),
                           wild=getattr(ctx, "mon", None),
-                          party_live={"member_hp": self.member_hp, "last_hp": self.last_hp, "pp": self.pp,
+                          party_live={"member_hp": self.member_hp, "member_hp_exact": self.member_hp_exact,
+                                      "last_hp": self.last_hp, "pp": self.pp,
                                       "healing": self.healing, "status_bad": self.status_bad},
                           text=(self.text.recent(3) if self.text.history else []),
                           timing_ms={"capture": round((t_cap - t_obs) * 1000, 1), "classify": round((t_cls - t_cap) * 1000, 1),
@@ -320,6 +323,21 @@ class Runner:
             if not getattr(self, "_pub_err", False):
                 self._pub_err = True
                 self._log_fn(f"  デバッグ表示への送信で例外（以後は表示しない）: {e!r}")
+
+    def _record_hp_seen(self, species, cur, mx):
+        """戦闘画面の数字で読めた HP を手持ちの記録に残す（最大HP はそのレベルの実数値。個体値を絞るのに使う）"""
+        if self.dry_run:
+            return
+        party = load_party()
+        for p_ in party:
+            if p_["species"] != species:
+                continue
+            new = {"cur": cur, "max": mx, "level": p_.get("level"), "t": time.strftime("%Y-%m-%d %H:%M:%S")}
+            old = p_.get("hp_seen") or {}
+            if (old.get("cur"), old.get("max"), old.get("level")) != (cur, mx, new["level"]):
+                p_["hp_seen"] = new
+                save_party(party)
+            return
 
     def _record_mismatch(self, gba, h, saved, reason):
         """位置の不一致を記録する: 画面・地形画像・差の画像（data/dataset/... _diff.png）と、
@@ -448,10 +466,17 @@ class Runner:
             ctx.log.append({"answer": "はい" if want else "いいえ"})
         elif kind == "battle_menu":
             hp = hp_fraction(self.last_gba)
+            party_ = load_party()
+            act = ctx.active or (party_[0]["species"] if party_ else None)
+            hd = battle_hp(self.last_gba)
+            # HP の数字（日本語版だけ出る「38/ 40」）。バーと大きく食い違うときは読み違いとみなして使わない
+            if hd and (hp is None or abs(hd[0] / hd[1] - hp) <= 0.2):
+                hp = hd[0] / hd[1]
+                if act:
+                    self.member_hp_exact[act] = (hd[0], hd[1])
+                    self._record_hp_seen(act, hd[0], hd[1])
             if hp is not None:
                 self.last_hp = hp
-                party_ = load_party()
-                act = ctx.active or (party_[0]["species"] if party_ else None)
                 if act:
                     self.member_hp[act] = hp
             if ctx.in_battle:
@@ -608,6 +633,9 @@ class Runner:
         inc = incoming_damage(ctx.mon["species"], mid, sp, me["level"], me.get("evs"))
         risk = self.lead_ko_risk if sp == self._main() else self.sub_ko_risk
         mx = my_max_hp_low(sp, me["level"], me.get("evs"))
+        hs = me.get("hp_seen") or {}
+        if hs.get("max") and hs.get("level") == me["level"]:
+            mx = hs["max"]                  # 戦闘画面の数字で見た、このレベルの最大HP（見積もりでなく実数）
         v = self.safety.approve_stay(hp, mx, inc, ko_risk_max=risk)
         try:
             self.tm.battle(phase="stay", species=sp, my_hp=hp, my_max_hp_low=mx, incoming=inc, ko_risk_max=risk,

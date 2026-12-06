@@ -115,7 +115,26 @@ class PartyTool:
         key = lambda p: [(s.get("species"), s.get("level"), s.get("gender")) for s in p["slots"]]  # noqa: E731
         if not ps2 or key(ps) != key(ps2):
             raise Stop(f"手持ち画面の読み取りが2回で合わない: {key(ps)} / {key(ps2) if ps2 else None}")
+        self._save_shot(ps)
         return ps
+
+    def _save_shot(self, ps):
+        """手持ち画面の画像を data/dataset/party_screen/ に残す（HP の数字の位置を合わせるため。2026-12-06 時点で未実装）。
+        data/ は公開リポジトリに入らない。最新の 20 枚だけ残す"""
+        try:
+            import cv2
+            d = DATA / "dataset" / "party_screen"
+            d.mkdir(parents=True, exist_ok=True)
+            stem = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            cv2.imwrite(str(d / f"{stem}_gba.png"), self.crisp())
+            (d / f"{stem}.json").write_text(json.dumps([{k: s_.get(k) for k in ("species", "level", "hp_frac")}
+                                                        for s_ in ps["slots"] if s_.get("present")], ensure_ascii=False),
+                                            encoding="utf-8")
+            for old in sorted(d.glob("*_gba.png"))[:-20]:
+                old.unlink(missing_ok=True)
+                old.with_name(old.name.replace("_gba.png", ".json")).unlink(missing_ok=True)
+        except Exception:
+            pass
 
     # ---------- 入れ替え ----------
     def move_cursor(self, slot):

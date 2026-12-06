@@ -716,6 +716,48 @@ class TestTextWaiting(unittest.TestCase):
             self.assertFalse(sign_box(to_gba(cv2.imread(str(work / name)))), name)
 
 
+class TestHpDigits(unittest.TestCase):
+    """戦闘画面の自分の HP の数字（日本語版の「38/ 40」）"""
+    def _draw(self, text):
+        import numpy as np
+        from recognition.hpdigits import digit_glyphs, BATTLE_HP
+        g = np.full((160, 240, 3), (200, 230, 230), np.uint8)
+        x0, x1, y0 = BATTLE_HP
+        gl = dict(digit_glyphs())
+        x = x0 + 4
+        for ch in text:
+            if ch in gl:
+                g[y0:y0 + 6, x:x + 7][gl[ch]] = (60, 60, 60)
+            elif ch == "/":
+                for i in range(6):
+                    g[y0 + 5 - i, x + i // 2 + 1] = (60, 60, 60)
+            x += 8
+        return g
+
+    def test_synthetic(self):
+        from recognition.hpdigits import battle_hp
+        self.assertEqual(battle_hp(self._draw("38/ 40"))[:2], (38, 40))
+        self.assertEqual(battle_hp(self._draw(" 9/ 22"))[:2], (9, 22))
+        self.assertEqual(battle_hp(self._draw("17/ 51"))[:2], (17, 51))
+        import numpy as np
+        self.assertIsNone(battle_hp(np.full((160, 240, 3), 200, np.uint8)))      # 数字が無い
+
+    def test_real_screens(self):
+        import cv2
+        from recognition.hpdigits import battle_hp
+        cases = {"near_threshold/20261206_163337_000003243a300141": (38, 40),
+                 "near_threshold/20261206_163925_10501b1312153e0e": (44, 46),
+                 "near_threshold/20261206_203227_50501b0331353e0e": (9, 22)}
+        n = 0
+        for f, want in cases.items():
+            p = ROOT / "data" / "dataset" / f"{f}_gba.png"
+            if p.exists():
+                self.assertEqual(battle_hp(cv2.imread(str(p)))[:2], want, f)
+                n += 1
+        if not n:
+            self.skipTest("実機の画面が無い")
+
+
 class TestBorder(unittest.TestCase):
     """マップの外は境界ブロックで埋める（fieldmap.c GetBorderBlockAt: border[(x mod 幅) + (y mod 高さ) * 幅]）"""
     def test_border_canvas_phase(self):

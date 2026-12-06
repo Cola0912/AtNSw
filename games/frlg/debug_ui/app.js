@@ -274,8 +274,12 @@ function maxHp(p, evHp) {
   if (!b || !p.level) return null;
   const f = (iv, lv, ev) => Math.floor((2 * b + iv + Math.floor(ev / 4)) * lv / 100) + lv + 10;
   let ivs = [...Array(32).keys()];
-  const seen = p.stats_seen && p.stats_seen.HP, sl = p.stats_seen_level;
-  if (seen && sl) {
+  // 戦闘画面の数字で、いまのレベルの最大HPを見ていれば、それが答え
+  if (p.hp_seen && p.hp_seen.max && p.hp_seen.level === p.level) return { lo: p.hp_seen.max, hi: p.hp_seen.max };
+  const obs = [];
+  if (p.stats_seen && p.stats_seen.HP && p.stats_seen_level) obs.push([p.stats_seen.HP, p.stats_seen_level]);
+  if (p.hp_seen && p.hp_seen.max && p.hp_seen.level) obs.push([p.hp_seen.max, p.hp_seen.level]);
+  for (const [seen, sl] of obs) {
     const ok = ivs.filter((iv) => [0, 1, 2, 3].some((e) => f(iv, sl, Math.max(0, evHp - e * 4)) === seen));
     if (ok.length) ivs = ok;
   }
@@ -303,6 +307,11 @@ function renderParty() {
       const m = Math.round((mx.lo + mx.hi) / 2);
       const cur = hp == null ? "?" : Math.max(hp > 0 ? 1 : 0, Math.round(hp * m));
       num = `${mx.lo === mx.hi ? "" : "約"}${cur}/${mx.lo === mx.hi ? mx.lo : m}`;
+    }
+    // 戦闘画面の数字で読めた HP（いまの割合と合っているときだけ。回復などで変わったら使わない）
+    const ex = live.member_hp_exact && live.member_hp_exact[p.species];
+    if (ex && hp != null && Math.abs(ex[0] / ex[1] - hp) < 0.01) {
+      num = `${ex[0]}/${ex[1]}`;
     }
     const col = hp == null ? null : hp > 0.5 ? UIC.hp.green : hp > 0.2 ? UIC.hp.yellow : UIC.hp.red;
     const g = p.gender === "M" ? '<span class="m">♂</span>' : p.gender === "F" ? '<span class="f">♀</span>' : "";
