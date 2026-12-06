@@ -221,7 +221,11 @@ def main(argv=None):
     try:
         if where:
             from controller.runner import Ctx
-            runner.wait_field(Ctx(), prior=[where])
+            exp = None
+            if a.start and len(a.start.split(",")) >= 3:
+                sm, sx, sy = a.start.split(",")[:3]
+                exp = (sm, int(sx), int(sy))      # 実機でも座標が分かっていれば、その近くの一致を優先する
+            runner.wait_field(Ctx(), prior=[where], expect=exp)
         if a.heal_first:
             log("最初に回復する（HPが分からないため）")
             runner.heal(gs)

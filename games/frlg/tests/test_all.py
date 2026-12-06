@@ -734,9 +734,10 @@ class TestLowAccept(unittest.TestCase):
         self.assertTrue(r._low_accept_ok(h, hits, ("MAP_VIRIDIAN_FOREST", 5, 10)))
         r.pos = None
         self.assertFalse(r._low_accept_ok(h, hits, None))
-        # 始め（位置が分からない）で、指定されたマップと同じなら採る
-        self.assertTrue(r._low_accept_ok(h, hits, None, prior=["MAP_VIRIDIAN_FOREST"]))
-        self.assertFalse(r._low_accept_ok(h, hits, None, prior=["MAP_ROUTE2"]))
+        # 始め（位置が分からない）は、マップの名前だけでは採らない（似た別のマスを採ってしまう）
+        self.assertFalse(r._low_accept_ok(h, hits, None, prior=["MAP_VIRIDIAN_FOREST"]))
+        # 座標つきの開始位置（--start）の近くなら採る
+        self.assertTrue(r._low_accept_ok(h, hits, ("MAP_VIRIDIAN_FOREST", 5, 13)))
 
 
 class TestMenus(unittest.TestCase):

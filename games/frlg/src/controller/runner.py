@@ -34,7 +34,7 @@ STILL_OFFSET = 3             # マス揃いからのずれ（px）がこれ以�
 # 一致度が FIELD_ACCEPT に届かなくても、続きの位置（直前の位置・行き先の近く、同じマップ）で、
 # 別のマップの候補より大きく高ければフィールドとみなす（実機: トキワの森の北の入口で 0.63、2番目の別マップは 0.26）
 LOW_ACCEPT = 0.55
-LOW_MARGIN = 0.25
+LOW_MARGIN = 0.15            # 森の中は別マップ（きのみのもり 0.42）も似る。実機の森の北: 0.625 と 0.418
 LOW_NEAR = 3                 # 直前の位置・行き先からのマス数
 STEP_MS = 267               # 1マス歩く時間（16フレーム、59.73fps）
 STEP_EXACT = 16 / 59.7275 * 1000   # 続けて歩くときの1マスの時間（ms）。予約入力の切り替え時刻の計算に使う
@@ -211,8 +211,8 @@ class Runner:
     def _low_accept_ok(self, h, hits, expect, prior=()):
         """一致度の低い最良の候補 h を採ってよいか: 直前の位置か行き先と同じマップで LOW_NEAR マス以内、
         かつ別のマップの最良の候補より LOW_MARGIN 以上高い。
-        まだ位置が分からない始めだけは、指定されたマップ（--where などの prior）と同じなら続きの位置とみなす"""
-        near = self.pos is None and not expect and h.map_id in (prior or ())
+        マップの名前だけ（--where）では採らない（森の中など、似た別のマスを採ってしまう）。始めは --start で座標を与える"""
+        near = False
         for e in (expect, self.pos):
             if e and e[0] == h.map_id and abs(e[1] - h.x) + abs(e[2] - h.y) <= LOW_NEAR:
                 near = True
