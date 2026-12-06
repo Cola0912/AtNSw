@@ -258,11 +258,13 @@ const SLOT = [
     bar: [368, 36 + 48 * i], hp: [400, 44 + 48 * i] })),
 ];
 const cancelSet = () => new Set((S.frame?.state?.cancel_evolution) || ["SPECIES_CHARMANDER"]);
-let partyHtml = "", trainHtml = "";
+let partyHtml = "";
 function renderParty() {
   const party = (S.records.party || []).slice(0, 6), tally = S.records.tally || {};
   collectHp(party);
-  const active = S.frame?.active;
+  // 場のポケモン: runner の値。無ければ直近60秒の戦闘AIの判断にあるもの
+  const bm = S.battle && !S.battle.phase ? S.battle.move : null;
+  const active = S.frame?.active || (bm && bm.t && Date.now() / 1000 - bm.t < 60 && S.frame?.in_battle ? bm.active : null);
   const live = S.frame?.party_live || {};
   const states = SLOT.map((_, i) => {
     const p = party[i];
@@ -283,36 +285,40 @@ function renderParty() {
     if (col) h += `<div class="hpf" style="left:${L.bar[0]}px;top:${L.bar[1]}px;width:${Math.round(96 * hp)}px"><i style="background:${col[0]}"></i><b style="background:${col[1]}"></b></div>`;
     h += `<div class="t hpt" style="left:${L.hp[0]}px;top:${L.hp[1]}px">${hp == null ? "HP ?" : faint ? "ひんし" : pct(hp)}</div>`;
   });
-  // 下の文の窓: 努力値の進み具合（ゲームの「ポケモンを えらんでください」の場所）
+  // 空いている左下に、場のポケモン（いなければ育成中のポケモン）の技と PP
+  const cancel = cancelSet();
+  const ppOf = (p, i) => { const l = live.pp && live.pp[p.species]; return l ? l[i] : (p.pp ? p.pp[i] : null); };
+  const isLow = (cur, mx) => cur != null && mx && cur <= Math.max(2, mx * 0.2);
+  party.forEach((p, i) => {                     // 技の PP が少ないポケモンは枠に印
+    if ((p.moves || []).some((m, j) => isLow(ppOf(p, j), NAMES.pp[m]))) {
+      const L = SLOT[i]; h += `<div class="tagx" style="left:${L.g[0] + 22}px;top:${L.g[1] + 1}px">PP少</div>`;
+    }
+  });
+  const focus = party.find((p) => p.species === active) || party.find((p) => p.species === (tally.mon || S.frame?.state?.main)) || party[0];
+  if (focus) {
+    const mv = (focus.moves || []).map((m, i) => {
+      const cur = ppOf(focus, i), mx = NAMES.pp[m];
+      return `<div>${esc(sp(m))}<span class="pp${isLow(cur, mx) ? " low" : ""}">${cur ?? "?"}/${mx ?? "?"}</span></div>`;
+    }).join("");
+    h += `<div class="win mvbox"><b>${esc(sp(focus.species))}のわざ${focus.species === active ? "（場）" : ""}</b>${mv}</div>`;
+  }
+  // 下の文の窓: 努力値の進み具合と、これからの進化
   const ev = tally.ev || {};
   let msg = "努力値の記録なし";
   if (tally.mon) {
     const total = Object.values(ev).reduce((a, b) => a + b, 0);
     const off = Object.entries(ev).filter(([k]) => k !== "SpAttack" && k !== "Speed").reduce((a, [, v]) => a + v, 0);
-    msg = `${esc(sp(tally.mon))}の努力値　とくこう ${ev.SpAttack || 0}/252　すばやさ ${ev.Speed || 0}/252<br>`
-        + `<small>ほかの能力 ${off}　残り ${510 - total}（HP ${ev.HP || 0} こう ${ev.Attack || 0} ぼう ${ev.Defense || 0} とくぼう ${ev.SpDefense || 0}）</small>`;
+    msg = `${esc(sp(tally.mon))}の努力値　とくこう ${ev.SpAttack || 0}/252　すばやさ ${ev.Speed || 0}/252`
+        + `<br><small>ほか ${off}　残り ${510 - total}（HP ${ev.HP || 0} こう ${ev.Attack || 0} ぼう ${ev.Defense || 0} とくぼう ${ev.SpDefense || 0}）</small>`;
   }
+  const evos = party.filter((p) => NAMES.evo_level[p.species]).map((p) =>
+    `${esc(sp(p.species))} Lv${NAMES.evo_level[p.species]}${cancel.has(p.species) ? '<span class="fail">キャンセル</span>' : '<span class="ok">進化</span>'}`);
+  if (evos.length) msg += `<br><small>進化: ${[...new Set(evos)].join("　")}</small>`;
+  if (live.status_bad) msg += `<br><span class="fail">状態異常あり → 回復しに行く</span>`;
   h += `<div class="msg">${msg}</div><div class="btn2">ボール ×${tally.balls ?? "?"}</div></div>`;
   if (h !== partyHtml) { $("party").innerHTML = h; partyHtml = h; }
   const srcs = party.map((p) => hpSeen[p.species]).filter(Boolean).sort((a, b) => b.t - a.t);
   $("partyNote").textContent = srcs.length ? `HP: ${srcs[0].src}（${hhmmss(srcs[0].t)}）` : "";
-
-  // わざ・PP・進化
-  const cancel = cancelSet();
-  let w = "";
-  if (live.status_bad) w += `<div class="win fail">状態異常あり（文で読んだ）→ 回復しに行く</div>`;
-  for (const p of party) {
-    const lpp = live.pp && live.pp[p.species];
-    const mv = (p.moves || []).map((m, i) => {
-      const cur = lpp ? lpp[i] : (p.pp ? p.pp[i] : null), mx = NAMES.pp[m];
-      const low = cur != null && mx && cur <= Math.max(2, mx * 0.2);
-      return `<div>${esc(sp(m))}<span class="pp${low ? " low" : ""}">${cur ?? "?"}/${mx ?? "?"}</span></div>`;
-    }).join("");
-    const el = NAMES.evo_level[p.species];
-    const evo = el ? `<small>Lv${el}で進化 → ${cancel.has(p.species) ? '<span class="fail">キャンセル</span>' : '<span class="ok">させる</span>'}</small>` : "";
-    w += `<div class="win"><div class="hd"><span class="ic" style="background-image:url('/ui/icon/${p.species}.png')"></span>${esc(sp(p.species))} Lv${p.level ?? "?"}<span style="margin-left:auto">${evo}</span></div><div class="mv">${mv}</div></div>`;
-  }
-  if (w !== trainHtml) { $("train").innerHTML = w || "記録なし"; trainHtml = w; }
 }
 
 function renderBattle() {
