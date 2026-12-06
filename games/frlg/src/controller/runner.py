@@ -192,7 +192,7 @@ class Runner:
                 # → 歩いた結果として予想位置を採る
                 h = type(h)(e[0], e[1], e[2], sc, (0, -1))
                 break
-        if h and not strict and LOW_ACCEPT <= h.score < FIELD_ACCEPT and self._low_accept_ok(h, hits, expect):
+        if h and not strict and LOW_ACCEPT <= h.score < FIELD_ACCEPT and self._low_accept_ok(h, hits, expect, prior):
             self.log(f"  位置の一致が低い（{h.score:.2f}）が、続きの位置で別のマップより十分高いのでフィールドとみなす: "
                      f"{h.map_id} ({h.x}, {h.y})")
             h = type(h)(h.map_id, h.x, h.y, FIELD_ACCEPT, h.offset)
@@ -208,10 +208,11 @@ class Runner:
             return "field", h
         return "unknown", h
 
-    def _low_accept_ok(self, h, hits, expect):
+    def _low_accept_ok(self, h, hits, expect, prior=()):
         """一致度の低い最良の候補 h を採ってよいか: 直前の位置か行き先と同じマップで LOW_NEAR マス以内、
-        かつ別のマップの最良の候補より LOW_MARGIN 以上高い"""
-        near = False
+        かつ別のマップの最良の候補より LOW_MARGIN 以上高い。
+        まだ位置が分からない始めだけは、指定されたマップ（--where などの prior）と同じなら続きの位置とみなす"""
+        near = self.pos is None and not expect and h.map_id in (prior or ())
         for e in (expect, self.pos):
             if e and e[0] == h.map_id and abs(e[1] - h.x) + abs(e[2] - h.y) <= LOW_NEAR:
                 near = True

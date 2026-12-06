@@ -734,6 +734,9 @@ class TestLowAccept(unittest.TestCase):
         self.assertTrue(r._low_accept_ok(h, hits, ("MAP_VIRIDIAN_FOREST", 5, 10)))
         r.pos = None
         self.assertFalse(r._low_accept_ok(h, hits, None))
+        # 始め（位置が分からない）で、指定されたマップと同じなら採る
+        self.assertTrue(r._low_accept_ok(h, hits, None, prior=["MAP_VIRIDIAN_FOREST"]))
+        self.assertFalse(r._low_accept_ok(h, hits, None, prior=["MAP_ROUTE2"]))
 
 
 class TestMenus(unittest.TestCase):
