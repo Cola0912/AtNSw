@@ -143,21 +143,55 @@ def fg_mask(band):
     return d > 0.7 * m
 
 
-def match_cell(cell, font, shifts=True):
-    """cell（bool 12x10）を字形と照合して (文字, スコア)。スコアは一致率（Dice係数）"""
+class Cell(tuple):
+    """読んだ1文字。(文字, スコア) の2つ組として扱える（従来どおり ch, s = cell で分けられる）。
+    ほかに x（GBA の左端）・w（幅）・cands（候補 [(文字, スコア)] 上位3つ）・margin（第1候補と第2候補のスコアの差）を持つ"""
+
+    def __new__(cls, ch, s, x=None, w=None, cands=None):
+        obj = tuple.__new__(cls, (ch, s))
+        obj.x, obj.w = x, w
+        obj.cands = cands or [(ch, s)]
+        obj.margin = (cands[0][1] - cands[1][1]) if cands and len(cands) > 1 else None
+        return obj
+
+    def to_dict(self, y=None):
+        d = {"ch": self[0], "s": round(float(self[1]), 3), "x": self.x, "w": self.w,
+             "cands": [[c, round(float(v), 3)] for c, v in self.cands]}
+        if self.margin is not None:
+            d["margin"] = round(float(self.margin), 3)
+        if y is not None:
+            d["y"] = y
+        return d
+
+
+def match_cell_k(cell, font, shifts=True, k=3):
+    """cell（bool 12x10）を字形と照合し、候補の上位 k 個 [(文字, スコア)] を返す（スコアの高い順）。
+    スコアは一致率（Dice係数。確率ではない）。±1画素のずれは文字ごとに最もよく合うものを採る"""
     if cell.sum() < 2:
-        return " ", 1.0
+        return [(" ", 1.0)]
     chars, stacks = _glyph_stack(font)
     a = cell.astype(np.float32).ravel()
     na = a.sum()
     best = None
     for st, ss in (stacks if shifts else stacks[4:5]):
         dice = 2 * (st @ a) / (ss + na)
-        i = int(dice.argmax())
-        if best is None or dice[i] > best[1]:
-            best = (chars[i], float(dice[i]))
-    ch, s = best
-    return _PREFER.get(ch, ch), s
+        best = dice if best is None else np.maximum(best, dice)
+    idx = np.argsort(-best)
+    out, seen = [], set()
+    for i in idx:
+        ch = _PREFER.get(chars[i], chars[i])
+        if ch in seen:
+            continue
+        seen.add(ch)
+        out.append((ch, float(best[i])))
+        if len(out) >= k:
+            break
+    return out
+
+
+def match_cell(cell, font, shifts=True):
+    """cell（bool 12x10）を字形と照合して (文字, スコア)。スコアは一致率（Dice係数）"""
+    return match_cell_k(cell, font, shifts, k=1)[0]
 
 
 def read_cells(mask, x0, pitch, n, y0, font, shifts=True):
@@ -195,19 +229,23 @@ def _narrow_stack():
     return chars, stacks
 
 
-def match_narrow(cell):
+def match_narrow_k(cell, k=3):
+    """幅の狭い数字の候補の上位 k 個 [(文字, スコア)]"""
     if cell.sum() < 2:
-        return " ", 0.0
+        return [(" ", 0.0)]
     chars, stacks = _narrow_stack()
     a = cell.astype(np.float32).ravel()
     na = a.sum()
-    best = (" ", 0.0)
+    best = None
     for st, ss in stacks:
         dice = 2 * (st @ a) / (ss + na)
-        i = int(dice.argmax())
-        if dice[i] > best[1]:
-            best = (chars[i], float(dice[i]))
-    return best
+        best = dice if best is None else np.maximum(best, dice)
+    idx = np.argsort(-best)[:k]
+    return [(chars[i], float(best[i])) for i in idx]
+
+
+def match_narrow(cell):
+    return match_narrow_k(cell, k=1)[0]
 
 
 def read_adaptive(mask, x0, pitch, x_end, y0, font):
@@ -224,25 +262,31 @@ def read_adaptive(mask, x0, pitch, x_end, y0, font):
         gap = nxt - x
         if gap >= 4:
             # 空白: 空いた幅をマスの数に直す（半マスより狭ければ空白とは数えない）
-            out.extend([(" ", 1.0)] * int(round(gap / pitch)))
+            n_sp = int(round(gap / pitch))
+            for k in range(n_sp):
+                out.append(Cell(" ", 1.0, x=x + k * pitch, w=pitch))
         # 文字の左端は、インクの最初の列から 0〜3 画素左。その範囲で最も合う位置を採る
         best = None
         for xs in range(max(x0, nxt - 3), nxt + 1):
             c = band[:, xs:xs + GLYPH_W]
             if c.shape[1] == GLYPH_W:
-                r = match_cell(c, font)
-                if best is None or r[1] > best[2]:
-                    best = (xs, r[0], r[1], pitch)
+                cands = match_cell_k(c, font)
+                if best is None or cands[0][1] > best[2]:
+                    best = (xs, cands[0][0], cands[0][1], pitch, cands)
             c6 = band[:, xs:xs + NARROW_W]
             # 右隣（6画素目以降）にインクが無いか、次の文字が始まる形なら、幅の狭い数字として照合する
             if c6.shape[1] == NARROW_W:
-                ch, sc = match_narrow(c6)
+                nc = match_narrow_k(c6)
+                ch, sc = nc[0]
                 if ch != " " and (best is None or sc > best[2] + 0.05):
-                    best = (xs, ch, sc, NARROW_W)
+                    # 日本語の字形の候補も並べておく（数字と記号・カナの取り違えを後で見られるように）
+                    merged = sorted(nc + [cd for cd in (best[4] if best else []) if cd[0] not in dict(nc)],
+                                    key=lambda v: -v[1])[:3]
+                    best = (xs, ch, sc, NARROW_W, merged)
         if best is None:
             break
-        xs, ch, sc, adv = best
-        out.append((_PREFER.get(ch, ch), sc))
+        xs, ch, sc, adv, cands = best
+        out.append(Cell(_PREFER.get(ch, ch), sc, x=xs, w=adv, cands=cands))
         x = xs + adv
     return out
 
@@ -280,30 +324,70 @@ def fit_line(mask, x_range, fonts=FONTS, pitches=(10, 11, 12), y_range=range(0, 
 # 戦闘: 白線の内側（紺地）x 10..230, y 120..153。1行目 y=122、2行目 y=138 前後
 BOXES = {
     "dialog": {"lines": [(119, 136), (135, 152)], "x": (14, 228)},
-    "battle": {"lines": [(120, 137), (136, 153)], "x": (11, 229)},
+    # 戦闘の文は normal の字形だけ（話し手の性別で変わるのは会話だけ。候補を絞ると速く、取り違えも減る）
+    "battle": {"lines": [(120, 137), (136, 153)], "x": (11, 229), "fonts": ("normal",)},
     # 戦闘の「〜は どうする?」: 右半分に たたかう/バッグ… の枠があるので左だけ
-    "battle_menu": {"lines": [(120, 137), (136, 153)], "x": (11, 134)},
+    "battle_menu": {"lines": [(120, 137), (136, 153)], "x": (11, 134), "fonts": ("normal",)},
     # ポケモンの情報（つよさをみる）1ページ目の「トレーナーメモ」。1行目に「〜なせいかく Lv5のとき」（2026-12-06 実機）
-    "memo": {"lines": [(117, 134), (131, 148)], "x": (14, 230)},
+    "memo": {"lines": [(117, 134), (131, 148)], "x": (14, 230), "fonts": ("normal",)},
 }
 
+# 行の読み取りの結果の控え（2値化した行が前と同じなら読み直さない。1行目が同じで2行目だけ表示中のときに効く）
+_LINE_CACHE = {}
+_LINE_CACHE_MAX = 512
+cache_stats = {"hit": 0, "miss": 0}
 
-def read_box(gba, kind="dialog", fonts=FONTS, min_score=0.6):
-    """メッセージ枠の文字を行ごとに読む。戻り値 [{"text", "score", "font", "pitch", "x0"}]"""
+
+def _fit_line_cached(mask, x_range, fonts, y_range):
+    key = (mask.shape, np.packbits(mask).tobytes(), tuple(x_range), tuple(fonts), y_range.start, y_range.stop)
+    r = _LINE_CACHE.get(key)
+    if r is not None:
+        cache_stats["hit"] += 1
+        return r
+    cache_stats["miss"] += 1
+    r = fit_line(mask, x_range, fonts=fonts, y_range=y_range)
+    if len(_LINE_CACHE) >= _LINE_CACHE_MAX:
+        _LINE_CACHE.pop(next(iter(_LINE_CACHE)))
+    _LINE_CACHE[key] = r
+    return r
+
+
+def read_box(gba, kind="dialog", fonts=None, min_score=0.6):
+    """メッセージ枠の文字を行ごとに読む。戻り値 [{"text", "score", "font", "pitch", "x0", "y", "cells"}]。
+    cells は読んだ文字（Cell: 文字・スコア・位置・候補）。スコアが min_score 未満の文字は text では "?" になる"""
     spec = BOXES[kind]
+    fonts = fonts or spec.get("fonts", FONTS)
     out = []
     xa, xb = spec["x"]
     for (ya, yb) in spec["lines"]:
         # 2値化は枠の内側だけで行う（枠の外の地図の色が混ざると、文字が「最も遠い色」でなくなる）
         mask = np.zeros((yb - ya, gba.shape[1]), dtype=bool)
         mask[:, xa:xb] = fg_mask(gba[ya:yb, xa:xb])
-        r = fit_line(mask, spec["x"], fonts=fonts, y_range=range(0, yb - ya - GLYPH_H + 1))
+        r = _fit_line_cached(mask, spec["x"], fonts, range(0, yb - ya - GLYPH_H + 1))
         if r is None:
-            out.append({"text": "", "score": 1.0})
+            out.append({"text": "", "score": 1.0, "cells": []})
             continue
         sc, font, p, x0, y0, cells = r
         text = "".join(ch if (ch == " " or s >= min_score) else "?" for ch, s in cells).rstrip()
-        out.append({"text": text, "score": round(sc, 3), "font": font, "pitch": p, "x0": x0, "y": ya + y0})
+        out.append({"text": text, "score": round(sc, 3), "font": font, "pitch": p, "x0": x0, "y": ya + y0,
+                    "cells": list(cells[:len(text)])})
+    return out
+
+
+def line_chars(lines):
+    """read_box の行 → 文（行を改行でつないだもの）の1文字ずつに対応する詳細 [dict or None]（改行は None）"""
+    out = []
+    first = True
+    for ln in lines:
+        if not ln.get("text"):
+            continue
+        if not first:
+            out.append(None)
+        first = False
+        for c, ch in zip(ln.get("cells", []), ln["text"]):
+            d = c.to_dict(y=ln.get("y")) if isinstance(c, Cell) else {"ch": ch}
+            d["ch"] = ch           # "?" に置き換えた文字は "?" のまま（候補は cands に残る）
+            out.append(d)
     return out
 
 

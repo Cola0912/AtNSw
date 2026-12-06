@@ -187,3 +187,7 @@ body.phone #ctl button { padding: 8px 12px; font-size: 14px; }
 /* ブラウザー（幅 1000px 以上）: 一番上に停止・再開、その下に表示の切り替え、右の列は少し下げる */
 body.web:not(.phone) #modes { top: 28px; }
 body.web:not(.phone) #side, body.web:not(.phone) #detailBox { top: 52px; height: 664px; }
+/* OCR詳細: 文字ごとの表（字・一致度・差・候補） */
+table.chars { width: auto; font-size: 11px; margin-top: 4px; display: block; overflow-x: auto; white-space: nowrap; }
+table.chars th { text-align: left; padding-right: 6px; color: #9ab; font-weight: normal; }
+table.chars td { padding: 0 3px; text-align: center; min-width: 14px; }

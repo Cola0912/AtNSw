@@ -546,10 +546,86 @@ class TestOCR(unittest.TestCase):
         fr = np.zeros((1080, 1920, 3), np.uint8)
         fr[0:1040, 180:1740] = cv2.resize(h, (1560, 1040), interpolation=cv2.INTER_NEAREST)
         w = TextWatcher(write=False, stable_s=0.0)
-        self.assertIsNone(w.update(fr, "battle", gba=h))
-        rec = w.update(fr, "battle", gba=h)
+        self.assertIsNone(w.update(fr, "battle", gba=h, frame_id=1))
+        self.assertEqual(w.state, "TYPING")
+        self.assertIsNone(w.update(fr, "battle", gba=h, frame_id=1))   # 同じ撮影を2回読んだだけでは確定しない
+        rec = w.update(fr, "battle", gba=h, frame_id=2)
         self.assertEqual(rec["events"][0]["type"], "fled")
-        self.assertIsNone(w.update(fr, "battle", gba=h))       # 同じ文は1回だけ
+        self.assertEqual((rec["ready"], w.state), ("stable", "COMMITTED"))
+        self.assertTrue(rec["events"][0]["event_id"].startswith(w.session_id + ":"))
+        self.assertIsNone(w.update(fr, "battle", gba=h, frame_id=3))   # 同じ文は1回だけ
+
+    @staticmethod
+    def _battle_frame(text, arrow=False):
+        import cv2
+        from recognition import ocr
+        g = np.full((160, 240, 3), (90, 70, 40), np.uint8)
+        h = ocr.render_text(g.copy(), text, "battle")
+        if arrow:
+            h[142:146, 157:165] = (40, 40, 230)      # 送りの赤い▼（実機: x 157..164, y 142..145）
+        fr = np.zeros((1080, 1920, 3), np.uint8)
+        fr[0:1040, 180:1740] = cv2.resize(h, (1560, 1040), interpolation=cv2.INTER_NEAREST)
+        return fr, h
+
+    def test_watcher_states(self):
+        """表示途中（TYPING）→ 一時的に安定（STABLE）→ 別の文へ切り替わって確定（next、途中まで = partial）・▼で確定（arrow）・選択肢で確定（choice）"""
+        from recognition.textwatch import TextWatcher
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表が無い")
+        w = TextWatcher(write=False, stable_s=0.0)
+        fr, h = self._battle_frame("バタフリーは\nねんりきを おぼえ")
+        self.assertIsNone(w.update(fr, "battle", gba=h, frame_id=1))
+        self.assertIsNone(w.update(fr, "battle", gba=h, frame_id=2))
+        self.assertEqual(w.state, "STABLE")                     # 文末が「!」でなく▼も無い → まだ確定しない
+        self.assertEqual(w.pop_events(), [])
+        fr2, h2 = self._battle_frame("うまく にげきれた!")
+        rec = w.update(fr2, "battle", gba=h2, frame_id=3)       # 別の文へ → 前の文を確定（途中まで）
+        self.assertEqual((rec["ready"], rec["partial"]), ("next", True))
+        self.assertEqual([e["type"] for e in rec["events"]], ["learned"])
+        self.assertEqual(rec["message_id"] + 1, w.message_id)
+        # ▼ が出ていれば、文末が「!」でなくても表示し終わったとみなす（▼ を2回の撮影で見る）
+        w2 = TextWatcher(write=False, stable_s=10.0)
+        fr3, h3 = self._battle_frame("バタフリーは\n30 けいけんちを もらった", arrow=True)
+        self.assertIsNone(w2.update(fr3, "battle", gba=h3, frame_id=1))
+        rec = w2.update(fr3, "battle", gba=h3, frame_id=2)
+        self.assertEqual(rec["ready"], "arrow")
+        self.assertEqual(rec["events"][0]["num"], 30)
+        # はい/いいえ が出ていれば確定（choice）
+        w3 = TextWatcher(write=False, stable_s=0.0)
+        fr4, h4 = self._battle_frame("それでは…… しびれごなを\nおぼえるのを あきらめますか")
+        w3.update(fr4, "yesno", gba=h4, frame_id=1)
+        rec = w3.update(fr4, "yesno", gba=h4, frame_id=2)
+        self.assertEqual((rec["ready"], rec["events"][0]["type"]), ("choice", "giveup_q"))
+
+    def test_watcher_alerts_and_restart(self):
+        """表示途中でも安全に関わる文は警戒（alerts）に出す・再起動の直後に同じ文を確定しても出来事を二重に出さない"""
+        import tempfile
+        from pathlib import Path
+        from recognition.textwatch import TextWatcher
+        w = TextWatcher(write=False, stable_s=10.0)
+        fr, h = self._battle_frame("リザードは どくを")
+        w.update(fr, "battle", gba=h, frame_id=1)
+        fr, h = self._battle_frame("リザードは どくを あびた")
+        w.update(fr, "battle", gba=h, frame_id=2)
+        self.assertEqual(w.pop_events(), [])                    # まだ確定していない（記録は更新しない）
+        al = w.pop_alerts()
+        self.assertTrue(al and al[0]["provisional"])
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            kw = dict(path=d / "s.jsonl", ledger=d / "l.jsonl", state_path=d / "st.json", low_dir=d / "low", stable_s=0.0)
+            fr, h = self._battle_frame("バタフリーは\n30 けいけんちを もらった!")
+            a = TextWatcher(session_id="A", **kw)
+            a.update(fr, "battle", gba=h, frame_id=1)
+            r1 = a.update(fr, "battle", gba=h, frame_id=2)
+            self.assertEqual(r1["events"][0]["type"], "exp")
+            a.mark_processed(r1["events"][0])
+            b = TextWatcher(session_id="B", **kw)                # 再起動（同じ文がまだ画面にある）
+            b.update(fr, "battle", gba=h, frame_id=3)
+            r2 = b.update(fr, "battle", gba=h, frame_id=4)
+            self.assertEqual(r2["dup_of_previous_session"], "A")
+            self.assertEqual(r2["events"], [])
+            led = [json.loads(x) for x in (d / "l.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([x.get("processed") for x in led], [False, True])
 
 
 class TestBattleRules(unittest.TestCase):
@@ -897,7 +973,12 @@ class TestTrainee(unittest.TestCase):
         ctx.evo_uid = "SPECIES_METAPOD"
         r._party_evolve("SPECIES_METAPOD", "SPECIES_BUTTERFREE")
         self.assertEqual([p_["uid"] for p_ in party], ["SPECIES_BUTTERFREE#2", "SPECIES_CHARMELEON", "SPECIES_BUTTERFREE"])
-        self.assertEqual(party[0]["moves"][-1], "MOVE_CONFUSION")             # 進化先が Lv10 で覚える技（技が3つなので問いなし）
+        # 進化先が Lv10 で覚える技は予定だけ（レベルや進化だけで覚えたと断定しない。次期開発指示 1.3）
+        self.assertEqual(party[0]["moves"][-1], "MOVE_HARDEN")
+        self.assertEqual(r.expect_moves["SPECIES_BUTTERFREE#2"], ["MOVE_CONFUSION"])
+        r._party_learn("SPECIES_BUTTERFREE#2", "MOVE_CONFUSION")               # 文「バタフリーは ねんりきを おぼえた」で確かめた
+        self.assertEqual(party[0]["moves"][-1], "MOVE_CONFUSION")
+        self.assertEqual(r.expect_moves["SPECIES_BUTTERFREE#2"], [])
         self.assertEqual(r.pp["SPECIES_BUTTERFREE#2"], [11, 40, 30, 25])
         self.assertEqual(r.pp["SPECIES_BUTTERFREE"], [35, 40, 15])           # もう1匹のバタフリーの PP は混ざらない
         self.assertEqual(r.member_hp, {"SPECIES_BUTTERFREE#2": 0.5, "SPECIES_BUTTERFREE": 1.0})
@@ -908,6 +989,31 @@ class TestTrainee(unittest.TestCase):
         ctx.active = None
         self.assertEqual(r._resolve("SPECIES_BUTTERFREE", ctx, level=17), "SPECIES_BUTTERFREE")
         self.assertEqual(r._battle_order(R.Ctx()), ["SPECIES_BUTTERFREE#2", "SPECIES_CHARMELEON", "SPECIES_BUTTERFREE"])
+
+    def test_learn_question_and_forget(self):
+        """はい/いいえ の問いは画面の文を読み直して決める（2026-12-06「あきらめますか」に「わすれさせますか」の答えを押し続けた）。
+        文で「忘れた」と確かめた技は記録から消す（PP も）"""
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表が無い")
+        party = [{"species": "SPECIES_BUTTERFREE", "level": 14,
+                  "moves": ["MOVE_TACKLE", "MOVE_STRING_SHOT", "MOVE_CONFUSION", "MOVE_POISON_POWDER"]}]
+        r, R = self._runner(party)
+        fr, _h = TestOCR._battle_frame("それでは…… しびれごなを\nおぼえるのを あきらめますか")
+        r.src = type("S", (), {"frame": lambda self_: fr})()
+        self.assertEqual(r._question_now(R.Ctx(in_battle="wild")), "giveup_q")
+        fr2, _h = TestOCR._battle_frame("しびれごなの かわりに\nほかの わざを わすれさせますか")
+        r.src = type("S", (), {"frame": lambda self_: fr2})()
+        self.assertEqual(r._question_now(R.Ctx(in_battle="wild")), "forget_q")
+        orig_save = R.save_party
+        R.save_party = lambda p_: None
+        self.addCleanup(lambda: setattr(R, "save_party", orig_save))
+        r.dry_run, r.pp = False, {"SPECIES_BUTTERFREE": [35, 40, 18, 35]}
+        r._party_forget("SPECIES_BUTTERFREE", "MOVE_STRING_SHOT")
+        self.assertEqual(party[0]["moves"], ["MOVE_TACKLE", "MOVE_CONFUSION", "MOVE_POISON_POWDER"])
+        self.assertEqual(r.pp["SPECIES_BUTTERFREE"], [35, 18, 35])
+        r._party_learn("SPECIES_BUTTERFREE", "MOVE_SLEEP_POWDER")
+        self.assertEqual(party[0]["moves"][-1], "MOVE_SLEEP_POWDER")
+        self.assertEqual(r.pp["SPECIES_BUTTERFREE"], [35, 18, 35, 15])
 
     def test_stop_request(self):
         party = [{"species": "SPECIES_CHARMELEON", "level": 16, "moves": ["MOVE_EMBER"]}]
@@ -1016,14 +1122,26 @@ class TestTrainee(unittest.TestCase):
         from recognition.text_events import parse
         if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
             self.skipTest("日本語の名前の表（Pokemon Automation のリソース）が無い")
-        for t in ("バタフリーは\nねんりきを おぼえた!", "バタフリーは\nねんりきを おぼえ", "バタフリーは あたらしく\nねんりきを おぼえた!",
+        for t in ("バタフリーは\nねんりきを おぼえた!", "バタフリーは\nねんりきを おぼえ",
                   "1 2の ポカン! バタフリーは いとをはくを きれいに わすれた! そして バタフリーは ねんりきを おぼえた!"):
             e = [x for x in parse(t) if x["type"] == "learned"]
             self.assertEqual(len(e), 1, t)
             self.assertEqual((e[0]["species"], e[0]["move"]), ("SPECIES_BUTTERFREE", "MOVE_CONFUSION"), t)
-        for t in ("バタフリーは あたらしく\nどくのこなを おぼえたい……", "バタフリーは どくのこなを\nおぼえずに おわった!"):
+        # 実機の記録（2026-12-06）: 「覚えたい」の文の表示途中の「おぼえた」を「覚えた」と取り違えて、しびれごなを記録した
+        for t in ("バタフリーは あたらしく\nしびれごなを おぼえた", "バタフリーは あたらしく\nしびれごなを おぼえたい…",
+                  "バタフリーは あたらしく\nしびれごなを", "バタフリーは しびれごなを\nおぼえずに おわった!",
+                  "しかし バタフリーは わざを 4つ\nおぼえるので せいいっぱいだ!", "それでは…… しびれごなを\nおぼえるのを あきらめますか?"):
             self.assertNotIn("learned", [x["type"] for x in parse(t)], t)
-        self.assertIn("want_learn", [x["type"] for x in parse("バタフリーは あたらしく\nどくのこなを おぼえたい……")])
+        w = [x for x in parse("バタフリーは あたらしく\nしびれごなを おぼえたい…") if x["type"] == "want_learn"][0]
+        self.assertEqual((w["species"], w["move"]), ("SPECIES_BUTTERFREE", "MOVE_STUN_SPORE"))
+        self.assertIn("want_learn", [x["type"] for x in parse("バタフリーは あたらしく\nしびれごなを おぼえた")])
+        self.assertIn("moves_full", [x["type"] for x in parse("しかし バタフリーは わざを 4つ\nおぼえるので せいいっぱいだ!")])
+        self.assertEqual([x["type"] for x in parse("しびれごなの かわりに\nほかの わざを わすれさせますか?")], ["forget_q"])
+        self.assertEqual([x["type"] for x in parse("それでは…… しびれごなを\nおぼえるのを あきらめますか?")], ["giveup_q"])
+        nl = [x for x in parse("バタフリーは しびれごなを\nおぼえずに おわった!") if x["type"] == "not_learned"][0]
+        self.assertEqual(nl["move"], "MOVE_STUN_SPORE")
+        fg = [x for x in parse("1 2の ポカン! バタフリーは いとをはくを きれいに わすれた!") if x["type"] == "forgot"][0]
+        self.assertEqual((fg["species"], fg["move"]), ("SPECIES_BUTTERFREE", "MOVE_STRING_SHOT"))
 
     def test_congrats_event(self):
         from recognition.text_events import parse

@@ -60,6 +60,7 @@ function onMsg(m) {
   switch (m.type) {
     case "snapshot":
       S.frame = m.frame; S.battle = m.battle; S.logs = m.logs || []; S.inputs = m.inputs || [];
+      if (m.ocr_state) S.ocrState = m.ocr_state;
       Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped });
       break;
     case "frame":
@@ -84,6 +85,7 @@ function onMsg(m) {
       return;
     case "battle": S.battle = S.battle && !S.battle.phase ? S.battle : {}; S.battle[m.battle.phase || "move"] = m.battle; break;
     case "stopped": S.stopped = m.stopped; break;
+    case "ocr_state": S.ocrState = m.ocr_state; break;
     case "status":
       Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped });
       break;
@@ -412,17 +414,45 @@ function battleSection(b) {
   return h;
 }
 
+// 文の状態（textwatch.py）: 表示途中 → 一時的に安定 → 表示完了 → 確定 → 枠が閉じた
+const OCR_STATE = { EMPTY: ["文なし", ""], TYPING: ["表示途中", "low"], STABLE: ["一時的に安定", "low"],
+  READY: ["表示完了", "ok"], COMMITTED: ["確定", "ok"], CLOSED: ["枠が閉じた", ""] };
+const OCR_REASON = { arrow: "送りの▼", choice: "選択肢・コマンド", stable: "安定＋文末", next: "次の文へ切り替わった" };
+function scoreCls(s) { return s == null ? "" : s >= 0.9 ? "ok" : s >= 0.8 ? "low" : "fail"; }
 function renderOcr() {
-  const f = S.frame || {};
-  let h = `<div>いまの文（確定済み）: <b>${esc((f.text || []).slice(-1)[0] || "—")}</b></div><table>`;
+  const o = S.ocrState;
+  const detail = effectiveMode() === "ocr";
+  let h = "";
+  if (o) {
+    const st = OCR_STATE[o.state] || [o.state, ""];
+    h += `<div>状態: <b class="${st[1]}">${st[0]}</b>${o.ready_reason ? `（根拠: ${esc(OCR_REASON[o.ready_reason] || o.ready_reason)}）` : ""}
+      <small>　文 #${o.message_id}・版 ${o.rev}・撮影 ${o.frames} 枚・▼ ${o.arrow_reads} 回${o.score != null ? `・一致度 ${fmt(o.score, 2)}` : ""}</small></div>`;
+    h += `<div>表示中: <b>${o.typing ? esc(o.typing).replace(/\n/g, " / ") : "—"}</b></div>`;
+    const L = o.last;
+    if (L) {
+      h += `<div>確定済み: <b>${esc(L.text || "").replace(/\n/g, " / ")}</b>${L.partial ? ' <span class="low">（途中まで）</span>' : ""}
+        <small>${esc(OCR_REASON[L.ready] || L.ready || "")}・${L.latency_s != null ? L.latency_s + " 秒" : ""}</small></div>`;
+      if (L.raw && L.raw !== L.text) h += `<div><small>補正前: ${esc(L.raw).replace(/\n/g, " / ")}　補正: ${esc((L.fixes || []).map((x) => x.kind + (x.to && x.kind === "name" ? " " + x.from + "→" + x.to : "")).join(", "))}</small></div>`;
+      if ((L.events || []).length) h += `<div>出来事: ${L.events.map((e) => `${esc(e.type)}${e.species ? " " + sp(e.species) : ""}${e.move ? " " + sp(e.move) : ""}${e.num != null ? " " + e.num : ""} <span class="${e.processed ? "ok" : "low"}">${e.processed ? "処理済み" : "未処理"}</span>`).join("　")}</div>`;
+    }
+    if ((o.alerts || []).length) h += `<div class="fail">警戒（表示途中）: ${o.alerts.map((a) => esc(a.type + (a.cond ? " " + a.cond : ""))).join("、")}</div>`;
+    if (detail && (o.chars || []).length) {
+      h += `<table class="chars"><tr><th>字</th>${o.chars.map((c) => c ? `<td class="${scoreCls(c.s)}">${esc(c.ch === " " ? "␣" : c.ch)}</td>` : "<td>⏎</td>").join("")}</tr>`;
+      h += `<tr><th>一致度</th>${o.chars.map((c) => c ? `<td class="num">${c.ch === " " ? "" : fmt(c.s, 2)}</td>` : "<td></td>").join("")}</tr>`;
+      h += `<tr><th>差</th>${o.chars.map((c) => c ? `<td class="num ${c.margin != null && c.margin < 0.05 ? "fail" : ""}">${c.margin != null && c.ch !== " " ? fmt(c.margin, 2) : ""}</td>` : "<td></td>").join("")}</tr>`;
+      h += `<tr><th>候補</th>${o.chars.map((c) => c ? `<td><small>${c.ch === " " ? "" : esc((c.cands || []).slice(1).map((x) => x[0]).join(""))}</small></td>` : "<td></td>").join("")}</tr></table>`;
+      h += `<div><small>差 = 第1候補と第2候補の一致度の差（小さいほど取り違えやすい）。一致度は確率ではない。キャッシュ ${o.cache ? o.cache.hit + "/" + (o.cache.hit + o.cache.miss) : "—"}</small></div>`;
+    }
+  } else {
+    h += `<div><small>文の見張りの状態はまだ届いていない（新しい自動操作で送る）</small></div>`;
+  }
+  h += "<table>";
   for (const r of (S.ocr || []).slice(-4).reverse()) {
-    const sc = r.score;
-    const cls = sc == null ? "" : sc >= 0.9 ? "ok" : sc >= 0.8 ? "low" : "fail";
     const ev = (r.events || []).map((e) => e.type).join(",");
     h += `<tr><td><small>${esc((r.t || "").slice(11, 19))}</small></td><td>${esc(r.kind || r.screen || "")}</td>
-      <td>${esc(r.text).replace(/\n/g, " / ")}</td><td class="num ${cls}">${fmt(sc, 2)}</td><td>${esc(ev)}</td></tr>`;
+      <td>${esc(r.text).replace(/\n/g, " / ")}${r.partial ? " <small class='low'>途中</small>" : ""}</td><td class="num ${scoreCls(r.score)}">${fmt(r.score, 2)}</td><td><small>${esc(OCR_REASON[r.ready] || r.ready || "")}</small></td><td>${esc(ev)}</td></tr>`;
   }
-  h += `</table><div><small>未確定の文・文字ごとの一致度と枠: ${UNIMPL}（いまは行ごとの一致度だけ記録している）</small></div>`;
+  h += "</table>";
   $("ocr").innerHTML = h;
 }
 
@@ -518,6 +548,16 @@ function drawDetail() {
   $("gbaAge").textContent = gbaT ? `画像 ${((Date.now() - gbaT) / 1000).toFixed(1)} 秒前（${(imgTimes.length / 2).toFixed(1)} 枚/秒、JPEG）` : "画像なし";
   const f = S.frame; if (!f) return;
   const dets = (f.detections || []).filter((d) => d.space === "gba");
+  const o = S.ocrState;
+  if (effectiveMode() === "ocr" && o && o.chars) {
+    // 文字ごとの枠（一致度で色分け。第1候補と第2候補の差が小さい字は赤）
+    for (const ch of o.chars) {
+      if (!ch || ch.x == null || ch.ch === " ") continue;
+      g.strokeStyle = ch.margin != null && ch.margin < 0.05 ? "#ff5050" : ch.s >= 0.9 ? "#40e080" : ch.s >= 0.8 ? "#e0c040" : "#ff5050";
+      g.lineWidth = 1;
+      g.strokeRect(ch.x * 2, (ch.y || 0) * 2, (ch.w || 10) * 2, 24);
+    }
+  }
   for (const d of dets) {
     g.strokeStyle = COLORS[d.status] || "#fff"; g.lineWidth = 1;
     g.strokeRect(d.box[0] * 2, d.box[1] * 2, (d.box[2] - d.box[0]) * 2, (d.box[3] - d.box[1]) * 2);

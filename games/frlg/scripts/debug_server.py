@@ -49,6 +49,7 @@ class Hub:
         self.records = {}
         self.ocr = deque(maxlen=20)
         self._ocr_pos = 0
+        self.ocr_state = None        # 文の見張りのいまの状態（表示途中の文・文字ごとの候補・確定の根拠）
         self.load_last()
 
     # ---------- 受信 ----------
@@ -89,6 +90,9 @@ class Hub:
                 self.battle = {}
             self.battle[m.get("phase", "move")] = m
             self.broadcast({"type": "battle", "battle": m})
+        elif t == "ocr_state":
+            self.ocr_state = m
+            self.broadcast({"type": "ocr_state", "ocr_state": m})
         elif t == "stopped":
             self.stopped = m
             self.broadcast({"type": "stopped", "stopped": m})
@@ -139,6 +143,7 @@ class Hub:
 
     def snapshot(self):
         return {"type": "snapshot", "frame": self.frame, "battle": self.battle, "logs": list(self.logs)[-30:],
+                "ocr_state": self.ocr_state,
                 "inputs": list(self.inputs)[-30:], **{k: v for k, v in self.status().items() if k != "type"}}
 
     # ---------- 記録ファイル ----------

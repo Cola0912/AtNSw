@@ -157,7 +157,11 @@ class Runner:
         self.spin_hist = deque(maxlen=3)   # 旋回で最近押した向き（戦闘のあとの向きの候補）
         self.spin_release_ms = 160      # 向き変更（8フレーム=134ms）より十分長く空ける（実機の入力の揺れを見込む）
         # 画面の文字の見張り。実機は logs/ocr_stream.jsonl、DRY_RUN は logs/ocr_stream_dry.jsonl に書く
-        self.text = TextWatcher(path=STREAM if not dry_run else STREAM.with_name("ocr_stream_dry.jsonl"))
+        self.text = TextWatcher(path=STREAM if not dry_run else STREAM.with_name("ocr_stream_dry.jsonl"),
+                                ledger=LOGS_DIR / ("event_ledger.jsonl" if not dry_run else "event_ledger_dry.jsonl"),
+                                state_path=LOGS_DIR / ("text_state.json" if not dry_run else "text_state_dry.json"))
+        self.text.on_state = self._ocr_state
+        self.expect_moves = {}            # レベルで覚えるはずの技（覚える技の表からの予定。文で確かめるまで記録しない）
         # 進化は既定で許す（ユーザーの方針 2026-12-06。ヒトカゲのキャンセルも解禁した）
         self.cancel_evolution = set()   # 進化は既定で許す。ここにある種類だけ B でキャンセル（2026-12-06 ヒトカゲの進化も解禁）
         # 主に戦うポケモン（努力値を入れる。PP・回復の判断の基準）。None なら手持ちの先頭
@@ -471,7 +475,15 @@ class Runner:
                 return          # 画面が変わった（はい/いいえ など）。次の観測で、その画面として扱う
             self.press(self._battle_key(ctx) if ctx.in_battle else "B")
         elif kind == "yesno":
-            q, ctx.last_q = ctx.last_q, None
+            q_last, ctx.last_q = ctx.last_q, None
+            q_now = self._question_now(ctx)
+            q = q_now or q_last
+            if q_now and q_last and q_now != q_last:
+                # 2026-12-06: 「あきらめますか」の文が確定する前に はい/いいえ が出て、1つ前の「わすれさせますか」の答え（いいえ）を
+                # 押し、問いが最初からやり直しになり続けた。いま画面に出ている問いの文に従う
+                self.log(f"  はい/いいえ の問いは、画面の文では {q_now}（直前に確定した文では {q_last}）。画面の文に従う")
+            if q is None and q_last is None and ctx.learning:
+                raise Stop("技を覚える・忘れるかの はい/いいえ だが、問いの文が読めない。答えを間違えないよう止まる")
             if q == "nickname_q":
                 # 文で「ニックネームを つけますか?」と確かめた → いいえ（ニックネームは付けない方針）
                 if ctx.answers and ctx.answers[0] is False:
@@ -1042,11 +1054,23 @@ class Runner:
             self.sleep(0.04)
         self._text_events(ctx)
 
+    def _ocr_state(self, snap):
+        """文の見張りの状態（表示途中の文・確定した文・文字ごとの候補・根拠）をデバッグ表示へ送る"""
+        try:
+            self.tm._send({"type": "ocr_state", "t": time.time(), **snap})
+        except Exception:
+            pass
+
     def _text_events(self, ctx):
-        """見張りが読んだ文から分かったことを、戦闘の状態に反映する"""
+        """見張りが確定させた文の出来事を、戦闘の状態に反映する（表示途中の文の出来事は使わない。警戒だけ記録する）"""
+        for a in self.text.pop_alerts():
+            ctx.log.append({"text_alert": a})
+            self.log(f"  警戒（表示途中の文）: {a['type']}{' ' + a['cond'] if a.get('cond') else ''}"
+                     f"{' ' + a['species'] if a.get('species') else ''}（記録は確定してから直す）")
         for e in self.text.pop_events():
             t = e["type"]
             ctx.log.append({"text_event": e})
+            self.text.mark_processed(e)
             if t == "wild_appear" and e.get("species"):
                 ctx.text_species = e["species"]
                 self.opp_conds = []
@@ -1085,10 +1109,25 @@ class Runner:
                     ctx.evo_uid = u
                     self.log(f"  {e['species']} はこのレベルで進化する → 以降の文を A で送る")
             elif t == "learned" and e.get("species"):
-                self.log(f"  文: {e['name']} が {e.get('move_name')} を覚えた")
+                self.log(f"  文: {e['name']} が {e.get('move_name')} を覚えた" + ("（文は途中まで）" if e.get("partial") else ""))
                 lu = getattr(self, "_last_leveled", None)
                 u = lu if species_of(lu) == e["species"] else self._resolve(e["species"], ctx)
-                self._party_update(u, move=e.get("move"))
+                if e.get("move"):
+                    self._party_learn(u, e["move"])
+            elif t == "forgot" and e.get("species") and e.get("move"):
+                self.log(f"  文: {e['name']} が {e.get('move_name')} を忘れた")
+                lu = getattr(self, "_last_leveled", None)
+                u = lu if species_of(lu) == e["species"] else self._resolve(e["species"], ctx)
+                self._party_forget(u, e["move"])
+            elif t == "not_learned":
+                mv = e.get("move") or ctx.learning
+                self.log(f"  文: {e.get('name') or '?'} は {e.get('move_name') or mv} を覚えなかった")
+                for lst in self._expect().values():
+                    if mv in lst:
+                        lst.remove(mv)
+                ctx.learning = None
+            elif t == "moves_full":
+                self.log("  文: 技が4つあるので、新しい技を覚えるには忘れさせる必要がある")
             elif t == "want_learn":
                 ctx.last_q = t
                 if e.get("move"):
@@ -1281,28 +1320,85 @@ class Runner:
             return
 
     def _learn_level_moves(self, key, species, level):
-        """レベルが上がった・進化したとき、その種類がそのレベルで覚える技（level_up_learnsets.h）を記録に足す。
-        技が4つ未満なら、ゲームは問いなしで覚える（pokemon.c MonTryLearningNewMove）。4つあるときは「わすれさせますか」の
-        問いが出るので、ここでは足さない（問いの画面で止まる）。「〜は あたらしく 〜を おぼえた!」の文は読み落とすことがある
-        （2026-12-06 トランセル→バタフリーの ねんりき、キャタピー→トランセルの かたくなる を記録できていなかった）"""
-        if self.dry_run or not level:
+        """レベルが上がった・進化したとき、その種類がそのレベルで覚えるはずの技（level_up_learnsets.h）を予定として持つ。
+        記録（party.json）には足さない。技の習得は文（learned / forgot / not_learned）か技の画面で確かめる
+        （2026-12-06 次期開発指示 1.3。以前は表から足していて、覚えていない技を記録したことがある）"""
+        if not level:
             return
         from battle import data as bdata
         new = [mv for l, mv in bdata.learnsets().get(species, []) if l == level]
         if not new:
             return
+        lst = self._expect().setdefault(key, [])
+        for mv in new:
+            if mv not in lst:
+                lst.append(mv)
+        self.log(f"  {key} は Lv{level} で {', '.join(new)} を覚えるはず（文で確かめるまで記録しない）")
+
+    def _expect(self):
+        if not hasattr(self, "expect_moves"):
+            self.expect_moves = {}
+        return self.expect_moves
+
+    def _party_learn(self, key, move):
+        """文で「覚えた」と確かめた技を記録する。記録の技が既に4つなら食い違い（記録が古い）として記録しない"""
+        if self.dry_run:
+            return
         party = load_party()
         for p_ in self._members(party, key):
-            for mv in new:
-                if mv in p_["moves"]:
-                    continue
-                if len(p_["moves"]) >= 4:
-                    self.log(f"  {uid_of(p_)} は {mv} を覚えようとしている（技が4つあるので問いが出る）")
-                    continue
-                self._party_update(uid_of(p_), move=mv)
-                p_["moves"].append(mv)
-                self.log(f"  {uid_of(p_)} が {mv} を覚えた（覚える技の表から。技が4つ未満なので問いなしで覚える）")
+            if move in p_["moves"]:
+                break
+            if len(p_["moves"]) >= 4:
+                self.log(f"  記録の食い違い: {uid_of(p_)} は {move} を覚えた（文）が、記録の技が4つある {p_['moves']}。"
+                         "記録は直さない（技の画面で確かめる）")
+                break
+            self._party_update(uid_of(p_), move=move)
+            break
+        for lst in self._expect().values():
+            if move in lst:
+                lst.remove(move)
+
+    def _party_forget(self, key, move):
+        """文で「忘れた」と確かめた技を記録から消す（PP も消す）"""
+        if self.dry_run:
             return
+        party = load_party()
+        for p_ in self._members(party, key):
+            if move not in p_["moves"]:
+                self.log(f"  記録の食い違い: {uid_of(p_)} は {move} を忘れた（文）が、記録に無い {p_['moves']}")
+                return
+            i = p_["moves"].index(move)
+            p_["moves"].pop(i)
+            u = uid_of(p_)
+            pp = list(self.pp.get(u) or p_.get("pp") or [])
+            if i < len(pp):
+                pp.pop(i)
+            if pp:
+                self.pp[u] = pp
+                p_["pp"] = pp
+            save_party(party)
+            return
+
+    def _question_now(self, ctx):
+        """いま画面に出ている はい/いいえ の問いの種類（文を読み直す）。読めなければ None"""
+        from recognition import ocr as _ocr
+        from recognition.text_events import parse as _parse
+        from recognition.textfix import correct as _correct
+        try:
+            frame = self.src.frame()
+            box = "battle" if ctx.in_battle else "dialog"
+            text, score, _ = _ocr.read_text(frame, box)
+            if score < 0.8 and ctx.in_battle:
+                text, score, _ = _ocr.read_text(frame, "dialog")
+        except Exception:
+            return None
+        if score < 0.8:
+            return None
+        types = [e["type"] for e in _parse(_correct(text)[0])]
+        for q in ("giveup_q", "forget_q", "nickname_q", "want_learn"):
+            if q in types:
+                return q
+        return None
 
     def wait_field(self, ctx: Ctx, prior=(), timeout_presses=200, expect=None, settle_s=0.0):
         """フィールドに戻り、立ち止まった位置が2回続けて同じになるまで、会話などを処理する。
@@ -1372,6 +1468,10 @@ class Runner:
                 if ctx.in_battle == "wild" and self.pos and not encounter_species(self.pos[0]):
                     ctx.in_battle = "trainer"     # 野生が出ないマップの戦闘（トキワのおじいさんの捕獲の見本など）
                 self.log(f"  戦闘開始（{'トレーナー' if ctx.in_battle == 'trainer' else '野生'}）")
+                # 文の出来事に戦闘の識別子を付ける（同じ文が別の戦闘で出ても、別の出来事として扱う。次期開発指示 1.2）
+                self._battle_seq = getattr(self, "_battle_seq", 0) + 1
+                self.text.battle_id = f"{self.text.session_id}:b{self._battle_seq}"
+                self.text.encounter_id = self.text.battle_id if ctx.in_battle == "wild" else None
             self.handle_ui(kind, x, ctx)
             if kind != "black":
                 ctx.last_ui = kind
