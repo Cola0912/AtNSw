@@ -922,6 +922,18 @@ class TestTrainee(unittest.TestCase):
         self.assertIn("テスト", str(cm.exception))
         self.assertFalse(p.exists())                                     # 止まったら予約は消える
 
+    def test_resume_argv(self):
+        """ブラウザーの再開: 前回の指定のまま、--start/--where を止まった位置に、始めるときだけの指示は外す"""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("run_control", Path(__file__).resolve().parents[1] / "scripts" / "run_control.py")
+        run_control = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(run_control)            # scripts を sys.path に入れない（scripts/viewer.py が viewer を隠す）
+        last = {"argv": ["--mode", "ev", "--where", "MAP_VIRIDIAN_FOREST", "--start", "MAP_VIRIDIAN_FOREST,4,14,DOWN",
+                         "--read-party", "--pc-first", "--heal-first", "--real", "--allow-real"]}
+        out = run_control.resume_argv(last, {"map": "MAP_PEWTER_CITY_POKEMON_CENTER_1F", "x": 7, "y": 8})
+        self.assertEqual(out, ["--mode", "ev", "--read-party", "--real", "--allow-real", "--where",
+                               "MAP_PEWTER_CITY_POKEMON_CENTER_1F", "--start", "MAP_PEWTER_CITY_POKEMON_CENTER_1F,7,8,DOWN"])
+
     def test_ensure_uids(self):
         from battle.brain import ensure_uids, species_of
         p = ensure_uids([{"species": "SPECIES_BUTTERFREE"}, {"species": "SPECIES_BUTTERFREE"}, {"species": "SPECIES_PIDGEY"}])

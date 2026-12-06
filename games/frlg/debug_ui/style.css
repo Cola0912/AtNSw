@@ -172,3 +172,18 @@ body.phone #modes button { padding: 4px 8px; font-size: 13px; margin: 2px 0; }
 
 /* 状態異常（どく・まひ・こんらん・メロメロ など）。文で読んだもの */
 .cond { font-size: 10px; padding: 0 3px; border-radius: 3px; margin-left: 4px; color: #fff; text-shadow: none; vertical-align: 2px; }
+
+/* 停止・再開（ブラウザーだけ） */
+.webonly { display: none; }
+body.web #ctl.webonly { display: flex; }
+#ctl { position: absolute; left: 1284px; top: 0; width: 632px; height: 24px; align-items: center; gap: 6px; font-size: 12px;
+  background: rgba(10, 14, 24, 0.9); border: 1px solid #2a3550; border-radius: 6px; padding: 0 6px; box-sizing: border-box; z-index: 5; }
+#ctl button { background: #223; color: #dde; border: 1px solid #557; border-radius: 4px; padding: 1px 8px; font-size: 12px; cursor: pointer; }
+#ctl button:disabled { opacity: 0.35; cursor: default; }
+#btnStop { border-color: #c55 !important; } #btnResume { border-color: #5a5 !important; }
+#ctlMsg { color: #9ab; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
+body.phone #ctl { position: relative; left: auto; top: auto; width: auto; height: auto; order: 1; flex-wrap: wrap; padding: 6px; font-size: 14px; }
+body.phone #ctl button { padding: 8px 12px; font-size: 14px; }
+/* ブラウザー（幅 1000px 以上）: 一番上に停止・再開、その下に表示の切り替え、右の列は少し下げる */
+body.web:not(.phone) #modes { top: 28px; }
+body.web:not(.phone) #side, body.web:not(.phone) #detailBox { top: 52px; height: 664px; }

@@ -107,6 +107,7 @@ class TextWatcher:
             rec["extends"] = extends
         self.history.append(rec)
         for e in rec["events"]:
+            e["mt"] = self._pending_t           # この文が最初に見えた時刻（time.monotonic）。入れ替えより前の文を見分ける
             self.events.append(e)
         if self.write:
             self.path.parent.mkdir(exist_ok=True)

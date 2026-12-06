@@ -58,7 +58,9 @@ class PCTool:
         t0 = time.monotonic()
         while time.monotonic() - t0 < timeout:
             r = fn()
-            if r:
+            # 画像（numpy の配列）を返す関数もある。配列の真偽は決まらないので「得られた」とみなす
+            # （2026-12-06 実機で、あずけた直後の確認がこの例外で止まった）
+            if r is not None and (isinstance(r, np.ndarray) or r):
                 return r
             time.sleep(0.15)
         raise Stop(f"画面が期待どおりにならない: {what}")

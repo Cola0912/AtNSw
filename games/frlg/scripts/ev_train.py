@@ -404,6 +404,12 @@ def main(argv=None):
             from recognition.localize import to_gba
             runner.tm.start_image_pump(lambda: to_gba(src.frame()))
     if a.real:
+        # ブラウザーの再開ボタン（scripts/run_control.py）が同じ指定で始められるよう、起動の指定を残す
+        try:
+            (LOGS / "last_run.json").write_text(json.dumps({"argv": sys.argv[1:], "t": stamp}, ensure_ascii=False),
+                                                encoding="utf-8")
+        except OSError:
+            pass
         runner.start_text_thread(15.0)       # 文の見張りを毎秒15回（主の処理の合間だけだと文が途中で切れる）
     if a.real and not a.no_dataset:
         from telemetry.dump import Collector

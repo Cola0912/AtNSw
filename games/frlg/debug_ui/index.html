@@ -20,6 +20,13 @@
   <span id="modeNow"></span>
 </div>
 
+<!-- 停止・再開（ブラウザーで開いたときだけ。OBS の配信画面には出さない） -->
+<div id="ctl" class="webonly">
+  <b>自動操作</b> <span id="ctlState">確認中…</span>
+  <button id="btnStop">停止（予約）</button><button id="btnCancel">予約を取り消す</button><button id="btnResume">再開</button>
+  <span id="ctlMsg"></span>
+</div>
+
 <div id="side">
   <section id="pStatus"><h2>システム</h2><div id="status"></div></section>
   <section id="pNav" class="m-nav m-simple m-detail"><h2>位置推定・ミニマップ</h2>

@@ -76,6 +76,7 @@ class Ctx:
     throws: int = 0
     weaken: int = 0                                 # 捕まえる前に弱らせた回数
     switched: bool = False                          # 手持ちを入れ替えた（1戦1回まで）
+    switch_mt: float = 0.0                          # 入れ替えを始めた時刻（time.monotonic）。これより前に見えた「〜は どうする?」は古い
     training: bool = False                          # 育てる途中のポケモンが自分で戦っている
     train_turns: int = 0                            # 育てる戦いで攻撃したターン数
     seen: set = field(default_factory=set)          # この戦闘で場に出た自分のポケモン（努力値が入る手持ち）
@@ -718,6 +719,7 @@ class Runner:
         if not ok:
             return False
         self.log(f"  {species} に入れ替える（{why}）")
+        ctx.switch_mt = time.monotonic()
         if not self._press_switch(k):
             self.log("  入れ替えの画面が期待と違ったので、入れ替えをやめた（戦闘コマンドに戻した）")
             return False
@@ -825,6 +827,7 @@ class Runner:
         # 戦闘中の手持ち画面の並びは、場に出ているポケモンが先頭。まだ入れ替えていないので記録の並びと同じ
         self.log(f"  {party[lead]['species']} には倒さずに弱らせる技が無い。{party[k]['species']}（{mv}、急所の最大 {est['max_crit']}"
                  f"、相手の残り少なめに {est['hp']}）に入れ替える")
+        ctx.switch_mt = time.monotonic()
         if not self._press_switch(k):
             self.log("  入れ替えの画面が期待と違ったので、入れ替えをやめた（戦闘コマンドに戻した）")
             return False
@@ -1004,6 +1007,11 @@ class Runner:
             elif t in ("what_do", "send_out") and e.get("species"):
                 # 「〜は どうする?」と「ゆけっ! 〜!」（入れ替えで出したとき）の両方で、場に出ている自分のポケモンを更新する
                 new = self._resolve(e["species"], ctx)
+                if ctx.switch_mt and e.get("mt") is not None and e["mt"] < ctx.switch_mt and new != ctx.active:
+                    # 入れ替えの前から見えていた文（文の見張りのスレッドが、入れ替えを始めた後に確定させた）。
+                    # 2026-12-06 「バタフリーは どうする?」でリザードへの入れ替えを上書きし、バタフリーの技で選んでいた
+                    self.log(f"  入れ替える前の文「{e.get('name')}は どうする」なので、場のポケモン {ctx.active} は変えない")
+                    continue
                 if ctx.active and new != ctx.active:
                     self._clear_volatile(ctx.active)
                 ctx.active = new
@@ -1185,7 +1193,7 @@ class Runner:
                     self._clear_volatile()          # 混乱・メロメロは戦闘が終わると治る
                 ctx.last_ui, ctx.in_battle, ctx.mon, ctx.fled, ctx.avoid = None, None, None, False, False
                 ctx.catching, ctx.throws, ctx.weaken, ctx.switched, ctx.training = False, 0, 0, False, False
-                ctx.train_turns = 0
+                ctx.train_turns, ctx.switch_mt = 0, 0.0
                 ctx.seen = set()
                 if self.status_bad and not getattr(self, "_status_logged", False):
                     self._status_logged = True          # 回復するまで1回だけ出す（フィールドに戻るたびに出ていた）

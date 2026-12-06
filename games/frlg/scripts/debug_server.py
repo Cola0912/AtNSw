@@ -251,7 +251,7 @@ def load_token():
 
 def make_guard(token):
     """この PC（127.0.0.1）以外からは合言葉が要る。?k=合言葉 で開くと Cookie を渡し、以後は Cookie で通す。
-    表示は読むだけ（WebSocket で受けた文は捨てる。入力を送る口は無い）"""
+    表示は読むだけ。操作は停止（予約）・再開の2つだけ（/api/control、このページからの送信だけ受け付ける）。ボタン入力の口は無い"""
     import secrets
     from urllib.parse import urlencode
 
@@ -406,6 +406,44 @@ def make_app(hub, token=None):
         from telemetry.game_ui import colors
         return web.json_response(colors())
 
+    # ---------- 停止・再開のボタン（2026-12-06 ユーザーの指示。操作はこの2つだけ。ボタン入力の口は作らない） ----------
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.append(str(ROOT / "scripts"))      # 後ろに足す（scripts の同名ファイルが src のパッケージを隠さないように）
+    import run_control
+
+    def same_page(request):
+        """このページから送ったものだけ受け付ける（ほかのサイトのページから送らせない。この PC からでも確かめる）"""
+        origin = request.headers.get("Origin", "")
+        return request.headers.get("X-FRLG") == "1" and origin and origin.split("://", 1)[-1] == request.host
+
+    async def control_status(_):
+        st = await asyncio.get_running_loop().run_in_executor(None, run_control.status)
+        return web.json_response(st, dumps=lambda o: json.dumps(o, ensure_ascii=False, default=str))
+
+    async def control_post(request):
+        if not same_page(request):
+            return web.json_response({"ok": False, "msg": "このページからの操作ではない"}, status=403)
+        act = request.match_info["act"]
+        loop = asyncio.get_running_loop()
+        if act == "stop":
+            try:
+                reason = (await request.json()).get("reason") or ""
+            except Exception:
+                reason = ""
+            run_control.request_stop(("ブラウザーの停止ボタン " + reason).strip())
+            ok, msg = True, "停止を予約した（フィールドで戦闘外になったら止まる）"
+        elif act == "cancel":
+            run_control.cancel_stop()
+            ok, msg = True, "停止の予約を取り消した"
+        elif act == "resume":
+            ok, msg = await loop.run_in_executor(None, run_control.resume)
+        else:
+            raise web.HTTPNotFound()
+        hub.broadcast({"type": "log", "log": {"t": time.time(), "cat": "system", "text": f"[ブラウザー] {msg}"}})
+        return web.json_response({"ok": ok, "msg": msg})
+
+    app.router.add_get("/api/control", control_status)
+    app.router.add_post("/api/control/{act}", control_post)
     app.router.add_get("/api/names", names_)
     app.router.add_get("/ui/party.png", ui_party)
     app.router.add_get("/ui/icon/{species}.png", ui_icon)

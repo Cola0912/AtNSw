@@ -566,4 +566,37 @@ function loop(ts) {
   if (mode === "detail" || mode === "ocr" || mode === "battle") drawDetail();
   requestAnimationFrame(loop);
 }
+// ---------------- 停止・再開（ブラウザーだけ。OBS の配信画面では使わない） ----------------
+let ctl = null;
+async function ctlRefresh() {
+  if (!WEB) return;
+  try { ctl = await (await fetch("/api/control", { cache: "no-store" })).json(); } catch (e) { ctl = null; }
+  const st = $("ctlState");
+  if (!ctl) { st.textContent = "状態が分からない"; return; }
+  st.innerHTML = ctl.running
+    ? (ctl.stop_requested ? '<span class="low">動作中・停止を予約済み</span>' : '<span class="ok">動作中</span>')
+    : '<span class="fail">停止中</span>';
+  $("btnStop").disabled = !ctl.running || ctl.stop_requested;
+  $("btnCancel").disabled = !ctl.stop_requested;
+  $("btnResume").disabled = ctl.running || !ctl.last_run;
+}
+async function ctlPost(act, body) {
+  $("ctlMsg").textContent = "送信中…";
+  try {
+    const r = await fetch(`/api/control/${act}`, { method: "POST", headers: { "Content-Type": "application/json", "X-FRLG": "1" },
+      body: JSON.stringify(body || {}) });
+    const j = await r.json();
+    $("ctlMsg").textContent = j.msg || (j.ok ? "OK" : "失敗");
+  } catch (e) { $("ctlMsg").textContent = "送れなかった: " + e; }
+  ctlRefresh();
+}
+if (WEB) {
+  $("btnStop").onclick = () => { if (confirm("停止を予約します。フィールドで戦闘外になったら止まります。")) ctlPost("stop"); };
+  $("btnCancel").onclick = () => ctlPost("cancel");
+  $("btnResume").onclick = () => {
+    const p = ctl && ctl.last_pos ? `${ctl.last_pos.map} (${ctl.last_pos.x},${ctl.last_pos.y})` : "?";
+    if (confirm(`前回と同じ設定で再開します（止まった位置: ${p}）。実機のボタンを押し始めます。`)) ctlPost("resume");
+  };
+  ctlRefresh(); setInterval(ctlRefresh, 3000);
+}
 fitWeb(); buildPad(); renderLogs(); connect(); requestAnimationFrame(loop);
