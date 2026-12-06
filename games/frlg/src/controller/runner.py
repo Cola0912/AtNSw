@@ -17,18 +17,28 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from navigation.gamestate import GameState
-from battle.brain import load_party, move_cursor_presses, new_uid, pick_move, save_party, species_of, uid_of, weaken_move
+from battle.brain import (first_strike, load_party, move_cursor_presses, new_uid, pick_move, save_party, species_of,
+                          status_move, uid_of, weaken_move, wild_level_range)
+from battle.calc import TURN_TIE
 from battle.data import moves as moves_data
 from navigation.items import approaches, load_collected, mark_collected, pickups
 from navigation.pathfind import Caps, Costs, Options, State, find_route, map_graph
 from recognition.battle import MonRecognizer, caught_mark, encounter_species, hp_fraction, opp_hp_fraction, wild_gender
-from recognition.hpdigits import battle_hp
+from recognition.hpdigits import battle_hp, opp_level
 from recognition.localize import to_gba
 from recognition.screen import sign_box, text_waiting
 from recognition.textwatch import STREAM, TextWatcher
 from common.paths import LOGS as LOGS_DIR
 from controller.safety import SafetyMonitor, incoming_damage, my_max_hp_low
 from telemetry.client import NullTelemetry, det
+
+# 文で読んだ状態異常（表示名）→ ダメージ計算の状態（calc.Mon.status。やけどは物理半減、まひは素早さ 1/4）
+_STATUS_CODE = {"やけど": "brn", "まひ": "par", "どく": "psn", "もうどく": "tox", "ねむり": "slp", "こおり": "frz"}
+
+
+def _status_code(conds):
+    return next((_STATUS_CODE[c] for c in conds or [] if c in _STATUS_CODE), "")
+
 
 FIELD_ACCEPT = 0.72          # 位置推定をフィールドとみなす下限（実機の暗い画面で 0.845、会話・戦闘の誤一致は 0.86 以下）
 NEAR_MARGIN = 0.03           # 予想位置の近くの一致を、最良の一致よりこれだけ低くても採る
@@ -90,6 +100,9 @@ class Ctx:
     evo_uid: str | None = None                      # 進化しそうな手持ちの uid（同じ種類が2匹いるとき、レベルが上がった方）
     evo_done: str | None = None                     # 「おめでとう」で進化の記録を直した後の種類（二重に直さない）
     active: str | None = None                       # 「〜は どうする?」の種類（場に出ている自分のポケモン）
+    trainer_mon: dict | None = None                 # トレーナー戦で相手が繰り出したポケモン（「〜は 〜を くりだした」の種類）
+    trainer_seen: list = field(default_factory=list)  # この戦闘で相手が繰り出した種類（どのトレーナーかを絞る）
+    status_tries: int = 0                           # 捕まえる前に状態異常の技を使った回数
 
 
 class Runner:
@@ -164,6 +177,9 @@ class Runner:
         self.move_use = {}               # {(種類, 技の番号): 回復してから使った回数}（主力の技を決める）
         self.conds = {}                  # {uid: [状態異常・混乱・メロメロ]}（文で読んだもの。UI に出す）
         self.opp_conds = []              # 相手の状態異常など（戦闘ごと）
+        self.stages = {"me": {}, "opp": {}}   # 能力の段階（文で読んだもの。戦闘の終わり・入れ替えで戻す。ダメージ計算に使う）
+        self.max_status_tries = 3        # 捕まえる前に状態異常の技（ねむりごな など）を試す回数の上限
+        self.trainer_hint = None         # いま戦うトレーナー（TRAINER_X かスクリプトのラベル）が分かっていれば入れる
         self.member_hp = {}              # {種類: HPの割合}（回復してから分かっているポケモンだけ。分からなければ入れ替え先にしない）
         # 安全監視（通常の判断とは別に、危ない行動を拒否する）。DRY_RUN の仮想ゲームは画像が変わらないことがあるので映像の監視は実機だけ
         self.safety = SafetyMonitor(clock=getattr(source, "clock", time.monotonic))
@@ -314,7 +330,8 @@ class Runner:
                           party_live={"member_hp": self.member_hp, "member_hp_exact": self.member_hp_exact,
                                       "last_hp": self.last_hp, "pp": self.pp,
                                       "healing": self.healing, "status_bad": self.status_bad,
-                                      "conds": getattr(self, "conds", {}), "opp_conds": getattr(self, "opp_conds", [])},
+                                      "conds": getattr(self, "conds", {}), "opp_conds": getattr(self, "opp_conds", []),
+                                      "stages": self._stages()},
                           text=(self.text.recent(3) if self.text.history else []),
                           timing_ms={"capture": round((t_cap - t_obs) * 1000, 1), "classify": round((t_cls - t_cap) * 1000, 1),
                                      "localize": round((t_end - t_cls) * 1000, 1), "total": round((t_end - t_obs) * 1000, 1)})
@@ -579,25 +596,42 @@ class Runner:
             self.press("LEFT")  # カーソルを「たたかう」（2x2 の左上）に戻す（歩く予約入力の残りで動いていても安全に）
             self.press("A")     # たたかう
             idx, mv, est = 0, None, {}
-            if ctx.in_battle == "wild" and ctx.mon:
+            opp = self._opp_info(ctx)
+            if opp:
                 party = load_party()
                 lead = next((i for i, p_ in enumerate(party) if ctx.active and uid_of(p_) == ctx.active), 0)
                 table = []
-                idx, mv, est = pick_move(party, ctx.mon["species"], self.pos[0] if self.pos else self.home_map, lead=lead,
-                                         pp=self.pp.get(uid_of(party[lead])) if party else None, table=table)
+                mid = self.pos[0] if self.pos else self.home_map
+                me_u = uid_of(party[lead]) if party else None
+                my_st, op_st = dict(self._stages().get("me", {})), dict(self._stages().get("opp", {}))
+                my_status = _status_code(getattr(self, "conds", {}).get(me_u, []))
+                op_status = _status_code(getattr(self, "opp_conds", []))
+                idx, mv, est = pick_move(party, opp["species"], mid, lead=lead, opp_hp_frac=opp_hp_fraction(self.last_gba) or 1.0,
+                                         pp=self.pp.get(me_u) if party else None, table=table,
+                                         opp_level=opp.get("level"), opp_moves=opp.get("moves"), opp_ivs=opp.get("ivs"),
+                                         my_stages=my_st, opp_stages=op_st, my_status=my_status, opp_status=op_status)
+                first = first_strike(party, opp["species"], mid, lead=lead, opp_level=opp.get("level"), my_stages=my_st,
+                                     opp_stages=op_st, my_status=my_status, opp_status=op_status) if party else None
                 try:
-                    self.tm.battle(phase="move", opp=ctx.mon, active=uid_of(party[lead]) if party else None,
+                    self.tm.battle(phase="move", opp=ctx.mon or opp, active=me_u,
                                    my_hp=hp, table=table, chosen=mv, chosen_est=est,
-                                   policy=("train" if ctx.training else "catch" if ctx.catching else "fight"),
-                                   reason=("1発で倒す確率×命中が最大、同点なら期待ダメージ×命中が最大の技"),
+                                   policy=("train" if ctx.training else "catch" if ctx.catching else
+                                           "trainer" if ctx.in_battle == "trainer" else "fight"),
+                                   reason=("倒すまでの期待ターン数（命中・急所・乱数込み）が最小の技。差が"
+                                           f"{TURN_TIE}ターン以内なら PP の残りが多い技"),
                                    flee="不要", catch=("捕獲中" if ctx.catching else "対象外"),
-                                   turn=ctx.train_turns)
+                                   turn=ctx.train_turns, first=first, stages=self._stages(),
+                                   opp_level_src=opp.get("level_src"), opp_trainer=opp.get("trainer"))
                 except Exception:
                     pass
                 if mv:
-                    left = self._use_pp(uid_of(party[lead]), idx)
-                    self.log(f"  技: {mv}（見積もり {est.get('min')}〜{est.get('max')}、1発で倒す確率 {est.get('ko')}、"
-                             f"残りPP {left if left is not None else '?'}）")
+                    left = self._use_pp(me_u, idx)
+                    self.log(f"  技: {mv}（見積もり {est.get('min')}〜{est.get('max')}、倒すまで {est.get('turns')} ターン、"
+                             f"1発で倒す確率 {est.get('ko')}、残りPP {left if left is not None else '?'}、"
+                             f"相手 Lv{opp.get('level') or '?'}（{opp.get('level_src')}）、先手 {first or '?'}"
+                             + (f"、段階 自分{my_st} 相手{op_st}" if my_st or op_st else "") + "）")
+                elif ctx.in_battle == "trainer":
+                    self.log(f"  {opp['species']} に効く技が無い（見積もり）。1番目の技を使う")
             for b in move_cursor_presses(idx):
                 self.press(b)
             self.press("A")     # 技を出す
@@ -612,6 +646,33 @@ class Runner:
         else:
             self.sleep(0.15)
 
+    def _opp_info(self, ctx):
+        """技を選ぶための相手の情報 {species, level, level_src, moves, ivs, trainer}。分からなければ None。
+        野生: 種類は check_wild、レベルは画面の数字（読めなければ出現表の中央。pick_move が決める）。
+        トレーナー: 「〜は 〜を くりだした」の種類と、そのマップのトレーナーの手持ちのデータ（battle.trainers.guess_mon）"""
+        if ctx.in_battle == "wild" and ctx.mon:
+            lv = ctx.mon.get("level")
+            return {"species": ctx.mon["species"], "level": lv, "level_src": "画面" if lv else "出現表の中央"}
+        if ctx.in_battle == "trainer" and ctx.trainer_mon and ctx.trainer_mon.get("species") not in (None, "UNKNOWN"):
+            from battle import trainers
+            sp = ctx.trainer_mon["species"]
+            mid = self.pos[0] if self.pos else self.home_map
+            r = opp_level(self.last_gba) if self.last_gba is not None else None
+            lv = r[0] if r and r[1] >= 0.9 else None
+            g = None
+            try:
+                g = trainers.guess_mon(mid, sp, seen=tuple(ctx.trainer_seen), trainer=getattr(self, "trainer_hint", None),
+                                       level=lv)
+            except Exception as e_:
+                self.log(f"  トレーナーのデータを読めない: {e_!r}")
+            if g:
+                ivs = {k: g["iv"] for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")}
+                src = f"トレーナーのデータ {g['trainer']}" + (f"（候補 {g['candidates']}）" if g["candidates"] > 1 else "")
+                return {"species": sp, "level": lv or g["level"], "level_src": src, "moves": g["moves"], "ivs": ivs,
+                        "trainer": g["trainer"]}
+            return {"species": sp, "level": lv, "level_src": "画面" if lv else "不明（出現表の中央）"}
+        return None
+
     def _weaken(self, ctx):
         """捕まえる前に、急所に当たっても倒さない技で相手を弱らせる（ダメージ計算 battle.brain.weaken_move）。
         使ったら True。安全な技が無い・相手のHPが読めない・上限回数なら False（そのままボールを投げる）"""
@@ -623,7 +684,10 @@ class Runner:
             return False
         lead = next((i for i, p_ in enumerate(party) if ctx.active and uid_of(p_) == ctx.active), 0)
         mid = self.pos[0] if self.pos else self.home_map
-        wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=lead, pp=self.pp.get(uid_of(party[lead])))
+        if self._status_before_catch(ctx, party, lead):
+            return True
+        wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=lead, pp=self.pp.get(uid_of(party[lead])),
+                         my_stages=self._stages().get("me"), opp_stages=self._stages().get("opp"))
         if wm is None:
             if ctx.weaken == 0 and not ctx.switched and self.allow_switch and self._switch_for_weaken(ctx, party, lead, mid, opp):
                 return True
@@ -798,6 +862,34 @@ class Runner:
         self.sleep(1.0)
         return True
 
+    def _status_before_catch(self, ctx, party, lead):
+        """捕まえる前に、ねむり・まひ の技で相手を状態異常にする（捕まえやすさ 2倍・1.5倍）。使ったら True。
+        相手がもう状態異常・技が無い・上限回数（外れたときに試す回数）なら False。どく・やけど の技は使わない（倒しうる）"""
+        if ctx.status_tries >= getattr(self, "max_status_tries", 3):
+            return False
+        from recognition.text_events import MAJOR_CONDS
+        opp_status = next((c for c in getattr(self, "opp_conds", []) if c in MAJOR_CONDS), None)
+        sm = status_move(party, ctx.mon["species"], lead=lead, pp=self.pp.get(uid_of(party[lead])), opp_status=opp_status)
+        if sm is None:
+            return False
+        idx, mv, est = sm
+        ctx.status_tries += 1
+        left = self._use_pp(uid_of(party[lead]), idx)
+        self.log(f"  捕まえる前に状態異常にする: {mv}（命中 {est['acc']:.0%}、{ctx.status_tries}回目、残りPP {left}）")
+        try:
+            self.tm.battle(phase="move", opp=ctx.mon, active=uid_of(party[lead]), chosen=mv, chosen_est=est,
+                           policy="catch", reason="捕まえる前に ねむり・まひ にする（捕まえやすくなる）", catch="捕獲中",
+                           stages=self._stages(), table=[])
+        except Exception:
+            pass
+        self.press("UP")
+        self.press("LEFT")
+        self.press("A")     # たたかう
+        for b in move_cursor_presses(idx):
+            self.press(b)
+        self.press("A")
+        return True
+
     def _switch_for_weaken(self, ctx, party, lead, mid, opp):
         """場のポケモンに安全な技が無いとき、安全な技を持つ手持ち（キャタピーのたいあたりなど）に入れ替える。
         戦闘中の手持ち画面は、カーソルが先頭（場に出ているポケモン）から始まり、下を押すと1つずつ下へ動く
@@ -821,7 +913,8 @@ class Runner:
             if not v.ok:
                 c.update(ok=False, reason=v.reason)
                 continue          # HPが分からない・入れ替えた先で倒されうる → 入れ替え先にしない
-            wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=k, pp=self.pp.get(uid_of(p_)))
+            wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=k, pp=self.pp.get(uid_of(p_)),
+                             opp_stages=self._stages().get("opp"))
             if not wm:
                 c.update(ok=False, reason="急所でも倒さない技が無い（倒してしまうリスク）")
                 continue
@@ -957,6 +1050,17 @@ class Runner:
             if t == "wild_appear" and e.get("species"):
                 ctx.text_species = e["species"]
                 self.opp_conds = []
+                self.stages = {"me": {}, "opp": {}}
+            elif t == "trainer_send" and e.get("species"):
+                # トレーナーが次のポケモンを出した。段階・状態は新しいポケモンのもの（前のポケモンの分は消す）
+                ctx.trainer_mon = {"species": e["species"], "name": e.get("name")}
+                if e["species"] not in ctx.trainer_seen:
+                    ctx.trainer_seen.append(e["species"])
+                self.opp_conds = []
+                self._stages()["opp"] = {}
+                self.log(f"  文: 相手は {e.get('name')}（{e['species']}）を繰り出した")
+            elif t == "stage" and e.get("side"):
+                self._stage_event(e, ctx)
             elif t == "fled":
                 ctx.result = "fled"
             elif t == "caught":
@@ -1027,6 +1131,7 @@ class Runner:
                     continue
                 if ctx.active and new != ctx.active:
                     self._clear_volatile(ctx.active)
+                    self._stages()["me"] = {}
                 ctx.active = new
                 ctx.seen.add(ctx.active)
 
@@ -1054,6 +1159,21 @@ class Runner:
             lst.remove(c)
             self.log(f"  文: {who} の {c} が治った")
 
+    def _stages(self):
+        """能力の段階 {"me": {...}, "opp": {...}}（テストで __init__ を通らない Runner でも使えるように）"""
+        return self.__dict__.setdefault("stages", {"me": {}, "opp": {}})
+
+    def _stage_event(self, e, ctx):
+        """能力の段階の文を記録する（-6〜+6）。自分の側は場に出ているポケモンのもの（名前が場のポケモンと違えば記録しない）"""
+        side = e["side"]
+        if side == "me" and e.get("species") and ctx.active and species_of(ctx.active) != e["species"]:
+            self.log(f"  文: {e.get('name')} の段階の文だが、場のポケモンは {ctx.active}。記録しない")
+            return
+        st = self._stages().setdefault(side, {})
+        v = max(-6, min(6, st.get(e["stat"], 0) + e["delta"]))
+        st[e["stat"]] = v
+        self.log(f"  文: {'相手' if side == 'opp' else '自分'}の {e['stat']} の段階 {v:+d}")
+
     def _clear_volatile(self, uid=None):
         """混乱・メロメロは戦闘が終わる・引っ込めると治る。uid を省くと全員と相手"""
         from recognition.text_events import MAJOR_CONDS
@@ -1062,6 +1182,9 @@ class Runner:
                 lst[:] = [x for x in lst if x in MAJOR_CONDS]
         if uid is None:
             self.opp_conds = []
+            self.stages = {"me": {}, "opp": {}}
+        else:
+            self._stages()["me"] = {}               # 引っ込めると段階は戻る
 
     @staticmethod
     def _evolves_at(species, level):
@@ -1268,10 +1391,17 @@ class Runner:
         r = self.mon.identify(self.last_gba, cands) if cands else {"species": "UNKNOWN", "shiny": None, "scores": {}}
         r["gender"] = wild_gender(self.last_gba)
         r["caught_mark"] = caught_mark(self.last_gba)           # 図鑑に「捕まえた」と登録済みの印
+        # 相手のレベル（枠の「Lv4」）。確からしさが低い・出現表の範囲の外なら使わない（暗くなりかけの画面で 8 と読み違えた）
+        lv = opp_level(self.last_gba)
+        rng = wild_level_range(r["species"], mid) if (mid and r["species"] != "UNKNOWN") else None
+        if lv and lv[1] >= 0.9 and (rng is None or rng[0] <= lv[0] <= rng[1]):
+            r["level"] = lv[0]
+        elif lv:
+            self.log(f"  相手のレベルを {lv[0]}（確からしさ {lv[1]}）と読んだが、出現表の範囲 {rng} と合わないので使わない")
         rec = {"map": mid, "species": r["species"], "shiny": r["shiny"], "gender": r["gender"],
                "scores": {k: v for k, v in r["scores"].items() if max(v) > 0.4}}
         self.wild_log.append(rec)
-        self.log(f"  野生: {r['species']} {({'M': '♂', 'F': '♀'}).get(r['gender'], '性別?')} 色違い={r['shiny']}"
+        self.log(f"  野生: {r['species']} Lv{r.get('level', '?')} {({'M': '♂', 'F': '♀'}).get(r['gender'], '性別?')} 色違い={r['shiny']}"
                  f" 図鑑の印={({True: 'あり', False: 'なし'}).get(r['caught_mark'], '読めない')}")
         if r["shiny"] is True:
             raise Stop(f"色違いの {r['species']}！ 捕まえるため止まる（マスターボールは使わない）")

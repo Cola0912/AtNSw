@@ -1182,5 +1182,174 @@ class TestTelemetry(unittest.TestCase):
             self.assertTrue(list((out / "rois").glob("*.png")))
             self.assertTrue(list((out / "preproc").glob("ocr_*.png")))
 
+
+class TestBattleAI(unittest.TestCase):
+    """戦闘AIの強化（2026-12-06）: 期待ターン数・PP の節約・能力の段階・トレーナー戦・相手のレベル・捕獲前の状態異常"""
+    CH = {"species": "SPECIES_CHARMELEON", "level": 17, "moves": ["MOVE_SCRATCH", "MOVE_GROWL", "MOVE_EMBER", "MOVE_METAL_CLAW"]}
+
+    def test_eff_shown(self):
+        from battle.calc import Mon, _eff_safe
+        a, d = Mon("SPECIES_CHARMELEON", 17), Mon("SPECIES_METAPOD", 5)
+        self.assertEqual(_eff_safe(a, d, "MOVE_EMBER"), 2.0)          # 以前は types を関数として呼んで常に None
+        self.assertEqual(_eff_safe(a, d, "MOVE_SCRATCH"), 1.0)
+
+    def test_ko_turns_fixed_damage(self):
+        from battle.calc import Mon, ko_turns
+        a, d = Mon("SPECIES_VOLTORB", 20), Mon("SPECIES_PIDGEY", 10)
+        t, k1, k2 = ko_turns(a, d, "MOVE_SONIC_BOOM", 20)               # 20 ダメージ・命中 90
+        self.assertAlmostEqual(k1, 0.9, places=6)
+        self.assertAlmostEqual(k2, 0.99, places=6)
+        self.assertAlmostEqual(t, 1 / 0.9, places=3)
+        t, _, _ = ko_turns(a, d, "MOVE_SONIC_BOOM", 40)
+        self.assertAlmostEqual(t, 2 / 0.9, places=2)
+        self.assertEqual(ko_turns(a, Mon("SPECIES_GASTLY", 10), "MOVE_SONIC_BOOM", 20)[0], float("inf"))  # ゴーストに効かない
+
+    def test_pp_tiebreak(self):
+        from battle.brain import pick_move
+        # キャタピーはひっかくでもひのこでも1発。PP の残りが多い ひっかく を選ぶ（ひのこを節約）
+        idx, mv, est = pick_move([self.CH], "SPECIES_CATERPIE", "MAP_VIRIDIAN_FOREST", opp_level=4, pp=[35, 40, 25, 35])
+        self.assertEqual(mv, "MOVE_SCRATCH")
+        self.assertEqual(est["turns"], 1.0)
+        idx, mv, _ = pick_move([self.CH], "SPECIES_CATERPIE", "MAP_VIRIDIAN_FOREST", opp_level=4, pp=[5, 40, 25, 35])
+        self.assertEqual(mv, "MOVE_METAL_CLAW")       # 命中 95 は 100 と同点扱い（差 0.053 < 0.1）。PP が多い方
+        # トランセルはひのこなら1発、ひっかくは2発 → ひのこ（ターン数が優先）
+        idx, mv, _ = pick_move([self.CH], "SPECIES_METAPOD", "MAP_VIRIDIAN_FOREST", opp_level=5, pp=[35, 40, 25, 35])
+        self.assertEqual(mv, "MOVE_EMBER")
+
+    def test_stages(self):
+        from battle.calc import Mon, damage_range
+        a = Mon("SPECIES_CHARMELEON", 17)
+        base = damage_range(a, Mon("SPECIES_METAPOD", 5), "MOVE_SCRATCH")
+        hard = damage_range(a, Mon("SPECIES_METAPOD", 5, stages={"Defense": 2}), "MOVE_SCRATCH")
+        self.assertLess(hard[1], base[1])                                  # かたくなる2回で物理が通りにくい
+        self.assertEqual(damage_range(a, Mon("SPECIES_METAPOD", 5, stages={"Defense": 2}), "MOVE_EMBER"),
+                         damage_range(a, Mon("SPECIES_METAPOD", 5), "MOVE_EMBER"))   # 特殊は防御の段階に関係ない
+        crit = damage_range(a, Mon("SPECIES_METAPOD", 5, stages={"Defense": 2}), "MOVE_SCRATCH", crit=True)
+        self.assertEqual(crit, damage_range(a, Mon("SPECIES_METAPOD", 5), "MOVE_SCRATCH", crit=True))  # 急所は上がった防御を無視
+        low = damage_range(Mon("SPECIES_CHARMELEON", 17, stages={"Attack": -1}), Mon("SPECIES_METAPOD", 5), "MOVE_SCRATCH")
+        self.assertLess(low[1], base[1])
+
+    def test_stage_text(self):
+        from recognition.text_events import parse
+        ev = [e for e in parse("やせいの トランセルの\nぼうぎょりょくが あがった!") if e["type"] == "stage"]
+        self.assertEqual([(e["side"], e["stat"], e["delta"], e["species"]) for e in ev], [("opp", "Defense", 1, "SPECIES_METAPOD")])
+        ev = [e for e in parse("リザードの\nすばやさが さがった") if e["type"] == "stage"]
+        self.assertEqual([(e["side"], e["stat"], e["delta"]) for e in ev], [("me", "Speed", -1)])
+        self.assertEqual([e for e in parse("リザードの こうげきりょくは これいじょう さがらない") if e["type"] == "stage"], [])
+
+    def test_runner_stages(self):
+        import controller.runner as R
+        r = R.Runner.__new__(R.Runner)
+        r.log = lambda m: None
+        r.conds, r.opp_conds = {}, []
+        ctx = R.Ctx(in_battle="wild", active="SPECIES_CHARMELEON")
+        r._stage_event({"side": "opp", "stat": "Defense", "delta": 1}, ctx)
+        r._stage_event({"side": "opp", "stat": "Defense", "delta": 6}, ctx)
+        r._stage_event({"side": "me", "stat": "Speed", "delta": -1, "species": "SPECIES_CHARMELEON"}, ctx)
+        r._stage_event({"side": "me", "stat": "Attack", "delta": -1, "species": "SPECIES_BUTTERFREE"}, ctx)   # 場にいない
+        self.assertEqual(r._stages(), {"opp": {"Defense": 6}, "me": {"Speed": -1}})
+        r._clear_volatile("SPECIES_CHARMELEON")                          # 引っ込めると自分の段階は戻る
+        self.assertEqual(r._stages(), {"opp": {"Defense": 6}, "me": {}})
+        r._clear_volatile()                                              # 戦闘の終わり
+        self.assertEqual(r._stages(), {"me": {}, "opp": {}})
+
+    def test_trainer_mon(self):
+        from battle import trainers
+        self.assertIn("TRAINER_LEADER_BROCK", trainers.map_trainer_ids("MAP_PEWTER_CITY_GYM"))
+        g = trainers.guess_mon("MAP_PEWTER_CITY_GYM", "SPECIES_ONIX")
+        self.assertEqual((g["trainer"], g["level"]), ("TRAINER_LEADER_BROCK", 14))
+        g = trainers.guess_mon("MAP_VIRIDIAN_FOREST", "SPECIES_WEEDLE", level=6)
+        self.assertEqual((g["level"], g["candidates"]), (6, 1))
+        self.assertIsNone(trainers.guess_mon("MAP_VIRIDIAN_FOREST", "SPECIES_ONIX"))
+
+    def test_trainer_battle_picks_move(self):
+        """トレーナー戦でも技を選ぶ（以前は常に1番目の技）"""
+        import controller.runner as R
+        r = R.Runner.__new__(R.Runner)
+        r.log = lambda m: None
+        r.pos, r.home_map, r.last_gba = ("MAP_PEWTER_CITY_GYM", 5, 5), None, None
+        ctx = R.Ctx(in_battle="trainer", trainer_mon={"species": "SPECIES_ONIX"}, trainer_seen=["SPECIES_GEODUDE", "SPECIES_ONIX"])
+        info = r._opp_info(ctx)
+        self.assertEqual((info["level"], info["trainer"]), (14, "TRAINER_LEADER_BROCK"))
+        from battle.brain import pick_move
+        sq = {"species": "SPECIES_IVYSAUR", "level": 16, "moves": ["MOVE_TACKLE", "MOVE_GROWL", "MOVE_VINE_WHIP", "MOVE_LEECH_SEED"]}
+        _, mv, _ = pick_move([sq], "SPECIES_ONIX", "MAP_PEWTER_CITY_GYM", opp_level=info["level"], opp_moves=info["moves"],
+                             opp_ivs=info["ivs"])
+        self.assertEqual(mv, "MOVE_VINE_WHIP")
+
+    def test_opp_level(self):
+        from recognition.hpdigits import digit_glyphs, opp_level, OPP_LEVEL
+        gl = dict(digit_glyphs())
+        def draw(text):
+            g = np.full((160, 240, 3), (200, 230, 230), np.uint8)
+            x, _, y0 = OPP_LEVEL
+            x += 1
+            for ch in text:
+                g[y0:y0 + 6, x:x + 7][gl[ch]] = (60, 60, 60)
+                x += 8
+            return g
+        self.assertEqual(opp_level(draw("4"))[0], 4)
+        self.assertEqual(opp_level(draw("14"))[0], 14)
+        self.assertIsNone(opp_level(np.full((160, 240, 3), 200, np.uint8)))
+
+    def test_status_before_catch(self):
+        from battle.brain import status_move
+        bf = [{"species": "SPECIES_BUTTERFREE", "level": 15, "moves": ["MOVE_CONFUSION", "MOVE_TACKLE", "MOVE_POISON_POWDER", "MOVE_SLEEP_POWDER"]}]
+        self.assertEqual(status_move(bf, "SPECIES_PIKACHU")[1], "MOVE_SLEEP_POWDER")
+        self.assertIsNone(status_move(bf, "SPECIES_PIKACHU", opp_status="まひ"))      # もう状態異常
+        self.assertIsNone(status_move(bf, "SPECIES_PIKACHU", pp=[25, 35, 35, 0]))    # どくのこな は使わない
+        bf[0]["moves"][3] = "MOVE_STUN_SPORE"
+        self.assertEqual(status_move(bf, "SPECIES_PIKACHU")[1], "MOVE_STUN_SPORE")
+        tw = [{"species": "SPECIES_PIKACHU", "level": 10, "moves": ["MOVE_THUNDER_WAVE"]}]
+        self.assertIsNone(status_move(tw, "SPECIES_GEODUDE"))                          # でんじは は じめん に効かない
+
+    def test_battle_menu_uses_stages_and_pp(self):
+        """戦闘コマンドの画面で、能力の段階・残りPP・画面のレベルを使って技を選び、カーソルを動かす"""
+        from unittest import mock
+        import controller.runner as R
+        from controller.safety import SafetyMonitor
+        from telemetry.client import NullTelemetry
+        party = [dict(self.CH)]
+        r = R.Runner.__new__(R.Runner)
+        r.presses, r.logs = [], []
+        r.press = lambda b, **k: r.presses.append(b)
+        r.log = r.logs.append
+        r.tm, r.safety = NullTelemetry(), SafetyMonitor()
+        r.pos, r.home_map, r.last_gba = ("MAP_VIRIDIAN_FOREST", 5, 13), None, np.zeros((160, 240, 3), np.uint8)
+        r.member_hp, r.member_hp_exact, r.last_hp, r.run_hp, r.catch_hp = {}, {}, 1.0, 0.3, 0.5
+        r.max_train_turns, r.balls, r.ball_floor = 8, 5, 5
+        r.pp, r.move_use = {"SPECIES_CHARMELEON": [35, 40, 25, 35]}, {}
+        r._save_pp = lambda: None
+        r.conds, r.opp_conds = {}, []
+        r.dry_run = True
+        ctx = R.Ctx(in_battle="wild", active="SPECIES_CHARMELEON",
+                    mon={"species": "SPECIES_METAPOD", "shiny": False, "level": 5})
+        with mock.patch.object(R, "load_party", lambda: party), mock.patch.object(R, "hp_fraction", lambda g: 1.0),                 mock.patch.object(R, "battle_hp", lambda g: None), mock.patch.object(R, "opp_hp_fraction", lambda g: 1.0):
+            r.handle_ui("battle_menu", None, ctx)
+            self.assertEqual(r.presses[-4:], ["UP", "LEFT", "DOWN", "A"])          # 左下（3番目）
+            self.assertIn("MOVE_EMBER", " ".join(r.logs))               # トランセルには ひのこ（1発）
+            self.assertEqual(r.pp["SPECIES_CHARMELEON"], [35, 40, 24, 35])
+            # ひのこの PP が切れ、相手が かたくなる を使った。ひっかく と メタルクロー はどちらも2発（差 0.1 以内）で
+            # PP も同じなので、並びの前の ひっかく
+            r.presses.clear()
+            r.logs.clear()
+            r._stage_event({"side": "opp", "stat": "Defense", "delta": 1}, ctx)
+            r.pp["SPECIES_CHARMELEON"][2] = 0
+            r.handle_ui("battle_menu", None, ctx)
+            self.assertIn("MOVE_SCRATCH", " ".join(r.logs))
+            self.assertIn("Defense", " ".join(r.logs))                  # 段階をログに出す
+            self.assertEqual(r.presses[-3:], ["UP", "LEFT", "A"])       # 左上（1番目）
+            r.presses.clear()
+            r.pp["SPECIES_CHARMELEON"][0] = 0                            # ひっかくも PP 切れ → メタルクロー
+            r.handle_ui("battle_menu", None, ctx)
+            self.assertEqual(r.presses[-5:], ["UP", "LEFT", "RIGHT", "DOWN", "A"])   # 右下（4番目）
+
+    def test_first_strike(self):
+        from battle.brain import first_strike
+        self.assertEqual(first_strike([self.CH], "SPECIES_CATERPIE", "MAP_VIRIDIAN_FOREST"), "me")
+        self.assertEqual(first_strike([self.CH], "SPECIES_CATERPIE", "MAP_VIRIDIAN_FOREST", my_stages={"Speed": -6},
+                                      my_status="par"), "opp")
+
+
 if __name__ == "__main__":
     unittest.main()

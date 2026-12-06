@@ -80,3 +80,23 @@ def battle_hp(gba):
     if mx == 0 or cur > mx:
         return None
     return cur, mx, round(score, 3)
+
+
+# 戦闘画面の相手の枠の「Lv4」の数字（GBA 座標。x0, x1, y0）。字形は HP の数字と同じ FONT_SMALL の 6 画素の高さ。
+# 2026-12-06 実機の画面（ビードル Lv4 など、logs/ocr_low の戦闘の画面）で、「Lv」の右の数字が x=84〜、上端 y=24 を確かめた
+OPP_LEVEL = (83, 104, 24)
+
+
+def opp_level(gba):
+    """戦闘画面の相手のレベル（1〜100, スコア）。読めなければ None"""
+    x0, x1, y0 = OPP_LEVEL
+    band = gba[y0 - 4:y0 + DIGIT_H + 4, x0 - 2:x1 + 2]
+    mask = fg_mask(band)
+    text, score = read_digits(mask, 4, 2, mask.shape[1] - 2)
+    m = re.fullmatch(r"/?(\d{1,3})/?", text)        # 右端の「/」は枠の縁
+    if not m:
+        return None
+    lv = int(m.group(1))
+    if not 1 <= lv <= 100:
+        return None
+    return lv, round(score, 3)

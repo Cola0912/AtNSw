@@ -69,3 +69,51 @@ def party_of(trainer_or_script):
     if not t:
         return None
     return parties().get(trainer_party_names().get(t, ""), None)
+
+
+@lru_cache(None)
+def map_trainer_ids(map_id, db_path=None):
+    """マップのスクリプト（data/maps/<マップ>/scripts.inc）に出てくるトレーナー TRAINER_X（ライバルは最初のポケモンごとに別）"""
+    import sqlite3
+    from common.paths import DB_PATH
+    con = sqlite3.connect(db_path or DB_PATH)
+    row = con.execute("SELECT name_en FROM maps WHERE map_id=?", (map_id,)).fetchone()
+    con.close()
+    if not row:
+        return ()
+    f = PFR / "data" / "maps" / row[0] / "scripts.inc"
+    if not f.exists():
+        return ()
+    out = []
+    for t in re.findall(r"trainerbattle\w*\s+(TRAINER_\w+)", f.read_text(encoding="utf-8")):
+        if t not in out:
+            out.append(t)
+    return tuple(out)
+
+
+def guess_mon(map_id, species, seen=(), trainer=None, level=None):
+    """トレーナー戦で繰り出したポケモン（種類 species）のデータ {species, level, iv, moves, trainer, candidates}。
+    trainer（TRAINER_X かスクリプトのラベル）が分かればその手持ちから。分からなければ、そのマップのトレーナーのうち、
+    この戦闘で見た種類 seen をすべて手持ちに持ち、species もいる人から探す。候補が複数でデータが違うときは、
+    レベルの高い方（相手を硬く見積もる）をとり、candidates に候補の数を入れる。
+    level（画面で読めたレベル）があれば、レベルの合う候補だけにする（合う候補が無ければ絞らない）。見つからなければ None"""
+    if trainer:
+        party = party_of(trainer)
+        ids = [trainer] if party else []
+    else:
+        ids = list(map_trainer_ids(map_id))
+    cands = []
+    for t in ids:
+        party = party_of(t) or []
+        sps = [m["species"] for m in party]
+        if species not in sps or any(s not in sps for s in seen):
+            continue
+        for m in party:
+            if m["species"] == species:
+                cands.append((t, m))
+    if not cands:
+        return None
+    if level and any(c[1]["level"] == level for c in cands):
+        cands = [c for c in cands if c[1]["level"] == level]
+    t, m = max(cands, key=lambda c: c[1]["level"])
+    return dict(m, trainer=t, candidates=len({(c[1]["level"], tuple(c[1]["moves"])) for c in cands}))

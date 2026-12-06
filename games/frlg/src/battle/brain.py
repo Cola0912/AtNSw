@@ -2,7 +2,8 @@
 
 - 自分: data/story_replay/party.json（手持ちの種類・レベル・技の並び。先頭が戦闘に出る）。手元の記録
 - 相手（野生）: 種類は画像で判定、レベルはそのマップの出現データの範囲の中央、技は覚える技の最後の4つ
-- 相手（トレーナー）: pokefirered の trainer_parties.h（後で）
+- 相手（トレーナー）: pokefirered の trainer_parties.h（battle.trainers.party_of。レベル・個体値・技）
+- 戦闘中の能力の段階（「〜の ぼうぎょりょくが あがった」など）を計算に入れる（2026-12-06）
 技の画面のカーソル: 2x2（0 左上・1 右上・2 左下・3 右下）
 """
 import json
@@ -80,19 +81,49 @@ def wild_level(species, map_id, version="FIRERED", db_path=DB_PATH):
     return (lo + hi) // 2
 
 
-def pick_move(party, opp_species, map_id, opp_hp_frac=1.0, lead=0, pp=None, table=None):
+def opp_mon(opp_species, map_id, level=None, moves=None, hp_frac=1.0, ivs=None, stages=None, status=""):
+    """相手の Mon。level: 画面で読めたレベル（無ければ出現表の中央）。moves: トレーナーの技（無ければ野生の決め方）"""
+    lv = level or wild_level(opp_species, map_id) or 5
+    return Mon(opp_species, lv, moves=moves or data.wild_moves(opp_species, lv), ivs=ivs or {}, hp_frac=hp_frac,
+               stages=dict(stages or {}), status=status or "")
+
+
+def my_mon(me, stages=None, status=""):
+    return Mon(me["species"], me["level"], moves=me["moves"], ivs=me.get("ivs", {}), evs=me.get("evs", {}),
+               stages=dict(stages or {}), status=status or "")
+
+
+def pick_move(party, opp_species, map_id, opp_hp_frac=1.0, lead=0, pp=None, table=None, opp_level=None,
+              opp_moves=None, opp_ivs=None, my_stages=None, opp_stages=None, my_status="", opp_status=""):
     """(技の番号, 技, 見積もり) を返す。分からなければ (0, None, {})。
-    pp: 先頭のポケモンの技ごとの残りPP（分かっていれば）。残り 0 の技は選ばない"""
+    pp: 先頭のポケモンの技ごとの残りPP（分かっていれば）。残り 0 の技は選ばない。同じくらい良い技なら残りの多い方
+    opp_level: 画面で読めた相手のレベル（読めなければ出現表の中央）。opp_moves・opp_ivs: トレーナーのポケモン（trainers.party_of）
+    my_stages・opp_stages: 戦闘中の能力の段階（文で読んだもの。runner が持つ）"""
     if not party or opp_species in (None, "UNKNOWN") or opp_species not in data.species():
         return 0, None, {}
-    me = party[lead]
-    att = Mon(me["species"], me["level"], moves=me["moves"], ivs=me.get("ivs", {}), evs=me.get("evs", {}))
-    lv = wild_level(opp_species, map_id) or me["level"]
-    dfn = Mon(opp_species, lv, moves=data.wild_moves(opp_species, lv), hp_frac=opp_hp_frac)
+    att = my_mon(party[lead], my_stages, my_status)
+    lv = opp_level or wild_level(opp_species, map_id) or party[lead]["level"]
+    dfn = opp_mon(opp_species, map_id, level=lv, moves=opp_moves, hp_frac=opp_hp_frac, ivs=opp_ivs,
+                  stages=opp_stages, status=opp_status)
     skip = {i for i, n in enumerate(pp or []) if n is not None and n <= 0}
     if table is not None:
-        table.append({"opp_level": lv, "opp_moves": dfn.moves})
-    return choose_move(att, dfn, skip=skip, table=table)
+        table.append({"opp_level": dfn.level, "opp_level_src": ("トレーナーのデータ" if opp_moves else "画面") if opp_level else "出現表の中央",
+                      "opp_moves": dfn.moves, "my_stages": att.stages, "opp_stages": dfn.stages})
+    return choose_move(att, dfn, skip=skip, table=table, pp=pp)
+
+
+def first_strike(party, opp_species, map_id, lead=0, opp_level=None, my_stages=None, opp_stages=None,
+                 my_status="", opp_status=""):
+    """どちらが先に動くかの見積もり。"me" | "opp" | "tie" | None（分からない）。
+    相手は個体値31（速く見積もる）、自分は記録の個体値（無ければ15）。電光石火などの優先度は見ない"""
+    if not party or opp_species not in data.species():
+        return None
+    me = my_mon(party[lead], my_stages, my_status)
+    lv = opp_level or (wild_level_range(opp_species, map_id) or (None, None))[1] or me.level
+    op = Mon(opp_species, lv, ivs={k: 31 for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")},
+             stages=dict(opp_stages or {}), status=opp_status or "")
+    a, b = me.speed(), op.speed()
+    return "me" if a > b else "opp" if b > a else "tie"
 
 
 def wild_level_range(species, map_id, version="FIRERED", db_path=DB_PATH):
@@ -105,20 +136,22 @@ def wild_level_range(species, map_id, version="FIRERED", db_path=DB_PATH):
     return min(r[0] for r in rows), max(r[1] for r in rows)
 
 
-def weaken_move(party, opp_species, map_id, opp_hp_frac, lead=0, pp=None):
+def weaken_move(party, opp_species, map_id, opp_hp_frac, lead=0, pp=None, my_stages=None, opp_stages=None):
     """捕まえる前に相手を弱らせる技。急所に当たっても倒さない技のうち、いちばん削れるもの。
     (技の番号, 技, {"max_crit": 急所の最大ダメージ, "hp": 相手の残りHPの少なめの見積もり}) を返す。無ければ None。
     倒してしまわないよう、見積もりはどれも相手に厳しく（ダメージが大きく出る側に）とる:
       自分の個体値は31（分からないため最大）、相手は出現表の最低レベル・個体値0（HPと防御が最小）、
-      相手の残りHPはバーの割合から1画素（1/48）引いた量、ダメージは乱数最大で急所（2倍）"""
+      相手の残りHPはバーの割合から1画素（1/48）引いた量、ダメージは乱数最大で急所（2倍）
+    能力の段階（文で読んだもの）は急所の規則で入れる（自分の攻撃は上がっているときだけ、相手の防御は下がっているときだけ）"""
     if not party or opp_species not in data.species() or opp_hp_frac is None:
         return None
     me = party[lead]
     att = Mon(me["species"], me["level"], moves=me["moves"], ivs={k: 31 for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")},
-              evs=me.get("evs", {}))
+              evs=me.get("evs", {}), stages=dict(my_stages or {}))
     rng = wild_level_range(opp_species, map_id)
     lv = rng[0] if rng else max(1, me["level"] - 5)
-    dfn = Mon(opp_species, lv, ivs={k: 0 for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")})
+    dfn = Mon(opp_species, lv, ivs={k: 0 for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")},
+              stages=dict(opp_stages or {}))
     hp = int(dfn.stats()["HP"] * (opp_hp_frac - 1 / 48))
     best = None
     for i, mv in enumerate(me["moves"]):
@@ -130,6 +163,32 @@ def weaken_move(party, opp_species, map_id, opp_hp_frac, lead=0, pp=None):
         if best is None or hi > best[2]["max_crit"]:
             best = (i, mv, {"max_crit": hi, "hp": hp})
     return best
+
+
+# 捕まえる前に使う状態異常の技（捕まえやすさ: ねむり・こおり 2倍、まひ・どく・やけど 1.5倍。battle_script_commands.c Cmd_handleballthrow）。
+# ダメージで倒しうる どく・やけど は使わない（どくのこな など。2026-12-06 の指示）。上から順に優先
+CATCH_STATUS_EFFECTS = ("EFFECT_SLEEP", "EFFECT_PARALYZE")
+
+
+def status_move(party, opp_species, lead=0, pp=None, opp_status=None):
+    """捕まえる前に使う状態異常の技 (技の番号, 技, {"effect", "acc"})。相手がもう状態異常・使える技が無ければ None。
+    相性で効かない技（でんじは は じめん に効かない: 技のタイプの相性が 0）は使わない"""
+    if not party or opp_species not in data.species() or opp_status:
+        return None
+    me = party[lead]
+    types = data.species()[opp_species]["types"]
+    best = None
+    for i, mv_id in enumerate(me["moves"]):
+        if pp and i < len(pp) and pp[i] is not None and pp[i] <= 0:
+            continue
+        mv = data.moves().get(mv_id) or {}
+        eff = mv.get("effect")
+        if eff not in CATCH_STATUS_EFFECTS or data.effectiveness(mv.get("type"), types) == 0:
+            continue
+        key = (-CATCH_STATUS_EFFECTS.index(eff), mv.get("accuracy") or 100)
+        if best is None or key > best[0]:
+            best = (key, i, mv_id, {"effect": eff, "acc": (mv.get("accuracy") or 100) / 100})
+    return best[1:] if best else None
 
 
 def move_cursor_presses(idx):

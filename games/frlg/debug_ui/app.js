@@ -355,6 +355,12 @@ function renderParty() {
   $("partyNote").textContent = (srcs.length ? `HP: ${srcs[0].src}（${hhmmss(srcs[0].t)}）` : "") + "　実数値はHPバーと能力値の計算から（約=個体値が未確定）";
 }
 
+const STAGE_JA = { Attack: "攻", Defense: "防", Speed: "速", SpAttack: "特攻", SpDefense: "特防", Accuracy: "命中", Evasion: "回避" };
+function stageBadges(st) {
+  if (!st) return "";
+  return Object.entries(st).filter(([, v]) => v).map(([k, v]) =>
+    ` <span class="cond" style="background:${v > 0 ? "#2f6f3a" : "#7a3030"}">${STAGE_JA[k] || k}${v > 0 ? "+" : ""}${v}</span>`).join("");
+}
 function renderBattle() {
   const all = (S.battle && !S.battle.phase) ? S.battle : {};
   if (!Object.keys(all).length) { $("battle").innerHTML = "戦闘の判断はまだ無い"; return; }
@@ -368,18 +374,21 @@ function battleSection(b) {
   const o = b.opp || {};
   if (b.phase === "move") {
     const lvl = (b.table || []).find((r) => r.opp_level != null);
-    h += `<div>相手: <b>${sp(o.species)}</b> ${o.gender || ""} 色違い=${o.shiny === false ? '<span class="ok">いいえ</span>' : '<span class="fail">' + o.shiny + "</span>"}
-      推定Lv ${lvl ? lvl.opp_level : "?"} ${condBadges(S.frame?.party_live?.opp_conds)}　自分: ${sp(b.active)} HP ${pct(b.my_hp)} ${condBadges(S.frame?.party_live?.conds?.[b.active])}</div>`;
-    h += `<table><tr><th>技</th><th class="num">ダメージ</th><th class="num">相手HP</th><th class="num">命中</th><th class="num">1発</th><th class="num">相性</th><th class="num">評価</th></tr>`;
+    const lsrc = b.opp_level_src || (lvl && lvl.opp_level_src) || "出現表の中央";
+    h += `<div>相手: <b>${sp(o.species)}</b> ${o.gender || ""} 色違い=${o.shiny === false ? '<span class="ok">いいえ</span>' : o.shiny == null ? "—" : '<span class="fail">' + o.shiny + "</span>"}
+      Lv ${lvl ? lvl.opp_level : "?"}<small>（${esc(lsrc)}）</small> ${condBadges(S.frame?.party_live?.opp_conds)}${stageBadges(b.stages?.opp)}　自分: ${sp(b.active)} HP ${pct(b.my_hp)} ${condBadges(S.frame?.party_live?.conds?.[b.active])}${stageBadges(b.stages?.me)}
+      　先手: ${b.first === "me" ? '<span class="ok">自分</span>' : b.first === "opp" ? '<span class="fail">相手</span>' : b.first === "tie" ? "同速" : "?"}</div>`;
+    h += `<table><tr><th>技</th><th class="num">ダメージ</th><th class="num">相手HP</th><th class="num">命中</th><th class="num">1発</th><th class="num">2発まで</th><th class="num">倒すまで</th><th class="num">相性</th><th class="num">PP</th></tr>`;
     for (const r of (b.table || []).filter((r) => r.move)) {
-      if (r.skipped) { h += `<tr><td>${sp(r.move)}</td><td colspan="6" class="unk">選ばない（${r.skipped}）</td></tr>`; continue; }
+      if (r.skipped) { h += `<tr><td>${sp(r.move)}</td><td colspan="8" class="unk">選ばない（${r.skipped}）</td></tr>`; continue; }
       const ch = r.move === b.chosen;
       const dmg = r.max === 0 ? "補助技" : `${r.min}〜${r.max}`;
+      const eff = r.eff == null ? "?" : r.eff > 1 ? `<span class="ok">×${r.eff}</span>` : r.eff < 1 ? `<span class="fail">×${r.eff}</span>` : `×${r.eff}`;
       h += `<tr class="${ch ? "ok" : ""}"><td>${ch ? "▶ " : ""}${sp(r.move)}</td><td class="num">${dmg}</td><td class="num">${r.opp_hp ?? "?"}</td><td class="num">${pct(r.acc)}</td>
-        <td class="num">${fmt(r.ko, 2)}</td><td class="num">${r.eff ?? "?"}</td><td class="num">${fmt(r.expected, 1)}</td></tr>`;
+        <td class="num">${fmt(r.ko, 2)}</td><td class="num">${fmt(r.ko2, 2)}</td><td class="num">${r.turns == null ? "—" : fmt(r.turns, 2) + " ターン"}</td><td class="num">${eff}</td><td class="num">${r.pp_left ?? "?"}</td></tr>`;
     }
     h += `</table><div>方針: ${esc(b.policy)}　逃走: ${esc(b.flee)}　捕獲: ${esc(b.catch)}　ターン ${b.turn ?? "—"}</div>
-      <div>選択理由: ${esc(b.reason)}</div><div><small>相手の能力値は出現表の中央のレベル・個体値15で見積もり（推定）</small></div>`;
+      <div>選択理由: ${esc(b.reason)}</div><div><small>倒すまでのターン数は命中・急所（1/16）・乱数（85〜100%）込みの期待値。相手の個体値は野生 15・トレーナーはデータの値（推定）</small></div>`;
   } else if (b.phase === "stay") {
     const inc = b.incoming || [];
     h += `<div>居続けてよいか（安全監視）: ${b.ok ? '<span class="ok">可</span>' : '<span class="fail">不可</span>'}　${esc(b.reason || "")}</div>
