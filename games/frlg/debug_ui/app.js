@@ -15,7 +15,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const fmt = (v, d = 3) => (typeof v === "number" ? v.toFixed(d) : (v ?? "—"));
 const pct = (v) => (typeof v === "number" ? Math.round(v * 100) + "%" : "不明");
 // 種類・技は日本語名で出す（/api/names。見つからなければ英語の識別子）
-let NAMES = { species: {}, moves: {}, pp: {}, evo_level: {} };
+let NAMES = { species: {}, moves: {}, pp: {}, evo_level: {}, base_hp: {} };
 let UIC = { hp: { green: ["#73ffac", "#5ad583"], yellow: ["#ffe639", "#cdac08"], red: ["#ff7331", "#c53900"] } };
 fetch("/api/ui_colors").then((r) => r.json()).then((j) => { UIC = j; dirty = true; }).catch(() => {});
 fetch("/api/names").then((r) => r.json()).then((j) => { NAMES = j; dirty = true; }).catch(() => {});
@@ -251,13 +251,22 @@ function collectHp(party) {
     if (l.text && l.text.includes("回復した")) for (const p of party) noteHp(p.species, 1.0, l.t, "回復");
   }
 }
-// 手持ちの枠の位置（ゲームの手持ち画面の座標 x2。src/data/party_menu.h の窓・アイコン・文字の位置）
-const SLOT = [
-  { ic: [0, 48], nm: [64, 70], lv: [80, 90], g: [144, 90], bar: [64, 118], hp: [92, 128] },
-  ...[0, 1, 2, 3, 4].map((i) => ({ ic: [176, 4 + 48 * i], nm: [236, 20 + 48 * i], lv: [256, 42 + 48 * i], g: [320, 42 + 48 * i],
-    bar: [368, 36 + 48 * i], hp: [400, 44 + 48 * i] })),
-];
 const cancelSet = () => new Set((S.frame?.state?.cancel_evolution) || ["SPECIES_CHARMANDER"]);
+// 最大HP: 種族値・レベル・努力値から。個体値は分からないので 0〜31 の幅。
+// 過去に画面で見た HP（stats_seen と stats_seen_level）があれば、それに合う個体値だけに絞る
+function maxHp(p, evHp) {
+  const b = NAMES.base_hp && NAMES.base_hp[p.species];
+  if (!b || !p.level) return null;
+  const f = (iv, lv, ev) => Math.floor((2 * b + iv + Math.floor(ev / 4)) * lv / 100) + lv + 10;
+  let ivs = [...Array(32).keys()];
+  const seen = p.stats_seen && p.stats_seen.HP, sl = p.stats_seen_level;
+  if (seen && sl) {
+    const ok = ivs.filter((iv) => [0, 1, 2, 3].some((e) => f(iv, sl, Math.max(0, evHp - e * 4)) === seen));
+    if (ok.length) ivs = ok;
+  }
+  const v = ivs.map((iv) => f(iv, p.level, evHp));
+  return { lo: Math.min(...v), hi: Math.max(...v) };
+}
 let partyHtml = "";
 function renderParty() {
   const party = (S.records.party || []).slice(0, 6), tally = S.records.tally || {};
@@ -266,59 +275,51 @@ function renderParty() {
   const bm = S.battle && !S.battle.phase ? S.battle.move : null;
   const active = S.frame?.active || (bm && bm.t && Date.now() / 1000 - bm.t < 60 && S.frame?.in_battle ? bm.active : null);
   const live = S.frame?.party_live || {};
-  const states = SLOT.map((_, i) => {
-    const p = party[i];
-    if (!p) return "e";
-    const hs = hpSeen[p.species];
-    if (hs && hs.v === 0) return "f";
-    return p.species === active ? "s" : "n";
-  }).join("");
-  let h = `<div class="pm"><img class="bg" src="/ui/party.png?s=${states}">`;
-  party.forEach((p, i) => {
-    const L = SLOT[i], hs = hpSeen[p.species], hp = hs ? hs.v : null;
-    const faint = hp === 0;
-    const col = hp == null ? null : hp > 0.5 ? UIC.hp.green : hp > 0.2 ? UIC.hp.yellow : UIC.hp.red;
-    h += `<div class="ic${faint ? " faint" : (hp != null && hp <= 0.2 ? "" : " slow")}" style="left:${L.ic[0]}px;top:${L.ic[1]}px;background-image:url('/ui/icon/${p.species}.png')"></div>`;
-    h += `<div class="t nm" style="left:${L.nm[0]}px;top:${L.nm[1]}px">${esc(sp(p.species))}${p.shiny ? ' <span class="star">★</span>' : ""}</div>`;
-    h += `<div class="t lv" style="left:${L.lv[0]}px;top:${L.lv[1]}px">Lv${p.level ?? "?"}</div>`;
-    if (p.gender) h += `<div class="t lv g ${p.gender === "M" ? "m" : "f"}" style="left:${L.g[0]}px;top:${L.g[1]}px">${p.gender === "M" ? "♂" : "♀"}</div>`;
-    if (col) h += `<div class="hpf" style="left:${L.bar[0]}px;top:${L.bar[1]}px;width:${Math.round(96 * hp)}px"><i style="background:${col[0]}"></i><b style="background:${col[1]}"></b></div>`;
-    h += `<div class="t hpt" style="left:${L.hp[0]}px;top:${L.hp[1]}px">${hp == null ? "HP ?" : faint ? "ひんし" : pct(hp)}</div>`;
-  });
-  // 空いている左下に、場のポケモン（いなければ育成中のポケモン）の技と PP
   const cancel = cancelSet();
   const ppOf = (p, i) => { const l = live.pp && live.pp[p.species]; return l ? l[i] : (p.pp ? p.pp[i] : null); };
   const isLow = (cur, mx) => cur != null && mx && cur <= Math.max(2, mx * 0.2);
-  party.forEach((p, i) => {                     // 技の PP が少ないポケモンは枠に印
-    if ((p.moves || []).some((m, j) => isLow(ppOf(p, j), NAMES.pp[m]))) {
-      const L = SLOT[i]; h += `<div class="tagx" style="left:${L.g[0] + 22}px;top:${L.g[1] + 1}px">PP少</div>`;
+  let h = '<div class="pl">';
+  for (const p of party) {
+    const hs = hpSeen[p.species], hp = hs ? hs.v : null, faint = hp === 0;
+    const evHp = (tally.mon === p.species && tally.ev) ? (tally.ev.HP || 0) : ((p.evs && p.evs.HP) || 0);
+    const mx = maxHp(p, evHp);
+    let num = "?/?";
+    if (mx) {
+      const m = Math.round((mx.lo + mx.hi) / 2);
+      const cur = hp == null ? "?" : Math.max(hp > 0 ? 1 : 0, Math.round(hp * m));
+      num = `${mx.lo === mx.hi ? "" : "約"}${cur}/${mx.lo === mx.hi ? mx.lo : m}`;
     }
-  });
-  const focus = party.find((p) => p.species === active) || party.find((p) => p.species === (tally.mon || S.frame?.state?.main)) || party[0];
-  if (focus) {
-    const mv = (focus.moves || []).map((m, i) => {
-      const cur = ppOf(focus, i), mx = NAMES.pp[m];
-      return `<div>${esc(sp(m))}<span class="pp${isLow(cur, mx) ? " low" : ""}">${cur ?? "?"}/${mx ?? "?"}</span></div>`;
+    const col = hp == null ? null : hp > 0.5 ? UIC.hp.green : hp > 0.2 ? UIC.hp.yellow : UIC.hp.red;
+    const g = p.gender === "M" ? '<span class="m">♂</span>' : p.gender === "F" ? '<span class="f">♀</span>' : "";
+    const el = NAMES.evo_level[p.species];
+    const evo = el ? (cancel.has(p.species) ? `<span class="ev no">Lv${el} 進化×</span>` : `<span class="ev yes">Lv${el} 進化</span>`) : "";
+    const mv = [0, 1, 2, 3].map((i) => {
+      const m = (p.moves || [])[i];
+      if (!m) return '<div class="none">—</div>';
+      const cur = ppOf(p, i), mp = NAMES.pp[m];
+      return `<div>${esc(sp(m))}<span class="pp${isLow(cur, mp) ? " low" : ""}">${cur ?? "?"}/${mp ?? "?"}</span></div>`;
     }).join("");
-    h += `<div class="win mvbox"><b>${esc(sp(focus.species))}のわざ${focus.species === active ? "（場）" : ""}</b>${mv}</div>`;
+    h += `<div class="slot${p.species === active ? " act" : ""}${faint ? " faint" : ""}">
+      <div class="ic" style="background-image:url('/ui/icon/${p.species}.png')"></div>
+      <div><div class="nm">${esc(sp(p.species))}${p.shiny ? ' <span style="color:#ffe66a">★</span>' : ""} <small>Lv${p.level ?? "?"}</small> ${g}${evo}</div>
+        <div class="hpline"><span class="lab">HP</span><span class="hb">${col ? `<i style="width:${hp * 100}%;background:${col[0]}"></i>` : ""}</span><span class="num">${faint ? "ひんし" : num}</span></div></div>
+      <div class="mv">${mv}</div></div>`;
   }
-  // 下の文の窓: 努力値の進み具合と、これからの進化
+  h += "</div>";
+  if (h !== partyHtml) { $("party").innerHTML = h; partyHtml = h; }
+  // 見出しの下: 努力値・ボール・HP の出どころ
   const ev = tally.ev || {};
-  let msg = "努力値の記録なし";
+  let head = "";
   if (tally.mon) {
     const total = Object.values(ev).reduce((a, b) => a + b, 0);
     const off = Object.entries(ev).filter(([k]) => k !== "SpAttack" && k !== "Speed").reduce((a, [, v]) => a + v, 0);
-    msg = `${esc(sp(tally.mon))}の努力値　とくこう ${ev.SpAttack || 0}/252　すばやさ ${ev.Speed || 0}/252`
-        + `<br><small>ほか ${off}　残り ${510 - total}（HP ${ev.HP || 0} こう ${ev.Attack || 0} ぼう ${ev.Defense || 0} とくぼう ${ev.SpDefense || 0}）</small>`;
+    head += `${esc(sp(tally.mon))}の努力値 とくこう <b>${ev.SpAttack || 0}</b>/252 すばやさ <b>${ev.Speed || 0}</b>/252（ほか ${off}・残り ${510 - total}）　`;
   }
-  const evos = party.filter((p) => NAMES.evo_level[p.species]).map((p) =>
-    `${esc(sp(p.species))} Lv${NAMES.evo_level[p.species]}${cancel.has(p.species) ? '<span class="fail">キャンセル</span>' : '<span class="ok">進化</span>'}`);
-  if (evos.length) msg += `<br><small>進化: ${[...new Set(evos)].join("　")}</small>`;
-  if (live.status_bad) msg += `<br><span class="fail">状態異常あり → 回復しに行く</span>`;
-  h += `<div class="msg">${msg}</div><div class="btn2">ボール ×${tally.balls ?? "?"}</div></div>`;
-  if (h !== partyHtml) { $("party").innerHTML = h; partyHtml = h; }
+  head += `ボール ×${tally.balls ?? "?"}`;
+  if (live.status_bad) head += '　<span class="fail">状態異常あり → 回復へ</span>';
+  $("partyHead").innerHTML = head;
   const srcs = party.map((p) => hpSeen[p.species]).filter(Boolean).sort((a, b) => b.t - a.t);
-  $("partyNote").textContent = srcs.length ? `HP: ${srcs[0].src}（${hhmmss(srcs[0].t)}）` : "";
+  $("partyNote").textContent = (srcs.length ? `HP: ${srcs[0].src}（${hhmmss(srcs[0].t)}）` : "") + "　実数値はHPバーと能力値の計算から（約=個体値が未確定）";
 }
 
 function renderBattle() {

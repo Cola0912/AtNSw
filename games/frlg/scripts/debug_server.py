@@ -288,9 +288,10 @@ def make_app(hub):
                 mv = {}
                 for jp, mid in moves_by_jp().items():
                     mv.setdefault(mid, jp)
-                from battle.data import evolutions
+                from battle.data import evolutions, species
                 app._names = {"species": jp_of_species(), "moves": mv,
                               "pp": {k: v.get("pp") for k, v in moves().items()},
+                              "base_hp": {k: v["base"]["HP"] for k, v in species().items()},
                               "evo_level": {k: v for k, ev in evolutions().items()
                                             for m, v, _ in ev if m == "EVO_LEVEL" and isinstance(v, int)}}
             except Exception as e:
