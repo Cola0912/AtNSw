@@ -132,6 +132,7 @@ def main(argv=None):
     lead_after = {c for c in a.lead_after_catch.split(",") if c}
     pending = []                       # 戦闘のあと、フィールドでする作業 [("nature"|"lead", 種類)]
     need_pc = []                       # 手持ちが満杯で PC が要る（フィールドに戻ってから PC へ行く）
+    main_line = {a.main}               # 努力値を入れるポケモンの、この実行での名前（進化前も含む）
     catch_why = {}                     # 種類 -> 捕まえた理由（"dex": 図鑑に登録するためだけ → あとで PC にあずける候補）
 
     def field_tasks():
@@ -334,7 +335,8 @@ def main(argv=None):
             return              # 努力値は、ヒトカゲが戦ったとき（ev モード）だけ数える
         seen = (mon or {}).get("seen")
         main = runner.main_species or a.main          # 進化したら種類が変わる（ヒトカゲ → リザード）
-        if seen and main not in seen:
+        # 戦闘中に進化すると、場に出た記録は進化前の名前のまま（2026-12-06 ヒトカゲがリザードになった戦闘で取りこぼした）
+        if seen and not (main_line | {main}) & set(seen):
             log(f"  倒した: {species}（{main} は場に出ていないので努力値は入らない。場に出たのは {seen}）")
             return
         add_ev(tally, yields.get(species, {}))
@@ -402,6 +404,8 @@ def main(argv=None):
 
     def on_evolve(before, after):
         # 努力値の記録・訓練の相手の一覧などで使う種類を、進化後に合わせる
+        if before in main_line:
+            main_line.add(after)
         if tally.get("mon") == before:
             tally["mon"] = after
             save_tally()

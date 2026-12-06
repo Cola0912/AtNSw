@@ -2,12 +2,13 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FRLG デバッグ表示</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <!-- OBS のブラウザーソース（1920x1080）。ゲーム映像は OBS 側の映像キャプチャを下に置き、この画面は透明の上に重ねる -->
-<div id="game"><canvas id="overlay"></canvas>
+<div id="game"><img id="gameImg" alt=""><canvas id="overlay"></canvas>
   <div id="banner" class="hidden"></div>
 </div>
 

@@ -5,6 +5,21 @@
 const GAME_W = 1280, GAME_H = 720;           // OBS のシーンで映像キャプチャを置く大きさ（左上 0,0）
 const params = new URLSearchParams(location.search);
 if (params.get("preview")) document.body.classList.add("preview");
+// OBS 以外のブラウザー（PC・スマホ）: ゲーム映像の代わりに認識の入力（GBA 画面）を出し、
+// 幅が広ければ 1920x1080 の配置を画面に合わせて縮め、狭ければ（スマホ）縦に並べる
+const WEB = !window.obsstudio && !params.get("obs");
+// 幅は layout viewport（clientWidth）で見る。innerWidth は 1920px の配置に合わせて縮小表示された幅になることがある
+const viewW = () => Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+const isPhone = () => WEB && viewW() < 1000;
+function fitWeb() {
+  const b = document.body, h = document.documentElement;
+  h.classList.toggle("web", WEB); h.classList.toggle("phone", isPhone());
+  if (WEB && !isPhone()) {
+    const k = Math.min(viewW() / 1920, window.innerHeight / 1080);
+    b.style.transform = `scale(${k})`; b.style.transformOrigin = "0 0";
+  } else b.style.transform = "";
+}
+window.addEventListener("resize", fitWeb);
 
 const S = { frame: null, battle: null, status: null, logs: [], inputs: [], records: {}, ocr: [],
             stopped: null, link: "NO_DATA", age: null, templates: null, mode: params.get("mode") || "auto",
@@ -453,7 +468,7 @@ function refreshGba() {
   if (gbaLoading || !live()) return;
   gbaLoading = true;
   const im = new Image();
-  im.onload = () => { gbaImg.src = im.src; gbaLoading = false; gbaT = Date.now(); };
+  im.onload = () => { gbaImg.src = im.src; gbaLoading = false; gbaT = Date.now(); if (WEB) $("gameImg").src = im.src; };
   im.onerror = () => { gbaLoading = false; };
   im.src = "/gba.jpg?t=" + Date.now();
 }
@@ -503,7 +518,7 @@ fetch("/api/templates").then((r) => r.json()).then((j) => S.templates = j).catch
 let dirty = true, lastPanel = 0, lastGba = 0;
 function loop(ts) {
   const mode = effectiveMode();
-  document.body.className = (params.get("preview") ? "preview " : "") + "mode-" + mode;
+  document.body.className = (params.get("preview") ? "preview " : "") + (WEB ? "web " : "") + (isPhone() ? "phone " : "") + "mode-" + mode;
   document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === S.mode));
   $("modeNow").textContent = S.mode === "auto" ? `→ ${mode}` : "";
   drawOverlay();
@@ -514,8 +529,8 @@ function loop(ts) {
       lastPanel = ts; dirty = false;
     }
   }
-  if ((mode === "detail" || mode === "ocr" || mode === "battle") && ts - lastGba > 500) { refreshGba(); lastGba = ts; }
+  if ((WEB || mode === "detail" || mode === "ocr" || mode === "battle") && ts - lastGba > 500) { refreshGba(); lastGba = ts; }
   if (mode === "detail" || mode === "ocr" || mode === "battle") drawDetail();
   requestAnimationFrame(loop);
 }
-buildPad(); renderLogs(); connect(); requestAnimationFrame(loop);
+fitWeb(); buildPad(); renderLogs(); connect(); requestAnimationFrame(loop);

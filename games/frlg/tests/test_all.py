@@ -809,12 +809,20 @@ class TestTrainee(unittest.TestCase):
         ctx.evo = "SPECIES_CHARMANDER"
         self.assertEqual(r._battle_key(ctx), "A")
         ctx.evo = "UNKNOWN"
-        self.assertEqual(r._battle_key(ctx), "B")
+        self.assertEqual(r._battle_key(ctx), "A")                          # キャンセルする種類が手持ちにいない
         r.cancel_evolution = {"SPECIES_CHARMANDER"}
+        self.assertEqual(r._battle_key(ctx), "B")                          # いる → 分からないので B
         ctx.evo = "SPECIES_CHARMANDER"
         self.assertEqual(r._battle_key(ctx), "B")
         self.assertEqual(r._level_evo_target("SPECIES_CHARMANDER"), "SPECIES_CHARMELEON")
         self.assertIsNone(r._level_evo_target("SPECIES_PIKACHU"))         # かみなりのいし
+
+    def test_evo_hint_event(self):
+        from recognition.text_events import parse
+        self.assertIn("evo_hint", [e["type"] for e in parse("......おや!? キャ")])
+        ev = parse("おや!? キャタピーの ようすが......!")
+        self.assertEqual([e["type"] for e in ev if e["type"] in ("evolving", "evo_hint")], ["evolving", "evo_hint"])
+        self.assertEqual(next(e for e in ev if e["type"] == "evolving")["species"], "SPECIES_CATERPIE")
 
     def test_caught_mark(self):
         import numpy as np

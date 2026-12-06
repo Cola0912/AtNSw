@@ -138,3 +138,34 @@ th { color: #9ab; font-weight: normal; }
 .slot .mv span.pp { float: right; font-variant-numeric: tabular-nums; color: #345; }
 .slot .mv span.pp.low { color: #d22; font-weight: bold; }
 .slot .mv .none { color: #aaa; }
+
+/* ---------- OBS 以外のブラウザー（PC・スマホ）。OBS（window.obsstudio）では付かない ---------- */
+#gameImg { display: none; }
+html.web, body.web { background: #0d111b; }
+body.web #game { background: #000; }
+body.web #overlay { display: none; }          /* 重ね描きは OBS の映像（1280x720）の座標。GBA 画面とは合わない */
+body.web #gameImg { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain;
+  image-rendering: pixelated; }
+
+/* スマホ（幅 1000px 未満）: 縦に1列 */
+html.phone { width: auto; height: auto; overflow: auto; }
+body.phone { width: auto; height: auto; overflow: visible; display: flex; flex-direction: column; gap: 6px; padding: 6px;
+  box-sizing: border-box; font-size: 13px; }
+body.phone #side, body.phone #bottom, body.phone #bottom .col { display: contents !important; }
+body.phone #game, body.phone #modes, body.phone section { position: relative; left: auto; top: auto;
+  width: auto !important; height: auto !important; flex: none !important; }
+body.phone section { display: block !important; overflow: visible; }
+body.phone #detailBox, body.phone #pInput { display: none !important; }
+body.phone #game { aspect-ratio: 3 / 2; width: 100% !important; order: -1; border-radius: 6px; overflow: hidden; }
+body.phone #banner { font-size: 15px; left: 6px; top: 6px; right: 6px; padding: 6px 10px; }
+body.phone #pStatus { order: 0; } body.phone #pParty { order: 2; } body.phone #pBattle { order: 3; }
+body.phone #pLog { order: 4; } body.phone #pNav { order: 5; } body.phone #pScreen { order: 6; }
+body.phone #pPerf { order: 7; } body.phone #pOcr { order: 8; } body.phone #modes { order: 9; }
+body.phone #status { grid-template-columns: 1fr 1fr; font-size: 12px; word-break: break-all; }
+body.phone .slot { grid-template-columns: 44px 1fr; height: auto; padding: 3px 6px 4px 2px; row-gap: 3px; }
+body.phone .slot .mv { grid-column: 1 / -1; }
+body.phone #partyHead { white-space: normal; }
+body.phone .log { white-space: normal; }
+body.phone #minimap { float: none; display: block; max-width: 100%; margin: 0 0 4px; }
+body.phone #pScreen, body.phone #pPerf, body.phone #pBattle { overflow-x: auto; }
+body.phone #modes button { padding: 4px 8px; font-size: 13px; margin: 2px 0; }

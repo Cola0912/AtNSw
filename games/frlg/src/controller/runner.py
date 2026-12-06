@@ -772,6 +772,11 @@ class Runner:
             return "A"
         if ctx is not None and ctx.evo and ctx.evo != "UNKNOWN" and ctx.evo not in self.cancel_evolution:
             return "A"
+        if ctx is not None and ctx.evo == "UNKNOWN":
+            # だれか分からなくても、手持ちにキャンセルする種類がいなければ進化させてよい
+            party = {p_["species"] for p_ in load_party()}
+            if not (party & self.cancel_evolution):
+                return "A"
         return "B"
 
     def _text_ready(self, timeout=2.0, stable_s=0.5):
@@ -870,6 +875,10 @@ class Runner:
                     ctx.evo = self._guess_evolver() or "UNKNOWN"
                 self.log(f"  文: {e.get('name') or '?'} が進化しかけている → "
                          + ("進化させる" if self._battle_key(ctx) == "A" else "B でキャンセル"))
+            elif t == "evo_hint" and not ctx.evo:
+                ctx.evo = self._guess_evolver() or "UNKNOWN"
+                self.log(f"  文: 「おや!?」（進化の始まり。{ctx.evo}）→ "
+                         + ("A で送る（進化させる）" if self._battle_key(ctx) == "A" else "B でキャンセル"))
             elif t in ("status_me", "poisoned"):
                 self.status_bad = True
             elif t in ("what_do", "send_out") and e.get("species"):

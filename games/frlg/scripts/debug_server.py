@@ -199,8 +199,55 @@ async def ticker(hub):
         hub.broadcast(hub.status())
 
 
-def make_app(hub):
-    app = web.Application()
+TOKEN_PATH = DATA / "debug_ui_token.txt"      # data/ は公開リポジトリに入らない
+LOOPBACK = ("127.0.0.1", "::1")
+
+
+def load_token():
+    """ほかの機器（スマホ・別の PC）から見るときの合言葉。初回に作って保存する"""
+    import secrets
+    try:
+        t = TOKEN_PATH.read_text(encoding="utf-8").strip()
+        if len(t) >= 16:
+            return t
+    except OSError:
+        pass
+    t = secrets.token_urlsafe(18)
+    TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+    TOKEN_PATH.write_text(t, encoding="utf-8")
+    return t
+
+
+def make_guard(token):
+    """この PC（127.0.0.1）以外からは合言葉が要る。?k=合言葉 で開くと Cookie を渡し、以後は Cookie で通す。
+    表示は読むだけ（WebSocket で受けた文は捨てる。入力を送る口は無い）"""
+    import secrets
+    from urllib.parse import urlencode
+
+    @web.middleware
+    async def guard(request, handler):
+        if request.remote in LOOPBACK:
+            return await handler(request)
+        k = request.query.get("k", "")
+        if k and secrets.compare_digest(k, token):
+            q = {a: b for a, b in request.query.items() if a != "k"}
+            resp = web.HTTPFound(request.path + ("?" + urlencode(q) if q else ""))
+            resp.set_cookie("frlg_k", token, max_age=30 * 86400, httponly=True, samesite="Strict")
+            raise resp
+        if not secrets.compare_digest(request.cookies.get("frlg_k", ""), token):
+            return web.Response(status=403, text="合言葉が要ります。PC で表示した URL（?k=…）を開いてください。",
+                                content_type="text/plain", charset="utf-8")
+        if request.path == "/ws":
+            # 別のサイトのページから WebSocket をつながせない
+            origin = request.headers.get("Origin", "")
+            if origin and origin.split("://", 1)[-1] != request.host:
+                return web.Response(status=403, text="origin")
+        return await handler(request)
+    return guard
+
+
+def make_app(hub, token=None):
+    app = web.Application(middlewares=[make_guard(token)] if token else [])
 
     async def index(_):
         return web.FileResponse(UI_DIR / "index.html", headers={"Cache-Control": "no-store"})
@@ -334,14 +381,17 @@ def make_app(hub):
     return app
 
 
-async def main_async(port, udp_port):
+async def main_async(port, udp_port, lan=False):
     hub = Hub()
     loop = asyncio.get_running_loop()
     await loop.create_datagram_endpoint(lambda: UDP(hub), local_addr=("127.0.0.1", udp_port))
-    runner = web.AppRunner(make_app(hub), access_log=None)
+    token = load_token() if lan else None
+    runner = web.AppRunner(make_app(hub, token), access_log=None)
     await runner.setup()
-    await web.TCPSite(runner, "127.0.0.1", port).start()
+    await web.TCPSite(runner, "0.0.0.0" if lan else "127.0.0.1", port).start()
     print(f"デバッグ表示: http://127.0.0.1:{port}/  （UDP 127.0.0.1:{udp_port} で受信）", flush=True)
+    if lan:
+        print(f"ほかの機器から: http://<この PC の IP>:{port}/?k=（合言葉は {TOKEN_PATH}）", flush=True)
     await ticker(hub)
 
 
@@ -349,9 +399,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=47812)
     ap.add_argument("--udp", type=int, default=47811)
+    ap.add_argument("--lan", action="store_true",
+                    help="スマホ・別の PC からも見られるようにする（0.0.0.0 で待つ。この PC 以外は合言葉が要る）")
     a = ap.parse_args()
     try:
-        asyncio.run(main_async(a.port, a.udp))
+        asyncio.run(main_async(a.port, a.udp, a.lan))
     except KeyboardInterrupt:
         pass
 
