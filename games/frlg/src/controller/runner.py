@@ -37,6 +37,8 @@ STILL_OFFSET = 3             # マス揃いからのずれ（px）がこれ以�
 LOW_ACCEPT = 0.55
 LOW_MARGIN = 0.15            # 森の中は別マップ（きのみのもり 0.42）も似る。実機の森の北: 0.625 と 0.418
 LOW_NEAR = 3                 # 直前の位置・行き先からのマス数
+LOW_MARGIN_FAR = 0.08        # つながっていないマップとの差（ワープしないと行けないので、似ていても小さい差でよい）
+LOW_FAR_MARGIN = 0.15        # 直前の位置の近くの候補を、遠くの最良の候補（どちらも FIELD_ACCEPT 未満）より優先してよい差
 STEP_MS = 267               # 1マス歩く時間（16フレーム、59.73fps）
 STEP_EXACT = 16 / 59.7275 * 1000   # 続けて歩くときの1マスの時間（ms）。予約入力の切り替え時刻の計算に使う
 SWITCH_EARLY = STEP_EXACT / 2      # 方向の切り替えは、その区間の最後の1マスの真ん中で行う（前後に半マス分の余裕）
@@ -220,6 +222,16 @@ class Runner:
                 # → 歩いた結果として予想位置を採る
                 h = type(h)(e[0], e[1], e[2], sc, (0, -1))
                 break
+        if h and not strict and h.score < FIELD_ACCEPT:
+            # 最良の候補が低く、しかも直前の位置から遠い（森の中の似た場所。2026-12-06 トキワの森 (4,13) が (40,33) に負けて止まった）
+            # → 直前の位置・行き先の近くの候補を調べ、大きく負けていなければそちらを採る（1回の観測で遠くへは動けない）
+            for e in (expect, self.pos):
+                if not e or (e[0] == h.map_id and abs(e[1] - h.x) + abs(e[2] - h.y) <= LOW_NEAR):
+                    continue
+                n = self.loc.locate_near(gba, e[0], e[1], e[2], radius=LOW_NEAR)
+                if n and n.score >= LOW_ACCEPT and h.score - n.score <= LOW_FAR_MARGIN:
+                    h = n
+                    break
         if h and not strict and LOW_ACCEPT <= h.score < FIELD_ACCEPT and self._low_accept_ok(h, hits, expect, prior):
             self.log(f"  位置の一致が低い（{h.score:.2f}）が、続きの位置で別のマップより十分高いのでフィールドとみなす: "
                      f"{h.map_id} ({h.x}, {h.y})")
@@ -317,8 +329,12 @@ class Runner:
                 near = True
         if not near:
             return False
-        other = max((x.score for x in hits if x.map_id != h.map_id), default=0.0)
-        return h.score - other >= LOW_MARGIN
+        # つながったマップ（歩いて入れる）は LOW_MARGIN、つながっていないマップ（ワープしないと行けない。
+        # 例: トキワの森に対する 3のしま きのみのもり 0.45）は LOW_MARGIN_FAR の差があればよい
+        near_maps = set(self._prior(prior))
+        adj = max((x.score for x in hits if x.map_id != h.map_id and x.map_id in near_maps), default=0.0)
+        far = max((x.score for x in hits if x.map_id != h.map_id and x.map_id not in near_maps), default=0.0)
+        return h.score - adj >= LOW_MARGIN and h.score - far >= LOW_MARGIN_FAR
 
     def _safety_stop(self, v):
         """安全監視が止めた: 予約入力を取り消し、ボタンを離してから止まる"""

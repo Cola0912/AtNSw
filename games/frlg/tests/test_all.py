@@ -722,12 +722,16 @@ class TestLowAccept(unittest.TestCase):
         import controller.runner as R
         from recognition.localize import Hit
         r = R.Runner.__new__(R.Runner)
+        r.graph = {"MAP_VIRIDIAN_FOREST": {"MAP_ROUTE2"}}           # つながったマップ
         r.pos = ("MAP_VIRIDIAN_FOREST", 5, 11)
         h = Hit("MAP_VIRIDIAN_FOREST", 5, 10, 0.63, (0, -1))
         hits = [h, Hit("MAP_SAFARI_ZONE_WEST", 12, 23, 0.26, (0, -1))]
         self.assertTrue(r._low_accept_ok(h, hits, None))
         # 別のマップの候補との差が小さい → 採らない
         self.assertFalse(r._low_accept_ok(h, [h, Hit("MAP_ROUTE2", 3, 3, 0.5, (0, -1))], None))
+        # つながっていないマップ（ワープしないと行けない）は小さい差でよい。差が無ければ採らない
+        self.assertTrue(r._low_accept_ok(h, [h, Hit("MAP_THREE_ISLAND_BERRY_FOREST", 3, 3, 0.52, (0, -1))], None))
+        self.assertFalse(r._low_accept_ok(h, [h, Hit("MAP_THREE_ISLAND_BERRY_FOREST", 3, 3, 0.58, (0, -1))], None))
         # 直前の位置から遠い（続きの位置でない） → 採らない
         r.pos = ("MAP_VIRIDIAN_FOREST", 30, 50)
         self.assertFalse(r._low_accept_ok(h, hits, None))
@@ -820,6 +824,7 @@ class TestTrainee(unittest.TestCase):
     def test_evo_hint_event(self):
         from recognition.text_events import parse
         self.assertIn("evo_hint", [e["type"] for e in parse("......おや!? キャ")])
+        self.assertIn("evo_hint", [e["type"] for e in parse("……おや1? キャ")])            # 実機の読み違い
         ev = parse("おや!? キャタピーの ようすが......!")
         self.assertEqual([e["type"] for e in ev if e["type"] in ("evolving", "evo_hint")], ["evolving", "evo_hint"])
         self.assertEqual(next(e for e in ev if e["type"] == "evolving")["species"], "SPECIES_CATERPIE")
