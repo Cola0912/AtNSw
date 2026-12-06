@@ -26,6 +26,7 @@ def main(argv=None):
     ap.add_argument("--press-a", action="store_true")
     ap.add_argument("--state", required=True)
     ap.add_argument("--where")
+    ap.add_argument("--start", help="最後に分かっている位置 MAP,x,y（森の中など一致度が低い場所で、近くの候補を採るため）")
     ap.add_argument("--real", action="store_true")
     ap.add_argument("--allow-real", action="store_true")
     ap.add_argument("--cam", type=int, default=int(os.environ.get("AUTONSW_CAM", 3)))
@@ -41,6 +42,9 @@ def main(argv=None):
     pad = RealPad("COM4", allow_real=True)
     r = Runner(World(), pad, src, Localizer(), ScreenClassifier(), log=lambda s: print(s, flush=True), dry_run=False)
     try:
+        if a.start:
+            sm, sx, sy = a.start.split(",")[:3]
+            r.pos = (sm, int(sx), int(sy))
         r.wait_field(Ctx(), prior=[a.where or m])
         r.goto(goal, gs, Ctx())
         if a.face:

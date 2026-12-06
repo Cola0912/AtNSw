@@ -65,6 +65,12 @@ def main(argv=None):
     ap.add_argument("--no-catch-new", action="store_true",
                     help="図鑑に登録されていない（捕まえたことのない）種類も捕まえない。既定は捕まえる（ユーザーの方針 2026-12-06）")
     ap.add_argument("--catch-many", default="", help="出るたびに捕まえる種類（あとで個体を選ぶ）。:M / :F を付けるとその性別だけ。例 SPECIES_PIKACHU:M")
+    ap.add_argument("--recatch", default="",
+                    help="捕まえたことがあっても、この実行でもう1匹ずつ捕まえる種類（育て直し）。例 SPECIES_CATERPIE")
+    ap.add_argument("--nature-ok", default="",
+                    help="捕まえたらその場で性格を読む種類と、残す性格。例 SPECIES_PIKACHU=ひかえめ/おくびょう/がんばりや")
+    ap.add_argument("--lead-after-catch", default="",
+                    help="捕まえたら手持ちの先頭に並べ替える種類（経験値を分けて育てる）。例 SPECIES_CATERPIE")
     ap.add_argument("--balls", type=int, help="いまのモンスターボールの数（記録を上書き）。無ければ記録の値")
     ap.add_argument("--ball-reserve", type=int, default=5, help="--catch-many で投げずに残すボールの数（色違い用）")
     ap.add_argument("--main", default="SPECIES_CHARMANDER", help="努力値を入れる・主に戦うポケモン")
@@ -114,8 +120,67 @@ def main(argv=None):
     train_on = {c for c in a.train_on.split(",") if c}
     caught = set(tally.get("caught", []))
     n_start = {"n": None}
+    recatch = {c for c in a.recatch.split(",") if c}
+    recaught = set()                   # この実行で捕まえた --recatch の種類
+    nature_ok = {}
+    for part in [x for x in a.nature_ok.split(";") if x]:
+        sp_, ns_ = part.split("=")
+        nature_ok[sp_] = set(ns_.split("/"))
+    lead_after = {c for c in a.lead_after_catch.split(",") if c}
+    pending = []                       # 戦闘のあと、フィールドでする作業 [("nature"|"lead", 種類)]
+    need_pc = []                       # 手持ちが満杯で PC が要る（フィールドに戻ってから止まる）
+
+    def field_tasks():
+        """捕まえた直後の作業（性格を読む・先頭に並べ替える）。フィールドに戻ってから done() の中で行う"""
+        if not pending or not a.real:
+            pending.clear()
+            return
+        from party_tool import PartyTool, reconcile, save_screen
+        from battle.brain import load_party, save_party
+        from recognition.nature import effect
+        tool = PartyTool(src, pad, log=log)
+        try:
+            while pending:
+                kind, sp_ = pending.pop(0)
+                screen = tool.read()
+                save_screen(screen)
+                party, _ = reconcile(load_party(), screen)
+                save_party(party)
+                slots = [i for i, s_ in enumerate(screen["slots"]) if s_.get("present") and s_.get("species") == sp_]
+                if not slots:
+                    log(f"  手持ちに {sp_} が見当たらない（ボックスへ送られたかもしれない）。{kind} はしない")
+                    continue
+                slot = slots[-1]               # 捕まえたばかりのものは、同じ種類の中でいちばん後ろ
+                if kind == "nature":
+                    n_, memo = tool.nature(slot)
+                    up, down = effect(n_)
+                    keep = n_ in nature_ok.get(sp_, set())
+                    party = load_party()
+                    if slot < len(party) and party[slot]["species"] == sp_:
+                        party[slot]["nature"] = n_
+                        if not keep:
+                            party[slot]["note"] = (party[slot].get("note", "") + " / 性格が条件外。PC にあずける候補").strip(" /")
+                        save_party(party)
+                    log(f"  性格: {sp_}（{slot + 1}番目）は {n_}（{up or '補正なし'}↑ {down or ''}↓）→ "
+                        + ("条件に合う。残す" if keep else "条件外。PC にあずける候補"))
+                    if keep:
+                        tally.setdefault("kept", []).append({"species": sp_, "nature": n_, "t": time.strftime("%Y-%m-%d %H:%M:%S")})
+                        save_tally()
+                elif kind == "lead" and slot != 0:
+                    tool.swap(0, slot)
+                    party = load_party()
+                    party[0], party[slot] = party[slot], party[0]
+                    save_party(party)
+                    log(f"  {sp_} を手持ちの先頭にした（経験値を分けて育てる）")
+        finally:
+            tool.close_party()
+            from controller.runner import Ctx
+            runner.wait_field(Ctx(), prior=[a.map], expect=runner.pos)
 
     def done():
+        field_tasks()
+        if need_pc:
+            raise Stop(need_pc[0])
         if a.mode == "catch":
             return all(c in caught for c in catch)
         if a.mode == "level":
@@ -125,9 +190,23 @@ def main(argv=None):
 
     from state import dex
 
+    def party_full():
+        from battle.brain import load_party
+        return len(load_party()) >= 6
+
     def policy(species, mon=None):
         if species in catch and species not in caught:
             return "catch"
+        if species in recatch and species not in recaught:
+            if party_full():
+                need_pc.append(f"{species} を捕まえたいが手持ちが 6 匹（ボックスへ送られてしまう）。PC であずけてから続ける")
+                return "run"
+            log(f"  {species} を育て直しのために捕まえる")
+            return "catch"
+        if species in nature_ok and species in catch_many and party_full():
+            # 性格は手持ちに入れないと読めない。この戦闘は逃げ、フィールドに戻ってから止まる
+            need_pc.append(f"{species} は性格を確かめて選ぶが、手持ちが 6 匹。PC であずけてから続ける")
+            return "run"
         mark = (mon or {}).get("caught_mark")
         if mark is True and not dex.has(species) and a.real:
             dex.add(species, "戦闘中の図鑑の印で確認")
@@ -180,6 +259,12 @@ def main(argv=None):
             tally.setdefault("caught_log", []).append({"species": species, "gender": g, "map": runner.pos[0] if runner.pos else where,
                                                        "t": time.strftime("%Y-%m-%d %H:%M:%S")})
             save_tally()
+            if species in recatch:
+                recaught.add(species)
+            if species in nature_ok:
+                pending.append(("nature", species))
+            if species in lead_after:
+                pending.append(("lead", species))
             if a.real and dex.add(species, f"捕獲（{runner.pos[0] if runner.pos else where}）"):
                 log(f"  図鑑: {species} を登録（捕まえた数 {dex.count()}）")
             add_to_party(species, g)

@@ -173,6 +173,39 @@ class PartyTool:
         return after
 
 
+    # ---------- 性格（つよさをみる → トレーナーメモ） ----------
+    def nature(self, slot):
+        """slot 番目（0 始まり）の性格を、つよさをみる の画面のトレーナーメモで読む。読んだら手持ち画面へ戻る。
+        返り値 (性格, メモの文)"""
+        from recognition.nature import parse
+        self.move_cursor(slot)
+        self.press("A", settle=0.6)
+        sub = self.wait_for(lambda: menus.party_submenu(self.gba()), what="小メニュー")
+        if sub["cursor_text"] != "つよさをみる":
+            raise Stop(f"小メニューのカーソルが「つよさをみる」に無い: {sub}")
+        self.press("A", settle=1.5)
+        found, text = None, ""
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 4.0:
+            lines = ocr.read_box(self.crisp(), "memo")
+            text = " / ".join(l["text"] for l in lines if l["text"])
+            n = parse(lines[0]["text"]) if lines and lines[0]["text"] else None
+            if n and lines[0]["score"] >= 0.85:
+                if found == n:
+                    break                      # 2回続けて同じ性格なら確定
+                found = n
+            time.sleep(0.3)
+        else:
+            found = None
+        self.press("B", settle=1.5)            # 手持ち画面へ戻る（小メニューが開いたまま）
+        self.wait_for(lambda: menus.party_submenu(self.gba()), timeout=4.0, what="小メニュー（つよさをみる から戻る）")
+        self.press("B", settle=0.6)            # 小メニューを閉じる
+        self.wait_for(self.party_open, timeout=4.0, what="手持ち画面")
+        if not found:
+            raise Stop(f"性格を読めない（メモ: {text!r}）")
+        return found, text
+
+
 # ---------- 記録（party.json）との突き合わせ ----------
 
 def reconcile(party, screen):
