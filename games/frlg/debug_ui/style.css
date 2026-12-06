@@ -22,8 +22,48 @@ section, #detailBox { background: rgba(10, 14, 24, 0.86); border: 1px solid #2a3
 
 #side { position: absolute; left: 1284px; top: 26px; width: 632px; height: 690px; display: flex; flex-direction: column; gap: 4px; }
 #bottom { position: absolute; left: 4px; top: 724px; width: 1912px; height: 352px; display: grid;
-  grid-template-columns: 560px 470px 300px 1fr; gap: 4px; }
-#bottom section { height: 352px; }
+  grid-template-columns: 498px 340px 390px 290px 1fr; gap: 4px; }
+#bottom > section { height: 352px; }
+#bottom .col { display: flex; flex-direction: column; gap: 4px; height: 352px; min-width: 0; }
+#pPerf { height: 178px; } #pInput { flex: 1; } #pOcr { height: 150px; } #pLog { flex: 1; }
+#pBattle { flex: 1; }
+#pScreen table, #pPerf table { font-size: 12px; } #pScreen td, #pPerf td, #pScreen th { padding: 0 3px; }
+
+/* 手持ち: ゲームの手持ち画面（240x160）を 2 倍で描き、その上に名前・Lv・HP を重ねる */
+#pParty { padding: 4px 8px; }
+.pm { position: relative; width: 480px; height: 320px; image-rendering: pixelated; }
+.pm > img.bg { position: absolute; left: 0; top: 0; width: 480px; height: 320px; image-rendering: pixelated; }
+.pm .ic { position: absolute; width: 64px; height: 64px; background-size: 64px 128px; image-rendering: pixelated;
+  animation: icon 0.5s steps(1) infinite; }
+.pm .ic.slow { animation-duration: 1.2s; }
+.pm .ic.faint { animation: none; filter: grayscale(0.6); }
+@keyframes icon { 0% { background-position: 0 0; } 50% { background-position: 0 -64px; } }
+.pm .t { position: absolute; color: #fff; font-weight: bold; white-space: nowrap; line-height: 1;
+  text-shadow: 2px 2px 0 #4a4a62; }
+.pm .nm { font-size: 21px; } .pm .lv { font-size: 16px; } .pm .hpt { font-size: 15px; }
+.pm .g.m { color: #9cf; text-shadow: 2px 2px 0 #36a; } .pm .g.f { color: #fbb; text-shadow: 2px 2px 0 #b44; }
+.pm .hpf { position: absolute; height: 6px; }
+.pm .hpf i { position: absolute; left: 0; top: 0; height: 4px; width: 100%; }
+.pm .hpf b { position: absolute; left: 0; top: 4px; height: 2px; width: 100%; }
+.pm .msg { position: absolute; left: 12px; top: 250px; width: 344px; height: 58px; box-sizing: border-box;
+  background: #fff; border: 3px solid #6a7ea0; border-radius: 6px; color: #444; font-size: 14px; padding: 3px 8px;
+  line-height: 1.45; box-shadow: inset 0 0 0 2px #c8d4e8; }
+.pm .btn2 { position: absolute; left: 376px; top: 274px; width: 96px; height: 26px; color: #fff; font-weight: bold;
+  font-size: 15px; text-align: center; line-height: 26px; text-shadow: 2px 2px 0 #4a3a7a; }
+.pm .src { position: absolute; font-size: 11px; color: #def; text-shadow: 1px 1px 0 #000; }
+.pm .star { color: #ffe66a; }
+
+/* わざ・努力値: ゲームの文の窓に似せた白い枠 */
+.win { background: #f8f8f8; color: #3a3a4a; border: 3px solid #6a7ea0; border-radius: 6px; box-shadow: inset 0 0 0 2px #c8d4e8;
+  padding: 1px 6px; margin-bottom: 3px; font-size: 12.5px; line-height: 1.3; }
+.win .hd { display: flex; align-items: center; gap: 4px; font-weight: bold; }
+.win .hd .ic { width: 32px; height: 32px; background-size: 32px 64px; image-rendering: pixelated; margin: -6px 0 -4px -4px; }
+.win .mv { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.win .mv span.pp { float: right; font-variant-numeric: tabular-nums; }
+.win .mv .low { color: #d22; font-weight: bold; }
+.win small { color: #667; }
+.win .ok { color: #187a2a; } .win .fail { color: #c22; }
+.win .bar { background: #ccd; }
 #detailBox { position: absolute; left: 1284px; top: 26px; width: 632px; height: 690px; display: none; }
 body.mode-detail #detailBox, body.mode-ocr #detailBox { display: block; }
 body.mode-detail #side, body.mode-ocr #side { display: none; }

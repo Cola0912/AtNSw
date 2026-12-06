@@ -14,7 +14,17 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = (v, d = 3) => (typeof v === "number" ? v.toFixed(d) : (v ?? "—"));
 const pct = (v) => (typeof v === "number" ? Math.round(v * 100) + "%" : "不明");
-const sp = (s) => String(s || "").replace(/^SPECIES_/, "").replace(/^MOVE_/, "");
+// 種類・技は日本語名で出す（/api/names。見つからなければ英語の識別子）
+let NAMES = { species: {}, moves: {}, pp: {}, evo_level: {} };
+let UIC = { hp: { green: ["#73ffac", "#5ad583"], yellow: ["#ffe639", "#cdac08"], red: ["#ff7331", "#c53900"] } };
+fetch("/api/ui_colors").then((r) => r.json()).then((j) => { UIC = j; dirty = true; }).catch(() => {});
+fetch("/api/names").then((r) => r.json()).then((j) => { NAMES = j; dirty = true; }).catch(() => {});
+const sp = (s) => {
+  const k = String(s || "");
+  if (k.startsWith("SPECIES_")) return NAMES.species[k] || k.replace(/^SPECIES_/, "");
+  if (k.startsWith("MOVE_")) return NAMES.moves[k] || k.replace(/^MOVE_/, "");
+  return k;
+};
 const hhmmss = (t) => (t ? new Date(t * 1000).toLocaleTimeString("ja-JP") : "—");
 const UNIMPL = '<span class="tag unimpl">未実装</span>';
 const UNK = '<span class="tag unk">UNKNOWN</span>';
@@ -186,11 +196,11 @@ function renderScreen() {
   const sc = f.screen_scores || {}, th = f.screen_thresholds || {};
   const names = Object.keys(sc).sort((a, b) => sc[b] - sc[a]);
   let h = `<table><tr><th>分類</th><th class="num">一致度</th><th class="num">しきい値</th><th>判定</th></tr>`;
-  for (const n of names) {
+  for (const n of names.slice(0, 7)) {
     const ok = th[n] != null && sc[n] >= th[n];
     h += `<tr><td>${n}</td><td class="num">${fmt(sc[n])}</td><td class="num">${fmt(th[n])}</td><td class="${ok ? "ok" : "fail"}">${ok ? "成立" : "不成立"}</td></tr>`;
   }
-  h += `</table><div>結果: <b>${esc(f.screen || "—")}</b>　方式: TM_CCOEFF_NORMED（マスク付き）。一致度は確率ではない。</div>`;
+  h += `</table><div>結果: <b>${esc(f.screen || "—")}</b>　<small>（上位7件 / 全${names.length}件。TM_CCOEFF_NORMED、一致度は確率ではない）</small></div>`;
   const L = f.localization;
   if (L) {
     h += `<table><tr><th>位置の候補</th><th class="num">一致度</th><th class="num">ずれ</th></tr>`;
@@ -205,51 +215,104 @@ function renderScreen() {
 function renderPerf() {
   const f = S.frame || {}, t = f.timing_ms || {}, p = f.perf || {};
   const lag = f.t ? (Date.now() / 1000 - f.t) : null;
+  const ms = (v, d = 1) => (typeof v === "number" ? v.toFixed(d) + " ms" : "—");
   $("perf").innerHTML = `<table>
-    <tr><td>撮影の取得</td><td class="num">${fmt(t.capture, 1)} ms</td></tr>
-    <tr><td>画面の分類</td><td class="num">${fmt(t.classify, 1)} ms</td></tr>
-    <tr><td>位置推定</td><td class="num">${fmt(t.localize, 1)} ms</td></tr>
-    <tr><td>認識1回の合計</td><td class="num">${fmt(t.total, 1)} ms</td></tr>
-    <tr><td>テレメトリー送信</td><td class="num">${fmt(p.send_ms, 3)} ms（送信 ${p.sent ?? "—"}、破棄 ${p.dropped ?? "—"}）</td></tr>
-    <tr><td>認識結果の届くまで</td><td class="num">${lag != null ? (lag * 1000).toFixed(0) + " ms" : "—"}</td></tr>
-    <tr><td>映像と認識結果の時間差</td><td>${UNIMPL}（撮影時刻をまだ送っていない）</td></tr>
-    <tr><td>表示の受信</td><td class="num">${S.rxFrames} フレーム</td></tr></table>
-    <div>CPU・メモリーへの影響は作業記録の実測を参照</div>`;
+    <tr><td>撮影の取得</td><td class="num">${ms(t.capture)}</td></tr>
+    <tr><td>画面の分類</td><td class="num">${ms(t.classify)}</td></tr>
+    <tr><td>位置推定</td><td class="num">${ms(t.localize)}</td></tr>
+    <tr><td>認識1回の合計</td><td class="num">${ms(t.total)}</td></tr>
+    <tr><td>テレメトリー送信</td><td class="num">${ms(p.send_ms, 3)}</td></tr>
+    <tr><td>結果が届くまで</td><td class="num">${lag != null ? (lag * 1000).toFixed(0) + " ms" : "—"}</td></tr>
+    <tr><td>映像との時間差</td><td class="num">${UNIMPL}</td></tr></table>
+    <small>送信 ${p.sent ?? "—"} / 破棄 ${p.dropped ?? "—"}　表示の受信 ${S.rxFrames}</small>`;
 }
 
-function renderParty() {
-  const party = S.records.party || [], tally = S.records.tally || {};
-  const evo = new Set((S.frame?.state?.evolve_species) || ["SPECIES_CATERPIE", "SPECIES_METAPOD"]);
-  let h = "";
+// 手持ちの HP は、いちばん新しい情報を使う: 手持ち画面で読んだ値 / 戦闘画面で読んだ値 / 実行中の記録 / 回復した
+const hpSeen = {};          // species -> {v, t, src}
+function noteHp(species, v, t, src) {
+  if (!species || typeof v !== "number" || !t) return;
+  const cur = hpSeen[species];
+  if (!cur || t >= cur.t) hpSeen[species] = { v, t, src };
+}
+function collectHp(party) {
   for (const p of party) {
-    const hp = p.hp_frac_seen;
-    const seen = p.screen_seen_at ? `画面 ${p.screen_seen_at.slice(11, 16)}` : "";
-    const g = p.gender === "M" ? "♂" : p.gender === "F" ? "♀" : "?";
-    const moves = (p.moves || []).map((m, i) => `${sp(m)} ${p.pp ? (p.pp[i] ?? "?") : "?"}`).join("、");
-    h += `<div class="mon"><div><b>${sp(p.species)}</b> Lv${p.level} ${g}${p.shiny ? ' <span class="low">★色違い</span>' : ""}
-      <div class="bar"><i style="width:${hp != null ? hp * 100 : 0}%"></i></div>
-      <small>HP ${pct(hp)} <span class="tag est">推定 ${seen}</span></small></div>
-      <div>${esc(moves)} <span class="tag est">PP は数えた値</span><br>
-      <small>進化: ${evo.has(p.species) ? '<span class="ok">許可</span>' : '<span class="fail">キャンセル</span>'}　性格 ${UNK}　個体値 ${UNIMPL}　状態異常 ${UNK}　${hp === 0 ? '<span class="fail">瀕死</span>' : ""}</small></div></div>`;
+    if (p.hp_frac_seen != null && p.screen_seen_at) noteHp(p.species, p.hp_frac_seen, Date.parse(p.screen_seen_at) / 1000, "手持ち画面");
   }
+  const f = S.frame;
+  if (f && f.party_live && f.party_live.member_hp) {
+    for (const [k, v] of Object.entries(f.party_live.member_hp)) noteHp(k, v, f.t, "実行中の記録");
+  }
+  const all = (S.battle && !S.battle.phase) ? S.battle : {};
+  for (const b of Object.values(all)) {
+    const who = b.active || b.species;
+    if (who && typeof b.my_hp === "number") noteHp(who, b.my_hp, b.t, "戦闘画面");
+  }
+  for (const l of S.logs) {
+    if (l.text && l.text.includes("回復した")) for (const p of party) noteHp(p.species, 1.0, l.t, "回復");
+  }
+}
+// 手持ちの枠の位置（ゲームの手持ち画面の座標 x2。src/data/party_menu.h の窓・アイコン・文字の位置）
+const SLOT = [
+  { ic: [0, 48], nm: [64, 70], lv: [80, 90], g: [144, 90], bar: [64, 118], hp: [92, 128] },
+  ...[0, 1, 2, 3, 4].map((i) => ({ ic: [176, 4 + 48 * i], nm: [236, 20 + 48 * i], lv: [256, 42 + 48 * i], g: [320, 42 + 48 * i],
+    bar: [368, 36 + 48 * i], hp: [400, 44 + 48 * i] })),
+];
+const cancelSet = () => new Set((S.frame?.state?.cancel_evolution) || ["SPECIES_CHARMANDER"]);
+let partyHtml = "", trainHtml = "";
+function renderParty() {
+  const party = (S.records.party || []).slice(0, 6), tally = S.records.tally || {};
+  collectHp(party);
+  const active = S.frame?.active;
+  const live = S.frame?.party_live || {};
+  const states = SLOT.map((_, i) => {
+    const p = party[i];
+    if (!p) return "e";
+    const hs = hpSeen[p.species];
+    if (hs && hs.v === 0) return "f";
+    return p.species === active ? "s" : "n";
+  }).join("");
+  let h = `<div class="pm"><img class="bg" src="/ui/party.png?s=${states}">`;
+  party.forEach((p, i) => {
+    const L = SLOT[i], hs = hpSeen[p.species], hp = hs ? hs.v : null;
+    const faint = hp === 0;
+    const col = hp == null ? null : hp > 0.5 ? UIC.hp.green : hp > 0.2 ? UIC.hp.yellow : UIC.hp.red;
+    h += `<div class="ic${faint ? " faint" : (hp != null && hp <= 0.2 ? "" : " slow")}" style="left:${L.ic[0]}px;top:${L.ic[1]}px;background-image:url('/ui/icon/${p.species}.png')"></div>`;
+    h += `<div class="t nm" style="left:${L.nm[0]}px;top:${L.nm[1]}px">${esc(sp(p.species))}${p.shiny ? ' <span class="star">★</span>' : ""}</div>`;
+    h += `<div class="t lv" style="left:${L.lv[0]}px;top:${L.lv[1]}px">Lv${p.level ?? "?"}</div>`;
+    if (p.gender) h += `<div class="t lv g ${p.gender === "M" ? "m" : "f"}" style="left:${L.g[0]}px;top:${L.g[1]}px">${p.gender === "M" ? "♂" : "♀"}</div>`;
+    if (col) h += `<div class="hpf" style="left:${L.bar[0]}px;top:${L.bar[1]}px;width:${Math.round(96 * hp)}px"><i style="background:${col[0]}"></i><b style="background:${col[1]}"></b></div>`;
+    h += `<div class="t hpt" style="left:${L.hp[0]}px;top:${L.hp[1]}px">${hp == null ? "HP ?" : faint ? "ひんし" : pct(hp)}</div>`;
+  });
+  // 下の文の窓: 努力値の進み具合（ゲームの「ポケモンを えらんでください」の場所）
   const ev = tally.ev || {};
+  let msg = "努力値の記録なし";
   if (tally.mon) {
     const total = Object.values(ev).reduce((a, b) => a + b, 0);
-    const want = { SpAttack: 252, Speed: 252 };
-    const off = Object.entries(ev).filter(([k]) => !(k in want)).reduce((a, [, v]) => a + v, 0);
-    h += `<div style="margin-top:4px"><b>努力値（${sp(tally.mon)}）</b> <span class="tag est">倒した相手から数えた値</span><table><tr>`;
-    for (const k of ["HP", "Attack", "Defense", "SpAttack", "SpDefense", "Speed"]) h += `<th>${{ HP: "HP", Attack: "攻撃", Defense: "防御", SpAttack: "特攻", SpDefense: "特防", Speed: "素早" }[k]}</th>`;
-    h += "</tr><tr>";
-    for (const k of ["HP", "Attack", "Defense", "SpAttack", "SpDefense", "Speed"]) h += `<td class="num">${ev[k] ?? 0}</td>`;
-    h += "</tr></table>";
-    for (const k of ["SpAttack", "Speed"]) {
-      const v = ev[k] || 0;
-      h += `<div>${k === "SpAttack" ? "とくこう" : "すばやさ"} ${v}/252<div class="bar ev"><i style="width:${Math.min(100, v / 252 * 100)}%"></i></div></div>`;
-    }
-    h += `<div>目的外の合計 ${off}　残りの獲得可能 ${510 - total}</div></div>`;
+    const off = Object.entries(ev).filter(([k]) => k !== "SpAttack" && k !== "Speed").reduce((a, [, v]) => a + v, 0);
+    msg = `${esc(sp(tally.mon))}の努力値　とくこう ${ev.SpAttack || 0}/252　すばやさ ${ev.Speed || 0}/252<br>`
+        + `<small>ほかの能力 ${off}　残り ${510 - total}（HP ${ev.HP || 0} こう ${ev.Attack || 0} ぼう ${ev.Defense || 0} とくぼう ${ev.SpDefense || 0}）</small>`;
   }
-  h += `<div>モンスターボール ${tally.balls ?? "不明"} <span class="tag est">記録の値</span>　キズぐすり ${UNIMPL}　どくけし ${UNIMPL}</div>`;
-  $("party").innerHTML = h || "記録なし";
+  h += `<div class="msg">${msg}</div><div class="btn2">ボール ×${tally.balls ?? "?"}</div></div>`;
+  if (h !== partyHtml) { $("party").innerHTML = h; partyHtml = h; }
+  const srcs = party.map((p) => hpSeen[p.species]).filter(Boolean).sort((a, b) => b.t - a.t);
+  $("partyNote").textContent = srcs.length ? `HP: ${srcs[0].src}（${hhmmss(srcs[0].t)}）` : "";
+
+  // わざ・PP・進化
+  const cancel = cancelSet();
+  let w = "";
+  if (live.status_bad) w += `<div class="win fail">状態異常あり（文で読んだ）→ 回復しに行く</div>`;
+  for (const p of party) {
+    const lpp = live.pp && live.pp[p.species];
+    const mv = (p.moves || []).map((m, i) => {
+      const cur = lpp ? lpp[i] : (p.pp ? p.pp[i] : null), mx = NAMES.pp[m];
+      const low = cur != null && mx && cur <= Math.max(2, mx * 0.2);
+      return `<div>${esc(sp(m))}<span class="pp${low ? " low" : ""}">${cur ?? "?"}/${mx ?? "?"}</span></div>`;
+    }).join("");
+    const el = NAMES.evo_level[p.species];
+    const evo = el ? `<small>Lv${el}で進化 → ${cancel.has(p.species) ? '<span class="fail">キャンセル</span>' : '<span class="ok">させる</span>'}</small>` : "";
+    w += `<div class="win"><div class="hd"><span class="ic" style="background-image:url('/ui/icon/${p.species}.png')"></span>${esc(sp(p.species))} Lv${p.level ?? "?"}<span style="margin-left:auto">${evo}</span></div><div class="mv">${mv}</div></div>`;
+  }
+  if (w !== trainHtml) { $("train").innerHTML = w || "記録なし"; trainHtml = w; }
 }
 
 function renderBattle() {
@@ -303,7 +366,7 @@ function battleSection(b) {
 function renderOcr() {
   const f = S.frame || {};
   let h = `<div>いまの文（確定済み）: <b>${esc((f.text || []).slice(-1)[0] || "—")}</b></div><table>`;
-  for (const r of (S.ocr || []).slice(-9).reverse()) {
+  for (const r of (S.ocr || []).slice(-4).reverse()) {
     const sc = r.score;
     const cls = sc == null ? "" : sc >= 0.9 ? "ok" : sc >= 0.8 ? "low" : "fail";
     const ev = (r.events || []).map((e) => e.type).join(",");
@@ -328,11 +391,11 @@ function drawPad() {
   }
 }
 function renderInputs() {
-  $("inputs").innerHTML = "<div><small>送った入力（映像での確認は位置・画面の変化で行う。入力ごとの照合は未実装）</small></div>" +
-    S.inputs.slice(-9).reverse().map((i) => `<div class="log"><small>${hhmmss(i.t)}</small> ${esc(i.button)} ${i.ms}ms ${i.kind !== "press" ? esc(i.kind) : ""}</div>`).join("");
+  $("inputs").innerHTML = 
+    S.inputs.slice(-3).reverse().map((i) => `<div class="log"><small>${hhmmss(i.t)}</small> ${esc(i.button)} ${i.ms}ms ${i.kind !== "press" ? esc(i.kind) : ""}</div>`).join("");
 }
 function renderLogs() {
-  $("logs").innerHTML = S.logs.slice(-18).map((l) => `<div class="log"><small>${hhmmss(l.t)}</small> <span class="c c-${l.cat}">${l.cat}</span>${esc(l.text)}${l.count > 1 ? ` <b>×${l.count}</b>` : ""}</div>`).join("");
+  $("logs").innerHTML = S.logs.slice(-10).map((l) => `<div class="log"><small>${hhmmss(l.t)}</small> <span class="c c-${l.cat}">${l.cat}</span>${esc(l.text)}${l.count > 1 ? ` <b>×${l.count}</b>` : ""}</div>`).join("");
 }
 
 // ---------------- ミニマップ ----------------

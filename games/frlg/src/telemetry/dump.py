@@ -104,7 +104,7 @@ def runner_state(r):
     ctx = getattr(r, "_ctx", None)
     out = {"pos": r.pos, "facing": r.facing, "dry_run": r.dry_run, "last_hp": r.last_hp, "healing": r.healing,
            "balls": r.balls, "member_hp": r.member_hp, "pp": r.pp, "status_bad": r.status_bad,
-           "main_species": r.main_species, "evolve_species": sorted(r.evolve_species),
+           "main_species": r.main_species, "cancel_evolution": sorted(r.cancel_evolution),
            "trace_tail": r.trace[-60:]}
     if ctx is not None:
         out["ctx"] = {k: (sorted(v) if isinstance(v, set) else v) for k, v in vars(ctx).items()

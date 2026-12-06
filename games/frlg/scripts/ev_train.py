@@ -211,6 +211,7 @@ def main(argv=None):
         # デバッグ表示へ送る（受け手がいなくても動きは変わらない）
         from telemetry.client import Telemetry
         runner.tm = Telemetry(mode="REAL" if a.real else "DRY_RUN")
+        runner.tm.set(cancel_evolution=sorted(runner.cancel_evolution))
         runner.tm.set(goal=f"{mode} {a.mode} {a.map}", target=a.target, main=a.main, train_on=sorted(train_on),
                       catch=catch + sorted(catch_many), next_action="稼ぎ（草むらで旋回して野生を待つ）",
                       script="ev_train", camera=a.cam if hasattr(a, "cam") else None, port="COM4" if a.real else None)

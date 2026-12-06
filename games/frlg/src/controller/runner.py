@@ -129,8 +129,8 @@ class Runner:
         self.spin_release_ms = 160      # 向き変更（8フレーム=134ms）より十分長く空ける（実機の入力の揺れを見込む）
         # 画面の文字の見張り。実機は logs/ocr_stream.jsonl、DRY_RUN は logs/ocr_stream_dry.jsonl に書く
         self.text = TextWatcher(path=STREAM if not dry_run else STREAM.with_name("ocr_stream_dry.jsonl"))
-        # 進化させてよい種類（ユーザーの方針: キャタピーはバタフリーまで進化させる。ヒトカゲはキャンセル）
-        self.evolve_species = {"SPECIES_CATERPIE", "SPECIES_METAPOD"}
+        # 進化は既定で許す。キャンセルするのはヒトカゲだけ（ユーザーの方針。ヒトカゲは早く技を覚えるため）
+        self.cancel_evolution = {"SPECIES_CHARMANDER"}   # 進化は既定で許す（ユーザーの指示 2026-12-06）。ここにある種類だけ B でキャンセル
         # 主に戦うポケモン（努力値を入れる。PP・回復の判断の基準）。None なら手持ちの先頭
         self.main_species = None
         # 育てる途中のポケモン（先頭に置き、努力値の相手ではヒトカゲに入れ替えて経験値を分ける。無害な相手とは自分で戦う）
@@ -282,6 +282,8 @@ class Runner:
                           localization=loc, pos=self.pos, facing=self.facing, note=note,
                           in_battle=getattr(ctx, "in_battle", None), active=getattr(ctx, "active", None),
                           wild=getattr(ctx, "mon", None),
+                          party_live={"member_hp": self.member_hp, "last_hp": self.last_hp, "pp": self.pp,
+                                      "healing": self.healing, "status_bad": self.status_bad},
                           text=(self.text.recent(3) if self.text.history else []),
                           timing_ms={"capture": round((t_cap - t_obs) * 1000, 1), "classify": round((t_cls - t_cap) * 1000, 1),
                                      "localize": round((t_end - t_cls) * 1000, 1), "total": round((t_end - t_obs) * 1000, 1)})
@@ -762,10 +764,11 @@ class Runner:
 
     def _battle_key(self, ctx=None):
         """戦闘中の文字送りのボタン。B は進化をキャンセルし、A は進化させる。
-        文で「〜の ようすが」と読めたら、その種類が evolve_species にあるときだけ A（ヒトカゲはキャンセル）"""
+        進化は既定で許す。文で「〜の ようすが」と読めた（またはレベルで進化すると分かった）種類が
+        cancel_evolution にあるとき（ヒトカゲ）と、だれが進化するか分からないときは B（キャンセルはやり直せるが、進化は戻せない）"""
         if self.evolve_ok:
             return "A"
-        if ctx is not None and ctx.evo and ctx.evo in self.evolve_species:
+        if ctx is not None and ctx.evo and ctx.evo != "UNKNOWN" and ctx.evo not in self.cancel_evolution:
             return "A"
         return "B"
 
@@ -838,7 +841,7 @@ class Runner:
             elif t == "level_up" and e.get("species"):
                 self.log(f"  文: {e['name']} が レベル {e['num']} に上がった")
                 self._party_update(e["species"], level=e["num"])
-                if e["species"] in self.evolve_species and self._evolves_at(e["species"], e["num"]):
+                if e["species"] not in self.cancel_evolution and self._evolves_at(e["species"], e["num"]):
                     # 進化の文（「おや!? 〜の ようすが」）は読み終わる前に送ってしまうことがある（実機で B を押して
                     # キャタピーの進化を止めた）。進化させる種類がレベルに届いたら、この時点で進化させると決めて A で送る
                     ctx.evo = e["species"]

@@ -279,6 +279,47 @@ def make_app(hub):
         except (OSError, ValueError):
             return web.json_response({})
 
+    async def names_(_):
+        """種類・技の日本語名と最大PP（表示用。PA の Resources と pokefirered の技データから）"""
+        if not hasattr(app, "_names"):
+            try:
+                from recognition.names import jp_of_species, moves_by_jp
+                from battle.data import moves
+                mv = {}
+                for jp, mid in moves_by_jp().items():
+                    mv.setdefault(mid, jp)
+                from battle.data import evolutions
+                app._names = {"species": jp_of_species(), "moves": mv,
+                              "pp": {k: v.get("pp") for k, v in moves().items()},
+                              "evo_level": {k: v for k, ev in evolutions().items()
+                                            for m, v, _ in ev if m == "EVO_LEVEL" and isinstance(v, int)}}
+            except Exception as e:
+                app._names = {"species": {}, "moves": {}, "pp": {}, "error": repr(e)}
+        return web.json_response(app._names)
+
+    async def ui_party(req):
+        """手持ち画面の背景（ゲームの画像から描く。ファイルには保存しない）"""
+        from telemetry.game_ui import party_png
+        st = "".join(c for c in req.query.get("s", "nnnnnn") if c in "nsfe")[:6].ljust(6, "e")
+        return web.Response(body=party_png(st), content_type="image/png",
+                            headers={"Cache-Control": "max-age=3600"})
+
+    async def ui_icon(req):
+        from telemetry.game_ui import icon_png
+        sp = req.match_info["species"]
+        b = icon_png(sp) if sp.startswith("SPECIES_") and sp[8:].replace("_", "").isalnum() else None
+        if b is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=b, content_type="image/png", headers={"Cache-Control": "max-age=3600"})
+
+    async def ui_colors(_):
+        from telemetry.game_ui import colors
+        return web.json_response(colors())
+
+    app.router.add_get("/api/names", names_)
+    app.router.add_get("/ui/party.png", ui_party)
+    app.router.add_get("/ui/icon/{species}.png", ui_icon)
+    app.router.add_get("/api/ui_colors", ui_colors)
     app.router.add_get("/api/templates", templates)
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
