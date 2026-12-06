@@ -486,25 +486,73 @@ class Runner:
         hp_k = self.member_hp.get(species)
         if hp_k is None or not self._stay_ok(ctx, hp_k, species=species).ok:
             return False
-        ctx.switched = True
         self.log(f"  {species} に入れ替える（{why}）")
-        self._press_switch(k)
+        if not self._press_switch(k):
+            self.log("  入れ替えの画面が期待と違ったので、入れ替えをやめた（戦闘コマンドに戻した）")
+            return False
+        ctx.switched = True
+        ctx.active = species                 # 画面の手持ちの並びと小メニューを確かめて「いれかえる」を選んだ
+        if ctx.seen is not None:
+            ctx.seen.add(species)
         return True
 
     def _press_switch(self, k):
-        """戦闘コマンド → ポケモン → 下を k 回 → 選ぶ → いれかえる"""
+        """戦闘コマンド → ポケモン → 下を k 回 → 選ぶ → いれかえる。入れ替えを選べたら True。
+        実機では画面を読んで確かめながら押す（手持ち画面が開いた・カーソルが k 番目・小メニューのカーソルが いれかえる）。
+        期待と違えば B で戦闘コマンドまで戻して False（実機で、確かめずに押して入れ替わらなかったことがある）"""
         self.press("UP")
         self.press("LEFT")
         self.press("DOWN")                 # ポケモン（2x2 の左下）
         self.press("A")
-        self.sleep(1.2)                    # 手持ち画面が開くのを待つ
-        for _ in range(k):
+        if self.dry_run:
+            self.sleep(1.2)
+            for _ in range(k):
+                self.press("DOWN")
+                self.sleep(0.15)
+            self.press("A")
+            self.sleep(0.5)
+            self.press("A")
+            self.sleep(1.0)
+            return True
+        from recognition import menus, ocr
+
+        def party():
+            return menus.party_screen(ocr.sample_gba(self.src.frame(), off=(0, 0)))
+
+        def wait(fn, timeout=3.0):
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < timeout:
+                r = fn()
+                if r:
+                    return r
+                time.sleep(0.15)
+            return None
+
+        def back_out(why):
+            self.log(f"  入れ替え: {why}")
+            for _ in range(3):
+                self.press("B")
+                self.sleep(0.5)
+            return False
+
+        ps = wait(party, timeout=4.0)
+        if not ps:
+            return back_out("手持ち画面が開かない")
+        for _ in range(k + 2):
+            if ps and ps["selected"] == k:
+                break
             self.press("DOWN")
-            self.sleep(0.15)
+            self.sleep(0.3)
+            ps = party()
+        if not ps or ps["selected"] != k:
+            return back_out(f"カーソルを {k} 番目に合わせられない（{ps and ps['selected']}）")
         self.press("A")                    # 選ぶ
-        self.sleep(0.5)
+        sub = wait(lambda: menus.party_submenu(to_gba(self.src.frame())), timeout=2.0)
+        if not sub or sub["cursor_text"] != "いれかえる":
+            return back_out(f"小メニューのカーソルが「いれかえる」でない（{sub and sub['items']}）")
         self.press("A")                    # いれかえる
         self.sleep(1.0)
+        return True
 
     def _switch_for_weaken(self, ctx, party, lead, mid, opp):
         """場のポケモンに安全な技が無いとき、安全な技を持つ手持ち（キャタピーのたいあたりなど）に入れ替える。

@@ -70,6 +70,8 @@ def main(argv=None):
     ap.add_argument("--flee", default="", help="必ず逃げる種類（例 毒を受けたくない SPECIES_WEEDLE）")
     ap.add_argument("--battles", type=int, default=10, help="level モードの戦闘回数")
     ap.add_argument("--heal-first", action="store_true", help="始める前にポケモンセンターで回復する")
+    ap.add_argument("--read-party", action="store_true",
+                    help="始める前に手持ち画面を読み、順番・レベル・HP を確かめる（実機のみ。party.json も画面に合わせる）")
     ap.add_argument("--allow-evolve", action="store_true", help="戦闘後の進化を許す（A で送る）。既定は B でキャンセル")
     ap.add_argument("--start", help="仮想ゲームの開始位置 MAP,x,y,向き")
     ap.add_argument("--where", help="いまいるマップ（最初の位置推定で先に調べる。ポケモンセンターは見た目が同じなので必要）")
@@ -226,6 +228,27 @@ def main(argv=None):
                 sm, sx, sy = a.start.split(",")[:3]
                 exp = (sm, int(sx), int(sy))      # 実機でも座標が分かっていれば、その近くの一致を優先する
             runner.wait_field(Ctx(), prior=[where], expect=exp)
+        if a.read_party and a.real:
+            # 手持ちのHPが分からないと、入れ替え（安全監視）ができない。画面で全員のHPを確かめてから始める
+            from party_tool import PartyTool, reconcile, save_screen
+            from battle.brain import load_party, save_party
+            tool = PartyTool(src, pad, log=log)
+            try:
+                screen = tool.read()
+            except Exception as e_:
+                raise Stop(f"party: {e_}")
+            save_screen(screen)
+            party, notes = reconcile(load_party(), screen)
+            save_party(party)
+            for n_ in notes:
+                log(f"  手持ちの記録: {n_}")
+            for s_ in screen["slots"]:
+                if s_.get("present") and s_.get("species") and s_.get("hp_frac") is not None:
+                    runner.member_hp.setdefault(s_["species"], s_["hp_frac"])
+            log("手持ち（画面）: " + ", ".join(f"{s_['name']} Lv{s_['level']} HP {s_['hp_frac']:.0%}"
+                                               for s_ in screen["slots"] if s_.get("present")))
+            tool.close_party()
+            runner.wait_field(Ctx(), prior=[where], expect=runner.pos)
         if a.heal_first:
             log("最初に回復する（HPが分からないため）")
             runner.heal(gs)

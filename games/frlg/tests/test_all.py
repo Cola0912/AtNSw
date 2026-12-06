@@ -626,6 +626,7 @@ class TestBattleRules(unittest.TestCase):
         r.sleep = lambda t: None
         r.log = lambda m: None
         r.pp, r.allow_switch, r.max_weaken = {}, True, 3
+        r.dry_run = True
         r.last_gba, r.pos, r.home_map = None, ("MAP_VIRIDIAN_FOREST", 31, 56), None
         party = [{"species": "SPECIES_CHARMANDER", "level": 11, "moves": ["MOVE_SCRATCH", "MOVE_GROWL", "MOVE_EMBER"]},
                  {"species": "SPECIES_CATERPIE", "level": 5, "moves": ["MOVE_TACKLE", "MOVE_STRING_SHOT"]}]
@@ -770,6 +771,7 @@ class TestTrainee(unittest.TestCase):
         r.trainees = {"SPECIES_CATERPIE", "SPECIES_METAPOD", "SPECIES_BUTTERFREE"}
         r.pos, r.home_map = ("MAP_VIRIDIAN_FOREST", 31, 56), None
         r.member_hp = {}
+        r.dry_run = True
         self._orig = R.load_party
         R.load_party = lambda: party
         self.addCleanup(lambda: setattr(R, "load_party", self._orig))
