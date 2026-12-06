@@ -24,12 +24,17 @@ GBA_W, GBA_H = 240, 160
 DEFAULT_RECT_1080 = (180, 0, 1560, 1040)
 
 
+def gba_rect(capture_w):
+    """撮影画像の幅から、GBA 画面の位置 (x, y, w, h) を出す（to_gba とデバッグ表示で同じ式を使う）"""
+    s = capture_w / 1920.0
+    return tuple(int(round(v * s)) for v in DEFAULT_RECT_1080)
+
+
 def to_gba(frame, rect=None):
     """キャプチャ画像から GBA 画面を切り出して 240x160 にする"""
     h, w = frame.shape[:2]
     if rect is None:
-        s = w / 1920.0
-        rect = tuple(int(round(v * s)) for v in DEFAULT_RECT_1080)
+        rect = gba_rect(w)
     x, y, rw, rh = rect
     return cv2.resize(frame[y:y + rh, x:x + rw], (GBA_W, GBA_H), interpolation=cv2.INTER_AREA)
 

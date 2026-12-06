@@ -27,6 +27,7 @@ from recognition.screen import sign_box, text_waiting
 from recognition.textwatch import STREAM, TextWatcher
 from common.paths import LOGS as LOGS_DIR
 from controller.safety import SafetyMonitor, incoming_damage, my_max_hp_low
+from telemetry.client import NullTelemetry, det
 
 FIELD_ACCEPT = 0.72          # 位置推定をフィールドとみなす下限（実機の暗い画面で 0.845、会話・戦闘の誤一致は 0.86 以下）
 NEAR_MARGIN = 0.03           # 予想位置の近くの一致を、最良の一致よりこれだけ低くても採る
@@ -81,7 +82,12 @@ class Runner:
                  settle=0.12, max_steps=600, encounter_cost=20.0, dry_run=True, max_hold=8):
         self.w, self.pad, self.src = world, pad, source
         self.loc, self.cls = localizer, classifier
-        self.log, self.sleep, self.settle = log, sleep, settle
+        # デバッグ表示（OBS）へのテレメトリー。既定は何もしない。ev_train などが Telemetry を入れる
+        self.tm = NullTelemetry()
+        self.dataset = None              # 認識データセットの収集（telemetry.dump.Collector）。None なら集めない
+        self._log_fn = log
+        self.log = self._log
+        self.sleep, self.settle = sleep, settle
         self.max_steps = max_steps
         self.max_hold = max_hold         # 1回の長押しで進む最大マス数
         self.mon = MonRecognizer()
@@ -148,6 +154,13 @@ class Runner:
         self.sub_ko_risk = 0.07          # 入れ替えたポケモン（キャタピーなど）の上限。急所1回分（1/16）は許す
         self._ctx = None                 # wait_field で処理中の Ctx（文の見張りが戦闘中かを知るため）
 
+    def _log(self, text):
+        self._log_fn(text)
+        try:
+            self.tm.log(text)
+        except Exception:
+            pass
+
     # ---------- 観測 ----------
     def _prior(self, extra=()):
         maps = [m for m in extra if m]
@@ -158,7 +171,16 @@ class Runner:
 
     def observe(self, prior=(), expect=None, strict=False):
         """expect=(map,x,y): 予想位置。似た模様が続く場所（洞窟など）では、予想位置の近くの一致を優先する"""
-        frame = self.src.frame()
+        t_obs = time.perf_counter()
+        try:
+            frame = self.src.frame()
+        except Stop:
+            raise
+        except Exception as e:
+            # OBS の終了・仮想カメラの停止などで映像が取れない → 安全に止まる（予約入力を取り消してボタンを離す）
+            from controller.safety import Verdict
+            self._safety_stop(Verdict(False, f"映像を取得できない（{e}）", alt="stop"))
+        t_cap = time.perf_counter()
         if self.safety_frames:
             v = self.safety.on_frame(frame, len(self.trace))
             if not v.ok:
@@ -170,12 +192,16 @@ class Runner:
             self.text.update(frame, st.kind, gba=gba, in_battle=getattr(self._ctx, "in_battle", None))
         except Exception as e:      # 文字が読めなくても進行は止めない（判断は画面の種類で行う）
             self.log(f"  文字の読み取りで例外: {e!r}")
+        t_cls = time.perf_counter()
         if st.kind != "field_or_other":
+            self._publish(frame, gba, st, st.kind, None, [], t_obs, t_cap, t_cls)
             return st.kind, st
         if text_waiting(gba) or sign_box(gba):
             # 普段の会話と違う見た目の文の枠（看板の灰色の枠など）。送りの赤い▼が出ているので会話として送る
+            self._publish(frame, gba, st, "dialog", None, [], t_obs, t_cap, t_cls, note="送りの矢印・看板の枠")
             return "dialog", st
         hits = self.loc.locate(gba, prior=self._prior(prior) or None, accept=FIELD_ACCEPT)
+        all_hits = list(hits)
         # マップの外（地形画像の縁に貼った隣のマップの部分）に当たった結果は使わない
         hits = [h_ for h_ in hits if 0 <= h_.x < self.w.maps[h_.map_id].width and 0 <= h_.y < self.w.maps[h_.map_id].height]
         h = hits[0] if hits else None
@@ -205,8 +231,77 @@ class Runner:
                                                               "t": time.strftime("%Y-%m-%d %H:%M:%S")}), encoding="utf-8")
                 except Exception:
                     pass
+            self._publish(frame, gba, st, "field", h, all_hits, t_obs, t_cap, t_cls)
             return "field", h
+        self._publish(frame, gba, st, "unknown", h, all_hits, t_obs, t_cap, t_cls)
         return "unknown", h
+
+    def _publish(self, frame, gba, st, kind, h, hits, t_obs, t_cap, t_cls, note=""):
+        """認識1回分をデバッグ表示へ送り、未知・低一致の画面をデータセットに渡す。
+        ここでは新しく認識しない（observe で求めた値・実際に使った範囲だけを送る）。失敗しても進行は止めない"""
+        try:
+            t_end = time.perf_counter()
+            scores = dict(getattr(st, "scores", {}) or {})
+            th = dict(getattr(self.cls, "THRESH", {}))
+            dets = []
+            for name, parts in getattr(self.cls, "t", {}).items():
+                sc = scores.get(name)
+                thr = th.get(name)
+                stt = "ok" if (sc is not None and thr is not None and sc >= thr) else "fail"
+                for i, (rect, _img, _m) in enumerate(parts):
+                    dets.append(det(f"screen:{name}", rect, "gba", sc, thr, "TM_CCOEFF_NORMED(mask)", stt,
+                                    part=i, group="screen"))
+            loc = None
+            if hits or h is not None:
+                ranked = [{"map": x.map_id, "x": x.x, "y": x.y, "score": round(float(x.score), 4),
+                           "offset": list(x.offset)} for x in hits[:5]]
+                best = float(h.score) if h is not None else None
+                second = next((float(x.score) for x in hits[1:2]), None)
+                loc = {"chosen": ({"map": h.map_id, "x": h.x, "y": h.y, "score": round(float(h.score), 4)} if h else None),
+                       "candidates": ranked, "threshold": FIELD_ACCEPT, "low_accept": LOW_ACCEPT,
+                       "margin": (round(ranked[0]["score"] - second, 4) if ranked and second is not None else None),
+                       "algorithm": "TM_CCOEFF_NORMED", "ok": kind == "field"}
+                dets.append(det("player_tile", (112, 72, 128, 88), "gba", best, FIELD_ACCEPT, "localize.PLAYER_PX",
+                                "ok" if kind == "field" else "fail", group="field"))
+            from recognition.ocr import BOXES
+            box = {"dialog": "dialog", "yesno": "dialog", "battle": "battle", "battle_menu": "battle_menu"}.get(kind)
+            if box:
+                xa, xb = BOXES[box]["x"]
+                for ya, yb in BOXES[box]["lines"]:
+                    dets.append(det("ocr_line", (xa, ya, xb, yb), "gba", None, self.text.min_score, "ocr.read_box",
+                                    "info", group="ocr"))
+            if kind in ("battle_menu", "battle"):
+                from recognition.battle import HP_BAR, OPP_HP_BAR, NAME_BOX, REGION
+                dets.append(det("my_hp_bar", HP_BAR, "gba", self.last_hp, None, "battle.hp_fraction", "info",
+                                group="battle", value=self.last_hp))
+                dets.append(det("opp_hp_bar", OPP_HP_BAR, "gba", None, None, "battle.opp_hp_fraction", "info", group="battle"))
+                dets.append(det("opp_name_gender", NAME_BOX, "gba", None, None, "battle.wild_gender", "info", group="battle"))
+                dets.append(det("opp_sprite", REGION, "gba", None, None, "battle.MonRecognizer", "info", group="battle"))
+            ctx = self._ctx
+            self.tm.frame(frame, gba, screen=kind, screen_scores=scores, screen_thresholds=th, detections=dets,
+                          localization=loc, pos=self.pos, facing=self.facing, note=note,
+                          in_battle=getattr(ctx, "in_battle", None), active=getattr(ctx, "active", None),
+                          wild=getattr(ctx, "mon", None),
+                          text=(self.text.recent(3) if self.text.history else []),
+                          timing_ms={"capture": round((t_cap - t_obs) * 1000, 1), "classify": round((t_cls - t_cap) * 1000, 1),
+                                     "localize": round((t_end - t_cls) * 1000, 1), "total": round((t_end - t_obs) * 1000, 1)})
+            if self.dataset is not None:
+                reason = None
+                in_b = getattr(ctx, "in_battle", None)
+                if kind == "unknown":
+                    reason = "unknown_in_battle" if in_b else "unknown"
+                elif kind == "field" and h is not None and h.score < FIELD_ACCEPT + 0.05:
+                    reason = "low_localize"
+                elif scores and any(thr - 0.1 <= scores.get(n, 0) < thr for n, thr in th.items()):
+                    reason = "near_threshold"
+                if reason:
+                    self.dataset.offer(gba, reason, frame=frame,
+                                       meta={"screen": kind, "scores": scores, "loc": loc, "in_battle": in_b,
+                                             "text": self.text.recent(2) if self.text.history else []})
+        except Exception as e:
+            if not getattr(self, "_pub_err", False):
+                self._pub_err = True
+                self._log_fn(f"  デバッグ表示への送信で例外（以後は表示しない）: {e!r}")
 
     def _low_accept_ok(self, h, hits, expect, prior=()):
         """一致度の低い最良の候補 h を採ってよいか: 直前の位置か行き先と同じマップで LOW_NEAR マス以内、
@@ -271,6 +366,10 @@ class Runner:
         except Exception as e:
             self._safety_stop(self.safety.on_pad_error(e))
         self.trace.append(button if ms == 80 else f"{button}:{ms}")
+        try:
+            self.tm.input(button, ms)
+        except Exception:
+            pass
         self.sleep(self.settle)
 
     def handle_ui(self, kind, st, ctx: Ctx):
@@ -396,8 +495,18 @@ class Runner:
             if ctx.in_battle == "wild" and ctx.mon:
                 party = load_party()
                 lead = next((i for i, p_ in enumerate(party) if ctx.active and p_["species"] == ctx.active), 0)
+                table = []
                 idx, mv, est = pick_move(party, ctx.mon["species"], self.pos[0] if self.pos else self.home_map, lead=lead,
-                                         pp=self.pp.get(party[lead]["species"]) if party else None)
+                                         pp=self.pp.get(party[lead]["species"]) if party else None, table=table)
+                try:
+                    self.tm.battle(phase="move", opp=ctx.mon, active=party[lead]["species"] if party else None,
+                                   my_hp=hp, table=table, chosen=mv, chosen_est=est,
+                                   policy=("train" if ctx.training else "catch" if ctx.catching else "fight"),
+                                   reason=("1発で倒す確率×命中が最大、同点なら期待ダメージ×命中が最大の技"),
+                                   flee="不要", catch=("捕獲中" if ctx.catching else "対象外"),
+                                   turn=ctx.train_turns)
+                except Exception:
+                    pass
                 if mv:
                     left = self._use_pp(party[lead]["species"], idx)
                     self.log(f"  技: {mv}（見積もり {est.get('min')}〜{est.get('max')}、1発で倒す確率 {est.get('ko')}、"
@@ -456,7 +565,14 @@ class Runner:
             return self.safety.approve_stay(None, None, None)
         inc = incoming_damage(ctx.mon["species"], mid, sp, me["level"], me.get("evs"))
         risk = self.lead_ko_risk if sp == self._main() else self.sub_ko_risk
-        return self.safety.approve_stay(hp, my_max_hp_low(sp, me["level"], me.get("evs")), inc, ko_risk_max=risk)
+        mx = my_max_hp_low(sp, me["level"], me.get("evs"))
+        v = self.safety.approve_stay(hp, mx, inc, ko_risk_max=risk)
+        try:
+            self.tm.battle(phase="stay", species=sp, my_hp=hp, my_max_hp_low=mx, incoming=inc, ko_risk_max=risk,
+                           ok=v.ok, reason=v.reason, detail=v.detail, opp=ctx.mon)
+        except Exception:
+            pass
+        return v
 
     def _field_lead(self):
         party = load_party()
@@ -484,7 +600,12 @@ class Runner:
         if k == 0:
             return False
         hp_k = self.member_hp.get(species)
-        if hp_k is None or not self._stay_ok(ctx, hp_k, species=species).ok:
+        v = self._stay_ok(ctx, hp_k, species=species) if hp_k is not None else None
+        ok = v is not None and v.ok
+        self._tm_switch(ctx, why, [{"species": species, "slot": k, "hp": hp_k, "ok": ok,
+                                    "reason": ("HPが分からない" if hp_k is None else v.reason or "居続けてよい"),
+                                    "detail": getattr(v, "detail", None)}], species if ok else None)
+        if not ok:
             return False
         self.log(f"  {species} に入れ替える（{why}）")
         if not self._press_switch(k):
@@ -562,24 +683,52 @@ class Runner:
         戦闘のあと手持ちの並びは元に戻る（UpdatePartyToFieldOrder）。
         入れ替えた先が本当に場に出たかは「〜は どうする?」の文（ctx.active）で確かめる。読めなければ技は使わずに投げる"""
         best = None
+        cands = []
         for k, p_ in enumerate(party):
             if k == lead or p_.get("fainted"):
                 continue
             hp_k = self.member_hp.get(p_["species"])
-            if hp_k is None or not self._stay_ok(ctx, hp_k, species=p_["species"]).ok:
+            c = {"species": p_["species"], "slot": k, "hp": hp_k}
+            cands.append(c)
+            if hp_k is None:
+                c.update(ok=False, reason="HPが分からない")
+                continue
+            v = self._stay_ok(ctx, hp_k, species=p_["species"])
+            c["detail"] = v.detail
+            if not v.ok:
+                c.update(ok=False, reason=v.reason)
                 continue          # HPが分からない・入れ替えた先で倒されうる → 入れ替え先にしない
             wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=k, pp=self.pp.get(p_["species"]))
-            if wm and (best is None or wm[2]["max_crit"] > best[1][2]["max_crit"]):
+            if not wm:
+                c.update(ok=False, reason="急所でも倒さない技が無い（倒してしまうリスク）")
+                continue
+            c.update(ok=True, reason="居続けてよい・倒さずに弱らせる技がある", move=wm[1], est=wm[2])
+            if best is None or wm[2]["max_crit"] > best[1][2]["max_crit"]:
                 best = (k, wm)
+        self._tm_switch(ctx, "捕まえる前に弱らせる（先頭に倒さない技が無い）", cands,
+                        party[best[0]]["species"] if best else None, opp_hp=opp)
         if best is None:
             return False
         k, (idx, mv, est) = best
-        ctx.switched = True
         # 戦闘中の手持ち画面の並びは、場に出ているポケモンが先頭。まだ入れ替えていないので記録の並びと同じ
         self.log(f"  {party[lead]['species']} には倒さずに弱らせる技が無い。{party[k]['species']}（{mv}、急所の最大 {est['max_crit']}"
                  f"、相手の残り少なめに {est['hp']}）に入れ替える")
-        self._press_switch(k)
+        if not self._press_switch(k):
+            self.log("  入れ替えの画面が期待と違ったので、入れ替えをやめた（戦闘コマンドに戻した）")
+            return False
+        ctx.switched = True
+        ctx.active = party[k]["species"]
+        if ctx.seen is not None:
+            ctx.seen.add(party[k]["species"])
         return True
+
+    def _tm_switch(self, ctx, why, cands, chosen, opp_hp=None):
+        """交代の判断をデバッグ表示へ送る（候補ごとのHP・被ダメージの見積もり・可否と理由）"""
+        try:
+            self.tm.battle(phase="switch", why=why, candidates=cands, chosen=chosen, opp=ctx.mon, opp_hp=opp_hp,
+                           catch_prob=None)
+        except Exception:
+            pass
 
     def throw_ball(self, ctx):
         """戦闘コマンドから モンスターボールを投げる。

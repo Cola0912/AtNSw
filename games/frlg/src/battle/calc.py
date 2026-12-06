@@ -69,10 +69,11 @@ def damage_range(att: Mon, dfn: Mon, move_id, crit=False):
     return lo, hi
 
 
-def choose_move(att: Mon, dfn: Mon, dfn_hp=None, skip=()):
+def choose_move(att: Mon, dfn: Mon, dfn_hp=None, skip=(), table=None):
     """いちばん良い技（攻撃する側の技の並び順の番号, 技, 見積もり）を返す。
     基準: 1発で倒せる確率×命中 が最大のもの → 同点なら 期待ダメージ×命中 が最大のもの。
-    dfn_hp: 相手の残りHP（分からなければ最大HP×hp_frac）。skip: 選ばない技の番号（PP 切れ）"""
+    dfn_hp: 相手の残りHP（分からなければ最大HP×hp_frac）。skip: 選ばない技の番号（PP 切れ）
+    table: リストを渡すと、全部の技の見積もり（デバッグ表示用）を入れる"""
     hp = dfn_hp if dfn_hp is not None else max(1, round(dfn.stats()["HP"] * dfn.hp_frac))
     best = None
     for i, mv_id in enumerate(att.moves):
@@ -87,8 +88,24 @@ def choose_move(att: Mon, dfn: Mon, dfn_hp=None, skip=()):
             ko = 1.0 if lo >= hp else (0.0 if hi < hp else (hi - hp + 1) / (hi - lo + 1))
             score = (round(ko * acc, 4), (lo + hi) / 2 * acc)
         cand = (score, -i, i, mv_id, {"min": lo, "max": hi, "acc": acc, "ko": score[0]})
+        if table is not None:
+            table.append({"idx": i, "move": mv_id, "min": lo, "max": hi, "acc": acc, "ko": score[0],
+                          "expected": round(score[1], 2), "power": mv.get("power"), "type": mv.get("type"),
+                          "eff": _eff_safe(att, dfn, mv_id), "opp_hp": hp})
         if best is None or cand[:2] > best[:2]:
             best = cand
+    if table is not None:
+        for i, mv_id in enumerate(att.moves):
+            if i in skip:
+                table.append({"idx": i, "move": mv_id, "skipped": "PP 0"})
     if best is None:
         return 0, None, {}
     return best[2], best[3], best[4]
+
+
+def _eff_safe(att, dfn, mv_id):
+    """技のタイプ相性の倍率（表示用。分からなければ None）"""
+    try:
+        return data.effectiveness(data.moves()[mv_id]["type"], dfn.types())
+    except Exception:
+        return None

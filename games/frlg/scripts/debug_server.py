@@ -1,0 +1,318 @@
+"""OBS デバッグ表示の配信サーバー（自動攻略プロセスから独立して動く）
+
+  python scripts/debug_server.py            # http://127.0.0.1:47812/  （OBS のブラウザーソースに指定する）
+
+- 自動攻略（runner）からの UDP（127.0.0.1:47811）を受け、WebSocket（/ws）でブラウザーへ配る。
+- 127.0.0.1 にだけ開く。外部には公開しない。
+- 自動攻略を何度起動し直しても、このサーバーと OBS の設定はそのまま使える。
+- 受信が途絶えたら STALE（2秒）/ DISCONNECTED（10秒）として配る。最後の状態と停止理由は残すが、
+  最終更新時刻と経過秒を付け、今の状態としては扱わない。最後の状態は logs/debug_last.json にも残す（再起動後も表示）。
+- 手持ち・努力値・ボールは記録ファイル（party.json / ev_tally.json）を 1 秒ごとに読む（自動攻略に手を入れずに済む）。
+"""
+import argparse
+import asyncio
+import json
+import sys
+import time
+from collections import deque
+from pathlib import Path
+
+from aiohttp import web, WSMsgType
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from common.paths import DATA, LOGS, TEMPLATES  # noqa: E402
+
+UI_DIR = ROOT / "debug_ui"
+LAST_PATH = LOGS / "debug_last.json"
+PARTY = DATA / "story_replay" / "party.json"
+TALLY = DATA / "story_replay" / "ev_tally.json"
+STREAM = LOGS / "ocr_stream.jsonl"
+STALE_S, DISCONNECTED_S = 2.0, 10.0
+
+
+class Hub:
+    def __init__(self):
+        self.clients = set()
+        self.frame = None            # 最後の frame（gba_jpeg は別に持つ）
+        self.gba_jpeg = None
+        self.gba_t = 0.0
+        self.battle = {}             # 段階（move / stay / switch）ごとの最後の判断
+        self.stopped = None
+        self.logs = deque(maxlen=200)
+        self.inputs = deque(maxlen=200)
+        self.last_rx = 0.0
+        self.rx = 0
+        self.records = {}
+        self.ocr = deque(maxlen=20)
+        self._ocr_pos = 0
+        self.load_last()
+
+    # ---------- 受信 ----------
+    def on_udp(self, data):
+        try:
+            m = json.loads(data.decode("utf-8"))
+        except ValueError:
+            return
+        self.last_rx = time.time()
+        self.rx += 1
+        t = m.get("type")
+        if t == "frame":
+            jpg = m.pop("gba_jpeg", None)
+            if jpg:
+                self.gba_jpeg, self.gba_t = jpg, m.get("t", time.time())
+            self.frame = m
+            if self.stopped and m.get("state", {}).get("system") != "STOPPED":
+                self.stopped = None      # 起動し直した
+            self.broadcast({"type": "frame", "frame": m, "has_image": bool(jpg)})
+        elif t == "log":
+            if self.logs and self.logs[-1]["text"] == m["text"] and self.logs[-1]["cat"] == m["cat"]:
+                self.logs[-1]["count"] = self.logs[-1].get("count", 1) + 1     # 同じログは集約
+                self.logs[-1]["t"] = m["t"]
+                m = self.logs[-1]
+            else:
+                self.logs.append(m)
+            self.broadcast({"type": "log", "log": m})
+        elif t == "input":
+            self.inputs.append(m)
+            self.broadcast({"type": "input", "input": m})
+        elif t == "battle":
+            if not isinstance(self.battle, dict) or "phase" in self.battle:
+                self.battle = {}
+            self.battle[m.get("phase", "move")] = m
+            self.broadcast({"type": "battle", "battle": m})
+        elif t == "stopped":
+            self.stopped = m
+            self.broadcast({"type": "stopped", "stopped": m})
+            self.save_last()
+
+    # ---------- 配信 ----------
+    def broadcast(self, msg):
+        if not self.clients:
+            return
+        s = json.dumps(msg, ensure_ascii=False, default=str)
+        for ws in list(self.clients):
+            if ws.closed:
+                self.clients.discard(ws)
+                continue
+            # 送信待ちで受信を止めない（遅いクライアントの分は捨てる）
+            asyncio.ensure_future(_safe_send(ws, s))
+
+    def link(self):
+        age = time.time() - self.last_rx if self.last_rx else None
+        if age is None:
+            return "NO_DATA", None
+        if age > DISCONNECTED_S:
+            return "DISCONNECTED", age
+        if age > STALE_S:
+            return "STALE", age
+        return "LIVE", age
+
+    def status(self):
+        link, age = self.link()
+        return {"type": "status", "t": time.time(), "link": link, "age": age, "rx": self.rx,
+                "last_rx": self.last_rx, "stopped": self.stopped, "records": self.records,
+                "ocr": list(self.ocr), "clients": len(self.clients)}
+
+    def snapshot(self):
+        return {"type": "snapshot", "frame": self.frame, "battle": self.battle, "logs": list(self.logs)[-30:],
+                "inputs": list(self.inputs)[-30:], **{k: v for k, v in self.status().items() if k != "type"}}
+
+    # ---------- 記録ファイル ----------
+    def read_records(self):
+        rec = {}
+        for k, p in (("party", PARTY), ("tally", TALLY)):
+            try:
+                rec[k] = json.loads(p.read_text(encoding="utf-8"))
+                rec[k + "_mtime"] = p.stat().st_mtime
+            except (OSError, ValueError):
+                rec[k] = None
+        if rec.get("tally"):
+            rec["tally"] = {k: v for k, v in rec["tally"].items() if k in ("mon", "ev", "balls", "target")}
+        self.records = rec
+        self.read_ocr()
+
+    def read_ocr(self):
+        """自動攻略が書く文の記録（ocr_stream.jsonl）の末尾を読む（自動攻略側の処理を増やさない）"""
+        try:
+            size = STREAM.stat().st_size
+            if size < self._ocr_pos:
+                self._ocr_pos = 0
+            if self._ocr_pos == 0:
+                self._ocr_pos = max(0, size - 8000)
+            with open(STREAM, "rb") as f:
+                f.seek(self._ocr_pos)
+                chunk = f.read()
+            self._ocr_pos += len(chunk)
+            for line in chunk.decode("utf-8", "ignore").splitlines():
+                try:
+                    self.ocr.append(json.loads(line))
+                except ValueError:
+                    pass
+        except OSError:
+            pass
+
+    def save_last(self):
+        try:
+            LAST_PATH.write_text(json.dumps({"frame": self.frame, "battle": self.battle, "stopped": self.stopped,
+                                             "logs": list(self.logs)[-30:], "last_rx": self.last_rx},
+                                            ensure_ascii=False, default=str), encoding="utf-8")
+        except OSError:
+            pass
+
+    def load_last(self):
+        try:
+            d = json.loads(LAST_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        self.frame, self.battle, self.stopped = d.get("frame"), d.get("battle"), d.get("stopped")
+        self.logs.extend(d.get("logs") or [])
+        self.last_rx = d.get("last_rx") or 0.0
+
+
+async def _safe_send(ws, s):
+    try:
+        await asyncio.wait_for(ws.send_str(s), timeout=0.5)
+    except Exception:
+        pass
+
+
+class UDP(asyncio.DatagramProtocol):
+    def __init__(self, hub):
+        self.hub = hub
+
+    def datagram_received(self, data, addr):
+        if addr[0] == "127.0.0.1":
+            self.hub.on_udp(data)
+
+
+async def ticker(hub):
+    n = 0
+    while True:
+        await asyncio.sleep(0.5)
+        n += 1
+        if n % 2 == 0:
+            hub.read_records()
+        if n % 10 == 0 and hub.frame is not None:
+            hub.save_last()
+        hub.broadcast(hub.status())
+
+
+def make_app(hub):
+    app = web.Application()
+
+    async def index(_):
+        return web.FileResponse(UI_DIR / "index.html", headers={"Cache-Control": "no-store"})
+
+    async def ws_handler(request):
+        ws = web.WebSocketResponse(heartbeat=10)
+        await ws.prepare(request)
+        hub.clients.add(ws)
+        await ws.send_str(json.dumps(hub.snapshot(), ensure_ascii=False, default=str))
+        async for msg in ws:
+            if msg.type == WSMsgType.ERROR:
+                break
+        hub.clients.discard(ws)
+        return ws
+
+    async def gba(_):
+        import base64
+        if not hub.gba_jpeg:
+            raise web.HTTPNotFound()
+        return web.Response(body=base64.b64decode(hub.gba_jpeg), content_type="image/jpeg",
+                            headers={"Cache-Control": "no-store", "X-Image-Time": str(hub.gba_t)})
+
+    async def map_png(request):
+        mid = request.match_info["mid"]
+        if not mid.startswith("MAP_") or not mid.replace("_", "").isalnum():
+            raise web.HTTPNotFound()
+        p = TEMPLATES / f"{mid}.png"
+        if not p.exists():
+            raise web.HTTPNotFound()
+        return web.FileResponse(p)
+
+    async def ui_tmpl(request):
+        name = request.match_info["name"]
+        if "/" in name or "\\" in name or ".." in name:
+            raise web.HTTPNotFound()
+        p = TEMPLATES / "ui" / name
+        if not p.exists():
+            raise web.HTTPNotFound()
+        return web.FileResponse(p)
+
+    async def stops(_):
+        d = LOGS / "stops"
+        items = sorted([p.name for p in d.iterdir() if p.is_dir()], reverse=True)[:20] if d.exists() else []
+        return web.json_response(items)
+
+    async def stop_file(request):
+        name, f = request.match_info["name"], request.match_info["file"]
+        if any(x in name + f for x in ("..", "\\")):
+            raise web.HTTPNotFound()
+        p = LOGS / "stops" / name / f
+        if not p.exists():
+            raise web.HTTPNotFound()
+        return web.FileResponse(p)
+
+    async def map_meta(request):
+        mid = request.match_info["mid"]
+        try:
+            from navigation.world import World
+            if not hasattr(app, "_world"):
+                app._world = World()
+            m = app._world.maps[mid]
+            def xy(o):
+                if isinstance(o, dict):
+                    return [o.get("x"), o.get("y")]
+                return [getattr(o, "x", None), getattr(o, "y", None)]
+            return web.json_response({"map": mid, "width": m.width, "height": m.height,
+                                      "warps": [list(k) for k in (m.warps or {})] if isinstance(m.warps, dict)
+                                      else [xy(w_) for w_ in (m.warps or [])],
+                                      "npcs": [xy(n_) for n_ in (m.npcs or [])]})
+        except Exception as e:
+            return web.json_response({"map": mid, "error": repr(e)})
+
+    async def templates(_):
+        try:
+            return web.json_response(json.loads((TEMPLATES / "ui" / "templates.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            return web.json_response({})
+
+    app.router.add_get("/api/templates", templates)
+    app.router.add_get("/", index)
+    app.router.add_get("/ws", ws_handler)
+    app.router.add_get("/gba.jpg", gba)
+    app.router.add_get("/map/{mid}.png", map_png)
+    app.router.add_get("/mapmeta/{mid}", map_meta)
+    app.router.add_get("/tmpl/{name}", ui_tmpl)
+    app.router.add_get("/api/stops", stops)
+    app.router.add_get("/stops/{name}/{file}", stop_file)
+    app.router.add_static("/static/", UI_DIR)
+    return app
+
+
+async def main_async(port, udp_port):
+    hub = Hub()
+    loop = asyncio.get_running_loop()
+    await loop.create_datagram_endpoint(lambda: UDP(hub), local_addr=("127.0.0.1", udp_port))
+    runner = web.AppRunner(make_app(hub), access_log=None)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", port).start()
+    print(f"デバッグ表示: http://127.0.0.1:{port}/  （UDP 127.0.0.1:{udp_port} で受信）", flush=True)
+    await ticker(hub)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=47812)
+    ap.add_argument("--udp", type=int, default=47811)
+    a = ap.parse_args()
+    try:
+        asyncio.run(main_async(a.port, a.udp))
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

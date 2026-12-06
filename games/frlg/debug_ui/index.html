@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>FRLG デバッグ表示</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<!-- OBS のブラウザーソース（1920x1080）。ゲーム映像は OBS 側の映像キャプチャを下に置き、この画面は透明の上に重ねる -->
+<div id="game"><canvas id="overlay"></canvas>
+  <div id="banner" class="hidden"></div>
+</div>
+
+<div id="modes">
+  <span>表示:</span>
+  <button data-mode="auto">自動</button><button data-mode="normal">通常</button><button data-mode="simple">簡易</button>
+  <button data-mode="detail">詳細</button><button data-mode="ocr">OCR</button><button data-mode="nav">Navigation</button>
+  <button data-mode="battle">Battle</button><button data-mode="perf">Performance</button>
+  <span id="modeNow"></span>
+</div>
+
+<div id="side">
+  <section id="pStatus"><h2>システム</h2><div id="status"></div></section>
+  <section id="pNav" class="m-nav m-simple m-detail"><h2>位置推定・ミニマップ</h2>
+    <canvas id="minimap" width="300" height="220"></canvas><div id="loc"></div></section>
+  <section id="pBattle" class="m-battle m-simple m-detail"><h2>戦闘AIの判断</h2><div id="battle"></div></section>
+  <section id="pScreen" class="m-detail m-perf m-simple"><h2>画面の分類（一致度）</h2><div id="screen"></div></section>
+  <section id="pPerf" class="m-perf m-detail"><h2>処理時間・遅延</h2><div id="perf"></div></section>
+</div>
+
+<div id="bottom">
+  <section id="pParty"><h2>手持ち・育成</h2><div id="party"></div></section>
+  <section id="pOcr" class="m-ocr m-simple m-detail"><h2>文字認識（OCR）</h2><div id="ocr"></div></section>
+  <section id="pInput"><h2>入力</h2><div id="pad"></div><div id="inputs"></div></section>
+  <section id="pLog"><h2>ログ</h2><div id="logs"></div></section>
+</div>
+
+<div id="detailBox" class="m-detail m-ocr m-battle">
+  <h2>GBA 画面（認識の入力）と認識範囲 <small id="gbaAge"></small></h2>
+  <canvas id="gbaCanvas" width="480" height="320"></canvas>
+  <div id="rois"></div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

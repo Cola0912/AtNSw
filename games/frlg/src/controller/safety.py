@@ -102,12 +102,15 @@ class SafetyMonitor:
         normal_max, crit_lo, crit_hi, acc = incoming
         if normal_max >= hp:
             return self._refuse(f"相手の最大ダメージ {normal_max}（急所なし）が残りHP（少なめに {hp}）に届く",
-                                alt="run", hp=hp, normal_max=normal_max)
+                                alt="run", hp=hp, normal_max=normal_max, crit=[crit_lo, crit_hi], acc=acc)
         risk = ko_chance(crit_lo, crit_hi, hp) * acc / 16
         if risk > ko_risk_max:
             return self._refuse(f"急所で倒される確率 {risk:.1%}（急所 {crit_lo}〜{crit_hi}、残りHP 少なめに {hp}）",
-                                alt="run", hp=hp, crit=[crit_lo, crit_hi], risk=round(risk, 4))
-        return OK
+                                alt="run", hp=hp, normal_max=normal_max, crit=[crit_lo, crit_hi], risk=round(risk, 4),
+                                acc=acc)
+        # 認めたときも見積もりを返す（デバッグ表示で、なぜ認めたかを見られるように）
+        return Verdict(True, "", None, {"hp": hp, "normal_max": normal_max, "crit": [crit_lo, crit_hi],
+                                        "risk": round(risk, 4), "acc": acc, "ko_risk_max": ko_risk_max})
 
     # ---------- コントローラ ----------
     def on_pad_error(self, err):

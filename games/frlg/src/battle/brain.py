@@ -37,7 +37,7 @@ def wild_level(species, map_id, version="FIRERED", db_path=DB_PATH):
     return (lo + hi) // 2
 
 
-def pick_move(party, opp_species, map_id, opp_hp_frac=1.0, lead=0, pp=None):
+def pick_move(party, opp_species, map_id, opp_hp_frac=1.0, lead=0, pp=None, table=None):
     """(技の番号, 技, 見積もり) を返す。分からなければ (0, None, {})。
     pp: 先頭のポケモンの技ごとの残りPP（分かっていれば）。残り 0 の技は選ばない"""
     if not party or opp_species in (None, "UNKNOWN") or opp_species not in data.species():
@@ -47,7 +47,9 @@ def pick_move(party, opp_species, map_id, opp_hp_frac=1.0, lead=0, pp=None):
     lv = wild_level(opp_species, map_id) or me["level"]
     dfn = Mon(opp_species, lv, moves=data.wild_moves(opp_species, lv), hp_frac=opp_hp_frac)
     skip = {i for i, n in enumerate(pp or []) if n is not None and n <= 0}
-    return choose_move(att, dfn, skip=skip)
+    if table is not None:
+        table.append({"opp_level": lv, "opp_moves": dfn.moves})
+    return choose_move(att, dfn, skip=skip, table=table)
 
 
 def wild_level_range(species, map_id, version="FIRERED", db_path=DB_PATH):

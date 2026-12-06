@@ -1,0 +1,66 @@
+html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden;
+  background: transparent; color: #e8e8e8; font-family: "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; }
+body.preview { background: #202020; }
+.hidden { display: none !important; }
+h2 { font-size: 14px; margin: 0 0 4px; color: #9fd3ff; border-bottom: 1px solid #335; }
+small { color: #aaa; font-weight: normal; }
+section, #detailBox { background: rgba(10, 14, 24, 0.86); border: 1px solid #2a3550; border-radius: 6px;
+  padding: 6px 8px; box-sizing: border-box; overflow: hidden; }
+
+/* ゲーム映像の場所（OBS のシーンで映像キャプチャを同じ位置・大きさに置く） */
+#game { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+#overlay { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#banner { position: absolute; left: 20px; top: 20px; padding: 10px 18px; font-size: 26px; font-weight: bold;
+  border-radius: 6px; background: rgba(120, 40, 0, 0.9); color: #fff; }
+#banner.stale { background: rgba(150, 110, 0, 0.92); }
+#banner.stopped { background: rgba(170, 20, 20, 0.92); }
+
+#modes { position: absolute; left: 1290px; top: 2px; width: 625px; font-size: 12px; }
+#modes button { background: #223; color: #ccd; border: 1px solid #446; padding: 1px 5px; font-size: 12px; cursor: pointer; }
+#modes button.on { background: #3a6; color: #fff; }
+#modeNow { margin-left: 6px; color: #8c8; }
+
+#side { position: absolute; left: 1284px; top: 26px; width: 632px; height: 690px; display: flex; flex-direction: column; gap: 4px; }
+#bottom { position: absolute; left: 4px; top: 724px; width: 1912px; height: 352px; display: grid;
+  grid-template-columns: 560px 470px 300px 1fr; gap: 4px; }
+#bottom section { height: 352px; }
+#detailBox { position: absolute; left: 1284px; top: 26px; width: 632px; height: 690px; display: none; }
+body.mode-detail #detailBox, body.mode-ocr #detailBox { display: block; }
+body.mode-detail #side, body.mode-ocr #side { display: none; }
+body.mode-normal #side, body.mode-normal #bottom, body.mode-normal #detailBox { display: none; }
+
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+td, th { padding: 1px 4px; border-bottom: 1px solid #263048; text-align: left; white-space: nowrap; }
+th { color: #9ab; font-weight: normal; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ok { color: #6e6; } .fail { color: #f66; } .low { color: #fd4; } .unk { color: #999; } .est { color: #fc8; }
+.tag { display: inline-block; padding: 0 4px; border-radius: 3px; font-size: 11px; margin-left: 2px; }
+.tag.conf { background: #264; } .tag.est { background: #642; color: #fda; } .tag.unk { background: #444; color: #bbb; }
+.tag.unimpl { background: #333; color: #888; border: 1px dashed #666; }
+.big { font-size: 20px; font-weight: bold; }
+.state-RUNNING { color: #6e6; } .state-STOPPED { color: #f55; } .state-STALE { color: #fd4; }
+.state-DISCONNECTED, .state-NO_DATA { color: #f80; }
+.bar { position: relative; height: 8px; background: #333; border-radius: 3px; overflow: hidden; margin: 1px 0; }
+.bar > i { position: absolute; left: 0; top: 0; bottom: 0; background: #4c4; }
+.bar.ev > i { background: #49f; }
+.mon { display: grid; grid-template-columns: 150px 1fr; gap: 2px 8px; padding: 2px 0; border-bottom: 1px solid #263048; font-size: 13px; }
+
+#status { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; font-size: 13px; }
+#status div b { color: #9ab; font-weight: normal; margin-right: 4px; }
+#minimap { float: left; margin-right: 8px; background: #000; image-rendering: pixelated; }
+#loc { font-size: 12px; }
+#logs, #inputs, #ocr { font-size: 12px; }
+.log { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log .c { display: inline-block; width: 82px; }
+.c-ERROR { color: #f55; } .c-WARNING { color: #fd4; } .c-SAFETY { color: #f8f; } .c-BATTLE { color: #f96; }
+.c-NAVIGATION { color: #6cf; } .c-OCR { color: #9f9; } .c-INFO { color: #ccc; } .c-INPUT { color: #aaa; } .c-RECOGNITION { color: #8df; }
+#pad { position: relative; height: 120px; }
+.btn { position: absolute; border: 1px solid #556; background: #223; color: #889; border-radius: 50%; width: 26px; height: 26px;
+  text-align: center; line-height: 26px; font-size: 12px; }
+.btn.rect { border-radius: 4px; width: 34px; }
+.btn.on { background: #fc3; color: #000; border-color: #fe8; }
+#gbaCanvas { image-rendering: pixelated; border: 1px solid #446; }
+#rois { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; max-height: 330px; overflow: hidden; }
+.roi { background: #111; border: 1px solid #333; padding: 2px; font-size: 11px; }
+.roi canvas, .roi img { image-rendering: pixelated; display: block; }
+.ch { display: inline-block; padding: 0 1px; }

@@ -885,5 +885,72 @@ class TestGameState(unittest.TestCase):
         self.assertEqual(st2.get("party.1.hp_frac").value, 0.25)
         self.assertIn("ボール: 6", st2.summary())
 
+
+# ---------------- デバッグ表示のテレメトリー ----------------
+class TestTelemetry(unittest.TestCase):
+    def test_geometry_matches_to_gba(self):
+        from telemetry.client import geometry
+        from recognition.localize import to_gba
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        frame[0:1040, 180:1740] = 200            # GBA 画面の範囲だけ明るい
+        g = geometry(frame.shape)
+        self.assertEqual(g["gba_rect"], [180, 0, 1560, 1040])
+        self.assertAlmostEqual(g["scale_x"], 6.5)
+        self.assertGreater(to_gba(frame).min(), 150)   # 同じ範囲を切り出している
+        g2 = geometry((540, 960, 3))
+        self.assertEqual(g2["gba_rect"], [90, 0, 780, 520])
+
+    def test_udp_nonblocking_and_received(self):
+        import socket
+        from telemetry.client import Telemetry, det
+        rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        rx.bind(("127.0.0.1", 0))
+        rx.settimeout(2)
+        tm = Telemetry(port=rx.getsockname()[1], mode="DRY_RUN")
+        tm.frame(np.zeros((1080, 1920, 3), np.uint8), np.zeros((160, 240, 3), np.uint8), force=True, screen="field",
+                 detections=[det("player_tile", (112, 72, 128, 88), score=0.9, threshold=0.72, status="ok")])
+        m = json.loads(rx.recv(65535).decode("utf-8"))
+        self.assertEqual(m["type"], "frame")
+        self.assertEqual(m["detections"][0]["space"], "gba")
+        self.assertIn("gba_jpeg", m)
+        tm.input("A", 80)
+        self.assertEqual(json.loads(rx.recv(65535).decode("utf-8"))["button"], "A")
+        rx.close()
+        # 受け手がいなくても例外を出さない
+        tm2 = Telemetry(port=1, mode="DRY_RUN")
+        tm2.log("技: MOVE_EMBER")
+        self.assertEqual(tm2.logs[-1]["cat"], "BATTLE")
+
+    def test_collector_dedupes(self):
+        import tempfile
+        from telemetry.dump import Collector
+        g = np.random.default_rng(0).integers(0, 255, (160, 240, 3), dtype=np.uint8)
+        with tempfile.TemporaryDirectory() as d:
+            c = Collector(root=Path(d), min_interval=0)
+            self.assertIsNotNone(c.offer(g, "unknown"))
+            self.assertIsNone(c.offer(g.copy(), "unknown"))          # 同じ見た目は保存しない
+            self.assertIsNotNone(c.offer(255 - g, "unknown"))
+            self.assertEqual(Collector(root=Path(d)).hashes.__len__(), 2)   # 起動し直しても重複を覚えている
+
+    def test_stop_dump(self):
+        import tempfile
+        from unittest import mock
+        from telemetry import dump
+        from telemetry.client import Telemetry, det
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        tm = Telemetry(port=1)
+        tm.frame(frame, None, force=True, detections=[det("ocr_line", (11, 120, 229, 137), status="info")])
+        tm.input("B", 80)
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(dump, "STOPS", Path(d)):
+                out = dump.save_stop_dump("試験", frame=frame, last_msg=tm.recent[-1], telemetry=tm)
+            info = json.loads((out / "info.json").read_text(encoding="utf-8"))
+            self.assertEqual(info["reason"], "試験")
+            self.assertEqual(len(info["inputs_30s"]), 1)
+            for f in ("raw.png", "gba.png", "annotated.png"):
+                self.assertTrue((out / f).exists())
+            self.assertTrue(list((out / "rois").glob("*.png")))
+            self.assertTrue(list((out / "preproc").glob("ocr_*.png")))
+
 if __name__ == "__main__":
     unittest.main()

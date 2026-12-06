@@ -77,6 +77,8 @@ def main(argv=None):
     ap.add_argument("--where", help="いまいるマップ（最初の位置推定で先に調べる。ポケモンセンターは見た目が同じなので必要）")
     ap.add_argument("--wild-rate", type=float, default=0.15, help="仮想ゲームの遭遇率")
     ap.add_argument("--real", action="store_true")
+    ap.add_argument("--no-telemetry", action="store_true", help="デバッグ表示（scripts/debug_server.py）へ送らない")
+    ap.add_argument("--no-dataset", action="store_true", help="未知・低一致の画面を data/dataset に集めない")
     ap.add_argument("--allow-real", action="store_true")
     ap.add_argument("--cam", type=int, default=int(os.environ.get("AUTONSW_CAM", 3)))
     ap.add_argument("--port", default="COM4")
@@ -205,6 +207,16 @@ def main(argv=None):
         pad = DryRunPad(game, log_path=LOGS / f"ev_{mode}_{stamp}.jsonl")
         src = game
         runner = Runner(w, pad, src, loc, cls, log=log, sleep=lambda t: None, settle=0.0, dry_run=True)
+    if not a.no_telemetry:
+        # デバッグ表示へ送る（受け手がいなくても動きは変わらない）
+        from telemetry.client import Telemetry
+        runner.tm = Telemetry(mode="REAL" if a.real else "DRY_RUN")
+        runner.tm.set(goal=f"{mode} {a.mode} {a.map}", target=a.target, main=a.main, train_on=sorted(train_on),
+                      catch=catch + sorted(catch_many), next_action="稼ぎ（草むらで旋回して野生を待つ）",
+                      script="ev_train", camera=a.cam if hasattr(a, "cam") else None, port="COM4" if a.real else None)
+    if a.real and not a.no_dataset:
+        from telemetry.dump import Collector
+        runner.dataset = Collector()
     runner.wild_policy = policy
     runner.main_species = a.main
     runner.balls = balls
@@ -258,6 +270,17 @@ def main(argv=None):
         log(f"停止: {e}")
         if runner.text.history:
             log("最近の画面の文: " + " / ".join(runner.text.recent(8)))
+        _dump_stop(runner, stopped, log)
+    except Exception as e:
+        # 想定外の例外でも、ボタンを離してから止まり、調べるための情報を残す
+        stopped = f"例外: {e!r}"
+        log(f"停止（想定外の例外）: {e!r}")
+        try:
+            pad.cancel()
+        except Exception:
+            pass
+        _dump_stop(runner, stopped, log)
+        raise
     finally:
         pad.close()
         if a.real:
@@ -273,6 +296,19 @@ def main(argv=None):
         json.dumps({**summary, "log": lines}, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k not in ("wild", "virtual_wild_events")},
                      ensure_ascii=False, indent=1, default=str))
+
+
+def _dump_stop(runner, reason, log):
+    """停止時の画像・候補・入力・内部状態を logs/stops/ に残し、デバッグ表示にも停止理由を送る"""
+    try:
+        from telemetry.dump import save_stop_dump
+        tm = runner.tm
+        last = tm.recent[-1] if tm.recent else None
+        d = save_stop_dump(reason, frame=tm.last_frame, gba=runner.last_gba, last_msg=last, telemetry=tm, runner=runner)
+        log(f"停止時の情報: {d}")
+        tm.stopped(reason, d)
+    except Exception as e:
+        log(f"停止時の情報の保存で例外: {e!r}")
 
 
 if __name__ == "__main__":
