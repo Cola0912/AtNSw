@@ -715,6 +715,43 @@ class TestTextWaiting(unittest.TestCase):
             self.assertFalse(sign_box(to_gba(cv2.imread(str(work / name)))), name)
 
 
+class TestLowAccept(unittest.TestCase):
+    """位置の一致が低くても、続きの位置で別のマップより十分高ければフィールドとみなす（トキワの森の北の入口 0.63）"""
+    def test_low_accept(self):
+        import controller.runner as R
+        from recognition.localize import Hit
+        r = R.Runner.__new__(R.Runner)
+        r.pos = ("MAP_VIRIDIAN_FOREST", 5, 11)
+        h = Hit("MAP_VIRIDIAN_FOREST", 5, 10, 0.63, (0, -1))
+        hits = [h, Hit("MAP_SAFARI_ZONE_WEST", 12, 23, 0.26, (0, -1))]
+        self.assertTrue(r._low_accept_ok(h, hits, None))
+        # 別のマップの候補との差が小さい → 採らない
+        self.assertFalse(r._low_accept_ok(h, [h, Hit("MAP_ROUTE2", 3, 3, 0.5, (0, -1))], None))
+        # 直前の位置から遠い（続きの位置でない） → 採らない
+        r.pos = ("MAP_VIRIDIAN_FOREST", 30, 50)
+        self.assertFalse(r._low_accept_ok(h, hits, None))
+        # 行き先（ワープ先）の近くなら採る
+        self.assertTrue(r._low_accept_ok(h, hits, ("MAP_VIRIDIAN_FOREST", 5, 10)))
+        r.pos = None
+        self.assertFalse(r._low_accept_ok(h, hits, None))
+
+
+class TestMenus(unittest.TestCase):
+    """START メニュー・手持ち画面の読み取り（実機の撮影画像が手元にあるときだけ）"""
+    def test_party_screen(self):
+        import cv2
+        from common.paths import WORK
+        from recognition import menus, ocr
+        f = WORK / "party_screen.png"
+        if not f.exists():
+            self.skipTest("実機の撮影画像が無い")
+        ps = menus.party_screen(ocr.sample_gba(cv2.imread(str(f)), off=(0, 0)))
+        got = [(x.get("species"), x.get("level"), x.get("gender")) for x in ps["slots"]]
+        self.assertEqual(got, [("SPECIES_CATERPIE", 12, "M"), ("SPECIES_CHARMANDER", 14, "M"), ("SPECIES_PIKACHU", 3, "F"),
+                               ("SPECIES_PIKACHU", 3, "F"), ("SPECIES_PIKACHU", 5, "M"), ("SPECIES_PIKACHU", 3, "M")])
+        self.assertEqual(ps["selected"], 0)
+
+
 class TestTrainee(unittest.TestCase):
     def _runner(self, party):
         import controller.runner as R

@@ -31,6 +31,11 @@ from controller.safety import SafetyMonitor, incoming_damage, my_max_hp_low
 FIELD_ACCEPT = 0.72          # 位置推定をフィールドとみなす下限（実機の暗い画面で 0.845、会話・戦闘の誤一致は 0.86 以下）
 NEAR_MARGIN = 0.03           # 予想位置の近くの一致を、最良の一致よりこれだけ低くても採る
 STILL_OFFSET = 3             # マス揃いからのずれ（px）がこれ以下なら立ち止まっている
+# 一致度が FIELD_ACCEPT に届かなくても、続きの位置（直前の位置・行き先の近く、同じマップ）で、
+# 別のマップの候補より大きく高ければフィールドとみなす（実機: トキワの森の北の入口で 0.63、2番目の別マップは 0.26）
+LOW_ACCEPT = 0.55
+LOW_MARGIN = 0.25
+LOW_NEAR = 3                 # 直前の位置・行き先からのマス数
 STEP_MS = 267               # 1マス歩く時間（16フレーム、59.73fps）
 STEP_EXACT = 16 / 59.7275 * 1000   # 続けて歩くときの1マスの時間（ms）。予約入力の切り替え時刻の計算に使う
 SWITCH_EARLY = STEP_EXACT / 2      # 方向の切り替えは、その区間の最後の1マスの真ん中で行う（前後に半マス分の余裕）
@@ -187,6 +192,10 @@ class Runner:
                 # → 歩いた結果として予想位置を採る
                 h = type(h)(e[0], e[1], e[2], sc, (0, -1))
                 break
+        if h and not strict and LOW_ACCEPT <= h.score < FIELD_ACCEPT and self._low_accept_ok(h, hits, expect):
+            self.log(f"  位置の一致が低い（{h.score:.2f}）が、続きの位置で別のマップより十分高いのでフィールドとみなす: "
+                     f"{h.map_id} ({h.x}, {h.y})")
+            h = type(h)(h.map_id, h.x, h.y, FIELD_ACCEPT, h.offset)
         if h and h.score >= FIELD_ACCEPT and abs(h.offset[0]) <= STILL_OFFSET and abs(h.offset[1] + 1) <= STILL_OFFSET:
             if h.map_id != self.last_saved_map:
                 self.last_saved_map = h.map_id
@@ -198,6 +207,18 @@ class Runner:
                     pass
             return "field", h
         return "unknown", h
+
+    def _low_accept_ok(self, h, hits, expect):
+        """一致度の低い最良の候補 h を採ってよいか: 直前の位置か行き先と同じマップで LOW_NEAR マス以内、
+        かつ別のマップの最良の候補より LOW_MARGIN 以上高い"""
+        near = False
+        for e in (expect, self.pos):
+            if e and e[0] == h.map_id and abs(e[1] - h.x) + abs(e[2] - h.y) <= LOW_NEAR:
+                near = True
+        if not near:
+            return False
+        other = max((x.score for x in hits if x.map_id != h.map_id), default=0.0)
+        return h.score - other >= LOW_MARGIN
 
     def _safety_stop(self, v):
         """安全監視が止めた: 予約入力を取り消し、ボタンを離してから止まる"""
