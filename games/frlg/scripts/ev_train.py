@@ -81,6 +81,9 @@ def main(argv=None):
     ap.add_argument("--read-party", action="store_true",
                     help="始める前に手持ち画面を読み、順番・レベル・HP を確かめる（実機のみ。party.json も画面に合わせる）")
     ap.add_argument("--allow-evolve", action="store_true", help="戦闘後の進化を許す（A で送る）。既定は B でキャンセル")
+    ap.add_argument("--no-pc", action="store_true", help="手持ちが満杯になっても PC へあずけに行かず、止まる")
+    ap.add_argument("--pc-at", default="MAP_PEWTER_CITY_POKEMON_CENTER_1F,11,2",
+                    help="あずけに使う PC の前のマス（上を向いて A で PC）。既定はニビのポケモンセンター")
     ap.add_argument("--start", help="仮想ゲームの開始位置 MAP,x,y,向き")
     ap.add_argument("--where", help="いまいるマップ（最初の位置推定で先に調べる。ポケモンセンターは見た目が同じなので必要）")
     ap.add_argument("--wild-rate", type=float, default=0.15, help="仮想ゲームの遭遇率")
@@ -128,7 +131,8 @@ def main(argv=None):
         nature_ok[sp_] = set(ns_.split("/"))
     lead_after = {c for c in a.lead_after_catch.split(",") if c}
     pending = []                       # 戦闘のあと、フィールドでする作業 [("nature"|"lead", 種類)]
-    need_pc = []                       # 手持ちが満杯で PC が要る（フィールドに戻ってから止まる）
+    need_pc = []                       # 手持ちが満杯で PC が要る（フィールドに戻ってから PC へ行く）
+    catch_why = {}                     # 種類 -> 捕まえた理由（"dex": 図鑑に登録するためだけ → あとで PC にあずける候補）
 
     def field_tasks():
         """捕まえた直後の作業（性格を読む・先頭に並べ替える）。フィールドに戻ってから done() の中で行う"""
@@ -177,10 +181,64 @@ def main(argv=None):
             from controller.runner import Ctx
             runner.wait_field(Ctx(), prior=[a.map], expect=runner.pos)
 
+    def pc_visit():
+        """手持ちの「PC にあずける候補」を PC であずけ、回復してから稼ぎに戻る（実機のみ）"""
+        reason = need_pc[0]
+        if not a.real or a.no_pc:
+            raise Stop(reason)
+        from party_tool import PartyTool, reconcile, save_screen
+        from battle.brain import load_party, save_party
+        from pc_tool import PCTool
+        from controller.runner import Ctx
+        # 並びを画面で確かめてから（PC の画面でも名前を確かめるが、同じ種類が並ぶと名前では区別できない）
+        tool = PartyTool(src, pad, log=log)
+        try:
+            screen = tool.read()
+            save_screen(screen)
+            party, _ = reconcile(load_party(), screen)
+            save_party(party)
+        finally:
+            tool.close_party()
+            runner.wait_field(Ctx(), prior=[runner.pos[0] if runner.pos else a.map], expect=runner.pos)
+        targets = [(i, m_["species"]) for i, m_ in enumerate(load_party())
+                   if i > 0 and "PC にあずける候補" in (m_.get("note") or "")]
+        if not targets:
+            raise Stop(reason + "（あずける候補が手持ちに無い）")
+        pm, px, py = a.pc_at.split(",")
+        goal = (pm, int(px), int(py))
+        log(f"  PC へ行く: {reason}。あずける: " + ", ".join(f"{i + 1}番目 {s_}" for i, s_ in targets))
+        if runner.tm:
+            runner.tm.set(next_action="PC であずける")
+        runner.goto(goal, gs, Ctx())
+        runner.face("UP")
+        pc = PCTool(src, pad, log=log)
+        try:
+            pc.deposit(targets)
+        finally:
+            if pc.deposited:
+                party = load_party()
+                box_path = DATA / "story_replay" / "box.json"
+                try:
+                    box = json.loads(box_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    box = []
+                for slot, sp_ in sorted(pc.deposited, reverse=True):
+                    if slot < len(party) and party[slot]["species"] == sp_:
+                        m_ = party.pop(slot)
+                        box.append({**m_, "box": 1, "deposited_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                    "note": (m_.get("note", "") + " / PC（ボックス1）にあずけた").strip(" /")})
+                        runner.member_hp.pop(sp_, None) if not any(p_["species"] == sp_ for p_ in party) else None
+                save_party(party)
+                box_path.write_text(json.dumps(box, ensure_ascii=False, indent=1), encoding="utf-8")
+            runner.wait_field(Ctx(), prior=[goal[0]], expect=goal)
+        need_pc.clear()
+        log(f"  PC: あずけ終えた（手持ち {len(load_party())} 匹）。回復してから稼ぎに戻る")
+        runner.heal(gs)
+
     def done():
         field_tasks()
         if need_pc:
-            raise Stop(need_pc[0])
+            pc_visit()
         if a.mode == "catch":
             return all(c in caught for c in catch)
         if a.mode == "level":
@@ -203,7 +261,8 @@ def main(argv=None):
                 return "run"
             log(f"  {species} を育て直しのために捕まえる")
             return "catch"
-        if species in nature_ok and species in catch_many and party_full():
+        if (species in nature_ok and species in catch_many and party_full()
+                and runner.balls is not None and runner.balls > a.ball_reserve):
             # 性格は手持ちに入れないと読めない。この戦闘は逃げ、フィールドに戻ってから止まる
             need_pc.append(f"{species} は性格を確かめて選ぶが、手持ちが 6 匹。PC であずけてから続ける")
             return "run"
@@ -218,6 +277,7 @@ def main(argv=None):
             left = runner.balls
             if left is not None and left > a.ball_reserve:
                 log(f"  {species} は図鑑に未登録 → 捕まえる（いま {dex.count()} 匹）")
+                catch_why.setdefault(species, "dex")
                 return "catch"
             log(f"  {species} は図鑑に未登録だが、ボールの残り {left}（予備 {a.ball_reserve} 個は残す）。捕まえない")
         if species in catch_many:
@@ -302,8 +362,12 @@ def main(argv=None):
             log(f"  {species} はボックスへ送られた（手持ちが 6 匹）")
             return
         lv = wild_level(species, runner.pos[0] if runner.pos else where) or 1
+        note = f"{time.strftime('%Y-%m-%d')} 自動で捕獲。レベルは出現表の中央の見込み（未確認）"
+        keep = recatch | lead_after | set(nature_ok) | set(catch_many) | set(catch)
+        if catch_why.pop(species, None) == "dex" and species not in keep:
+            note += " / 図鑑に登録するために捕まえた。PC にあずける候補"
         party.append({"species": species, "level": lv, "gender": gender, "moves": bdata.wild_moves(species, lv),
-                      "note": f"{time.strftime('%Y-%m-%d')} 自動で捕獲。レベルは出現表の中央の見込み（未確認）"})
+                      "note": note})
         save_party(party)
 
     game = None
@@ -351,7 +415,7 @@ def main(argv=None):
     runner.on_wild_result = on_result
     if catch_many:
         log(f"出るたびに捕まえる: {catch_many}（ボール {balls} 個、予備 {a.ball_reserve} 個は残す）")
-    log(f"{a.mode} {a.map} 目標 {target if a.mode == 'ev' else (catch or a.battles)} 進化{'可' if a.allow_evolve else 'キャンセル'} 努力値 "
+    log(f"{a.mode} {a.map} 目標 {target if a.mode == 'ev' else (catch or a.battles)} 進化{('キャンセル ' + ','.join(sorted(runner.cancel_evolution))) if runner.cancel_evolution and not a.allow_evolve else '可'} 努力値 "
         + json.dumps(tally["ev"]))
     t0, stopped, n = time.monotonic(), None, 0
     where = a.where or (a.start.split(",")[0] if a.start else None)
