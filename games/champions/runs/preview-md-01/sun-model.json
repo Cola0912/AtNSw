@@ -1,0 +1,8067 @@
+{
+  "team": [
+    {
+      "name": "Charizard",
+      "species": "Charizard",
+      "ability": "Blaze",
+      "item": "Charizardite Y",
+      "moves": [
+        "Flamethrower",
+        "Air Slash",
+        "Dragon Pulse",
+        "Solar Beam"
+      ],
+      "level": 50,
+      "nature": "Timid",
+      "evs": {
+        "hp": 2,
+        "spa": 32,
+        "spe": 32
+      }
+    },
+    {
+      "name": "Venusaur",
+      "species": "Venusaur",
+      "ability": "Overgrow",
+      "item": "Leftovers",
+      "moves": [
+        "Giga Drain",
+        "Sludge Bomb",
+        "Earth Power",
+        "Sleep Powder"
+      ],
+      "level": 50,
+      "nature": "Timid",
+      "evs": {
+        "hp": 2,
+        "spa": 32,
+        "spe": 32
+      }
+    },
+    {
+      "name": "Garchomp",
+      "species": "Garchomp",
+      "ability": "Rough Skin",
+      "item": "Yache Berry",
+      "moves": [
+        "Earthquake",
+        "Dragon Claw",
+        "Rock Slide",
+        "Swords Dance"
+      ],
+      "level": 50,
+      "nature": "Jolly",
+      "evs": {
+        "hp": 2,
+        "atk": 32,
+        "spe": 32
+      }
+    },
+    {
+      "species": "Primarina",
+      "name": "Primarina",
+      "level": 50,
+      "ability": "Torrent",
+      "item": "Assault Vest",
+      "nature": "Modest",
+      "evs": {
+        "hp": 32,
+        "spa": 32,
+        "spd": 2
+      },
+      "moves": [
+        "Moonblast",
+        "Surf",
+        "Ice Beam",
+        "Energy Ball"
+      ]
+    },
+    {
+      "species": "Kingambit",
+      "name": "Kingambit",
+      "level": 50,
+      "ability": "Supreme Overlord",
+      "item": "Black Glasses",
+      "nature": "Adamant",
+      "evs": {
+        "hp": 32,
+        "atk": 32,
+        "spd": 2
+      },
+      "moves": [
+        "Kowtow Cleave",
+        "Sucker Punch",
+        "Iron Head",
+        "Swords Dance"
+      ]
+    },
+    {
+      "species": "Mimikyu",
+      "name": "Mimikyu",
+      "level": 50,
+      "ability": "Disguise",
+      "item": "Life Orb",
+      "nature": "Jolly",
+      "evs": {
+        "atk": 32,
+        "spe": 32,
+        "hp": 2
+      },
+      "moves": [
+        "Play Rough",
+        "Shadow Claw",
+        "Shadow Sneak",
+        "Swords Dance"
+      ]
+    }
+  ],
+  "table": {
+    "primarina/venusaur/act": {
+      "icebeam": {
+        "q": 6.938893903907228e-18,
+        "n": 26
+      },
+      "moonblast": {
+        "q": 0.33333333333333326,
+        "n": 12
+      },
+      "switch:Kingambit": {
+        "q": 0.5555555555555556,
+        "n": 9
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "surf": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "energyball": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/gardevoir/act": {
+      "moonblast": {
+        "q": 0.15555555555555556,
+        "n": 90
+      },
+      "surf": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "icebeam": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 4
+      },
+      "energyball": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 0.75,
+        "n": 8
+      },
+      "switch:Kingambit": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "primarina/charizard/act": {
+      "icebeam": {
+        "q": 0,
+        "n": 4
+      },
+      "surf": {
+        "q": -0.11111111111111106,
+        "n": 18
+      },
+      "moonblast": {
+        "q": 0,
+        "n": 2
+      },
+      "energyball": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/mimikyu/act": {
+      "flamethrower+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "solarbeam+mega": {
+        "q": -0.5,
+        "n": 4
+      },
+      "airslash+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "flamethrower": {
+        "q": 0.4857142857142856,
+        "n": 35
+      },
+      "solarbeam": {
+        "q": -0.5,
+        "n": 4
+      },
+      "dragonpulse": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonpulse+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/mimikyubusted/act": {
+      "solarbeam": {
+        "q": -1,
+        "n": 2
+      },
+      "flamethrower": {
+        "q": 0.8095238095238095,
+        "n": 21
+      },
+      "airslash": {
+        "q": -0.06666666666666667,
+        "n": 15
+      },
+      "dragonpulse": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "charizardmegay/salamence/act": {
+      "dragonpulse": {
+        "q": 0.5,
+        "n": 4
+      },
+      "airslash": {
+        "q": 0.15789473684210525,
+        "n": 19
+      },
+      "flamethrower": {
+        "q": -0.2,
+        "n": 5
+      },
+      "solarbeam": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/salamencemega/replace": {
+      "switch:Primarina": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Kingambit": {
+        "q": -0.07692307692307693,
+        "n": 13
+      },
+      "switch:Mimikyu": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "switch:Garchomp": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 9
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/salamencemega/act": {
+      "icebeam": {
+        "q": -0.4358974358974358,
+        "n": 39
+      },
+      "moonblast": {
+        "q": -1,
+        "n": 3
+      },
+      "surf": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "energyball": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/heatran/act": {
+      "surf": {
+        "q": 0.1655629139072848,
+        "n": 151
+      },
+      "moonblast": {
+        "q": 0.29411764705882354,
+        "n": 17
+      },
+      "icebeam": {
+        "q": 0.33333333333333337,
+        "n": 9
+      },
+      "switch:Garchomp": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "energyball": {
+        "q": -0.058823529411764705,
+        "n": 17
+      },
+      "switch:Venusaur": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/heatran/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "venusaur/heatran/act": {
+      "earthpower": {
+        "q": -0.36283185840707965,
+        "n": 113
+      },
+      "gigadrain": {
+        "q": -0.5,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      },
+      "sludgebomb": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "sleeppowder": {
+        "q": -0.4,
+        "n": 10
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -0.6,
+        "n": 5
+      }
+    },
+    "garchomp/golisopod/act": {
+      "rockslide": {
+        "q": 0.31578947368421045,
+        "n": 38
+      },
+      "earthquake": {
+        "q": 0.2,
+        "n": 5
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "garchomp/latios/act": {
+      "dragonclaw": {
+        "q": -0.20000000000000004,
+        "n": 20
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      },
+      "rockslide": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/latiosmega/act": {
+      "dragonclaw": {
+        "q": -0.2727272727272727,
+        "n": 11
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/latiosmega/replace": {
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/latiosmega/act": {
+      "sludgebomb": {
+        "q": -0.6,
+        "n": 5
+      },
+      "earthpower": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "gigadrain": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "sleeppowder": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/golisopod/act": {
+      "gigadrain": {
+        "q": -0.10344827586206898,
+        "n": 29
+      },
+      "sludgebomb": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "sleeppowder": {
+        "q": 0.2,
+        "n": 15
+      },
+      "earthpower": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/golisopod/replace": {
+      "switch:Kingambit": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/golisopod/act": {
+      "kowtowcleave": {
+        "q": 0.26530612244897966,
+        "n": 49
+      },
+      "switch:Venusaur": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 2
+      },
+      "suckerpunch": {
+        "q": -0.6,
+        "n": 5
+      },
+      "swordsdance": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "ironhead": {
+        "q": 0.2,
+        "n": 5
+      }
+    },
+    "kingambit/baxcalibur/act": {
+      "ironhead": {
+        "q": 0.1807228915662651,
+        "n": 83
+      },
+      "kowtowcleave": {
+        "q": -0.0909090909090909,
+        "n": 11
+      },
+      "suckerpunch": {
+        "q": 0.1764705882352941,
+        "n": 17
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/primarina/act": {
+      "flamethrower": {
+        "q": -0.2,
+        "n": 5
+      },
+      "solarbeam": {
+        "q": 0.4,
+        "n": 80
+      },
+      "airslash": {
+        "q": 1.3877787807814457e-17,
+        "n": 10
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "dragonpulse": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizardmegay/rotomwash/act": {
+      "solarbeam": {
+        "q": 0,
+        "n": 16
+      },
+      "airslash": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizardmegay/rotomwash/replace": {
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/rotomwash/act": {
+      "energyball": {
+        "q": 0.23076923076923075,
+        "n": 26
+      },
+      "moonblast": {
+        "q": 0,
+        "n": 2
+      },
+      "icebeam": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "surf": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyu/gardevoir/act": {
+      "shadowclaw": {
+        "q": 0.35593220338983056,
+        "n": 59
+      },
+      "playrough": {
+        "q": 0,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "mimikyubusted/blastoise/act": {
+      "playrough": {
+        "q": 0.09999999999999999,
+        "n": 60
+      },
+      "shadowclaw": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/blastoise/replace": {
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.49999999999999994,
+        "n": 12
+      },
+      "switch:Charizard": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -0.14285714285714282,
+        "n": 7
+      }
+    },
+    "kingambit/blastoise/act": {
+      "ironhead": {
+        "q": 0.11111111111111113,
+        "n": 9
+      },
+      "kowtowcleave": {
+        "q": 0.42372881355932196,
+        "n": 59
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "suckerpunch": {
+        "q": 0.11111111111111113,
+        "n": 9
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "garchomp/lucario/act": {
+      "swordsdance": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "earthquake": {
+        "q": 0.48717948717948706,
+        "n": 39
+      },
+      "rockslide": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "dragonclaw": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "garchomp/blastoise/act": {
+      "earthquake": {
+        "q": 0.17647058823529416,
+        "n": 34
+      },
+      "switch:Charizard": {
+        "q": 0.5,
+        "n": 4
+      },
+      "rockslide": {
+        "q": -0.6,
+        "n": 5
+      },
+      "swordsdance": {
+        "q": -0.2,
+        "n": 10
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "dragonclaw": {
+        "q": 0.29032258064516125,
+        "n": 31
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 11
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 4
+      }
+    },
+    "garchomp/garchomp/act": {
+      "dragonclaw": {
+        "q": -0.020833333333333336,
+        "n": 96
+      },
+      "earthquake": {
+        "q": -1.3877787807814457e-17,
+        "n": 10
+      },
+      "swordsdance": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "rockslide": {
+        "q": -1,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 0.6666666666666667,
+        "n": 6
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "venusaur/heatran/replace": {
+      "switch:Charizard": {
+        "q": -0.8461538461538461,
+        "n": 13
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 10
+      },
+      "switch:Primarina": {
+        "q": -0.6363636363636364,
+        "n": 11
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/heatran/act": {
+      "flamethrower+mega": {
+        "q": -0.8,
+        "n": 10
+      },
+      "flamethrower": {
+        "q": -0.42857142857142855,
+        "n": 7
+      },
+      "solarbeam+mega": {
+        "q": -0.09090909090909093,
+        "n": 44
+      },
+      "airslash+mega": {
+        "q": -0.6,
+        "n": 5
+      },
+      "dragonpulse+mega": {
+        "q": -1,
+        "n": 5
+      },
+      "airslash": {
+        "q": -0.33333333333333337,
+        "n": 12
+      },
+      "dragonpulse": {
+        "q": -0.23076923076923075,
+        "n": 39
+      },
+      "solarbeam": {
+        "q": -0.19999999999999998,
+        "n": 10
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/heatran/act": {
+      "flamethrower": {
+        "q": -1,
+        "n": 9
+      },
+      "airslash": {
+        "q": -0.23076923076923078,
+        "n": 13
+      },
+      "dragonpulse": {
+        "q": -0.1538461538461538,
+        "n": 78
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": -0.19999999999999998,
+        "n": 20
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 0.625,
+        "n": 16
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/heatran/replace": {
+      "switch:Garchomp": {
+        "q": 0.06666666666666667,
+        "n": 15
+      },
+      "switch:Primarina": {
+        "q": 0.28571428571428575,
+        "n": 14
+      },
+      "switch:Kingambit": {
+        "q": -0.09090909090909093,
+        "n": 11
+      },
+      "switch:Venusaur": {
+        "q": -0.4545454545454546,
+        "n": 11
+      },
+      "switch:Mimikyu": {
+        "q": -0.25,
+        "n": 8
+      }
+    },
+    "garchomp/heatran/act": {
+      "earthquake": {
+        "q": 0.04424778761061948,
+        "n": 113
+      },
+      "rockslide": {
+        "q": -0.2857142857142857,
+        "n": 14
+      },
+      "dragonclaw": {
+        "q": -0.10638297872340427,
+        "n": 47
+      },
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": 2.7755575615628914e-17,
+        "n": 14
+      },
+      "switch:Kingambit": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Charizard": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "kingambit/heatran/act": {
+      "kowtowcleave": {
+        "q": -0.19999999999999998,
+        "n": 25
+      },
+      "suckerpunch": {
+        "q": -0.014492753623188434,
+        "n": 138
+      },
+      "ironhead": {
+        "q": -0.16666666666666663,
+        "n": 12
+      },
+      "switch:Primarina": {
+        "q": -0.5,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": -0.16666666666666669,
+        "n": 12
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "kingambit/heatran/replace": {
+      "switch:Charizard": {
+        "q": -0.625,
+        "n": 16
+      },
+      "switch:Mimikyu": {
+        "q": -0.058823529411764705,
+        "n": 17
+      },
+      "switch:Venusaur": {
+        "q": -0.4,
+        "n": 20
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 18
+      },
+      "switch:Garchomp": {
+        "q": 0.27272727272727265,
+        "n": 33
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/primarina/act": {
+      "ironhead": {
+        "q": -0.046875000000000014,
+        "n": 128
+      },
+      "swordsdance": {
+        "q": -0.3333333333333333,
+        "n": 18
+      },
+      "kowtowcleave": {
+        "q": -0.6363636363636365,
+        "n": 11
+      },
+      "suckerpunch": {
+        "q": -0.33333333333333337,
+        "n": 12
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -0.6,
+        "n": 5
+      }
+    },
+    "kingambit/primarina/replace": {
+      "switch:Mimikyu": {
+        "q": -0.06666666666666672,
+        "n": 15
+      },
+      "switch:Venusaur": {
+        "q": -0.5384615384615385,
+        "n": 13
+      },
+      "switch:Primarina": {
+        "q": -0.26315789473684215,
+        "n": 19
+      },
+      "switch:Garchomp": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyu/primarina/act": {
+      "playrough": {
+        "q": 0.1707317073170731,
+        "n": 82
+      },
+      "shadowclaw": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": 0.14285714285714282,
+        "n": 7
+      },
+      "switch:Kingambit": {
+        "q": -0.2,
+        "n": 5
+      },
+      "shadowsneak": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyu/dragapult/act": {
+      "playrough": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "shadowclaw": {
+        "q": 0.368421052631579,
+        "n": 19
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": 0.6,
+        "n": 10
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/salamence/act": {
+      "playrough": {
+        "q": 0.2,
+        "n": 10
+      },
+      "shadowclaw": {
+        "q": 0.4545454545454545,
+        "n": 11
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -0.5,
+        "n": 4
+      }
+    },
+    "mimikyubusted/salamencemega/replace": {
+      "switch:Primarina": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0.5384615384615384,
+        "n": 13
+      },
+      "switch:Garchomp": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Charizard": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": 0.2,
+        "n": 5
+      }
+    },
+    "primarina/dragonite/act": {
+      "icebeam": {
+        "q": 0,
+        "n": 2
+      },
+      "moonblast": {
+        "q": 0.10204081632653061,
+        "n": 49
+      },
+      "energyball": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "surf": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/dragonite/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/dragonite/act": {
+      "sludgebomb": {
+        "q": -1,
+        "n": 2
+      },
+      "gigadrain": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "earthpower": {
+        "q": -0.3333333333333333,
+        "n": 24
+      },
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "sleeppowder": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/kingambit/act": {
+      "earthpower": {
+        "q": -0.28571428571428575,
+        "n": 28
+      },
+      "switch:Garchomp": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "gigadrain": {
+        "q": -0.6666666666666667,
+        "n": 6
+      },
+      "sludgebomb": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "sleeppowder": {
+        "q": -0.5,
+        "n": 12
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "garchomp/kingambit/act": {
+      "earthquake": {
+        "q": 0.10638297872340426,
+        "n": 47
+      },
+      "dragonclaw": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "rockslide": {
+        "q": 0.2,
+        "n": 5
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "garchomp/gardevoir/act": {
+      "earthquake": {
+        "q": 0.15942028985507248,
+        "n": 69
+      },
+      "rockslide": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "dragonclaw": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 6
+      },
+      "switch:Kingambit": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "garchomp/gardevoir/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -0.11111111111111108,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": -0.16666666666666669,
+        "n": 12
+      },
+      "switch:Charizard": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": -0.5,
+        "n": 8
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "venusaur/gardevoir/act": {
+      "sludgebomb": {
+        "q": -0.10000000000000002,
+        "n": 40
+      },
+      "gigadrain": {
+        "q": -0.06666666666666664,
+        "n": 15
+      },
+      "earthpower": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "sleeppowder": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/venusaur/act": {
+      "sludgebomb": {
+        "q": 0.29032258064516137,
+        "n": 31
+      },
+      "earthpower": {
+        "q": 0.14285714285714285,
+        "n": 14
+      },
+      "sleeppowder": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 4
+      },
+      "gigadrain": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/garchomp/act": {
+      "gigadrain": {
+        "q": -0.37142857142857155,
+        "n": 70
+      },
+      "earthpower": {
+        "q": -0.6000000000000001,
+        "n": 10
+      },
+      "sludgebomb": {
+        "q": -0.23076923076923078,
+        "n": 13
+      },
+      "sleeppowder": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/garchomp/replace": {
+      "switch:Charizard": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 11
+      },
+      "switch:Primarina": {
+        "q": -0.6,
+        "n": 10
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -0.5555555555555556,
+        "n": 9
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/garchomp/act": {
+      "dragonpulse+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "dragonpulse": {
+        "q": -1,
+        "n": 2
+      },
+      "solarbeam+mega": {
+        "q": -0.5,
+        "n": 4
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 3
+      },
+      "airslash+mega": {
+        "q": -0.10526315789473682,
+        "n": 38
+      },
+      "flamethrower+mega": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "airslash": {
+        "q": -1,
+        "n": 2
+      },
+      "flamethrower": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "charizardmegay/garchomp/replace": {
+      "switch:Kingambit": {
+        "q": 0.09090909090909093,
+        "n": 11
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -0.29411764705882354,
+        "n": 17
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 0.1111111111111111,
+        "n": 18
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/garchomp/act": {
+      "kowtowcleave": {
+        "q": -0.25,
+        "n": 8
+      },
+      "ironhead": {
+        "q": -0.25,
+        "n": 8
+      },
+      "suckerpunch": {
+        "q": 0.0540540540540541,
+        "n": 74
+      },
+      "switch:Primarina": {
+        "q": 0.24999999999999997,
+        "n": 8
+      },
+      "swordsdance": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/mimikyu/act": {
+      "moonblast": {
+        "q": -0.6,
+        "n": 5
+      },
+      "surf": {
+        "q": 0.2777777777777778,
+        "n": 36
+      },
+      "energyball": {
+        "q": -0.1818181818181818,
+        "n": 22
+      },
+      "icebeam": {
+        "q": -0.33333333333333337,
+        "n": 12
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "primarina/mimikyubusted/act": {
+      "moonblast": {
+        "q": 0.2452830188679246,
+        "n": 53
+      },
+      "icebeam": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "surf": {
+        "q": -0.16129032258064516,
+        "n": 31
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "energyball": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/mimikyubusted/replace": {
+      "switch:Venusaur": {
+        "q": -0.6666666666666667,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 8
+      },
+      "switch:Kingambit": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 0.16666666666666669,
+        "n": 12
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -0.24999999999999997,
+        "n": 8
+      }
+    },
+    "venusaur/mimikyubusted/act": {
+      "sludgebomb": {
+        "q": -0.5555555555555556,
+        "n": 9
+      },
+      "gigadrain": {
+        "q": 0.16,
+        "n": 50
+      },
+      "earthpower": {
+        "q": -0.06382978723404258,
+        "n": 47
+      },
+      "sleeppowder": {
+        "q": 1.3877787807814457e-17,
+        "n": 10
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "venusaur/gholdengo/act": {
+      "earthpower": {
+        "q": -0.11627906976744193,
+        "n": 43
+      },
+      "gigadrain": {
+        "q": -1,
+        "n": 6
+      },
+      "sleeppowder": {
+        "q": -0.25,
+        "n": 8
+      },
+      "sludgebomb": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/gholdengo/replace": {
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/gholdengo/act": {
+      "kowtowcleave": {
+        "q": -1,
+        "n": 2
+      },
+      "ironhead": {
+        "q": -0.6,
+        "n": 5
+      },
+      "suckerpunch": {
+        "q": 0.38461538461538464,
+        "n": 65
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "garchomp/heatran/replace": {
+      "switch:Charizard": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 0.16666666666666669,
+        "n": 12
+      },
+      "switch:Mimikyu": {
+        "q": -0.06666666666666667,
+        "n": 15
+      },
+      "switch:Venusaur": {
+        "q": -0.4545454545454546,
+        "n": 11
+      },
+      "switch:Kingambit": {
+        "q": -0.42857142857142855,
+        "n": 7
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/mimikyubusted/replace": {
+      "switch:Venusaur": {
+        "q": 0.3333333333333333,
+        "n": 9
+      },
+      "switch:Primarina": {
+        "q": -0.75,
+        "n": 8
+      },
+      "switch:Kingambit": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "venusaur/salamence/act": {
+      "sludgebomb": {
+        "q": -1,
+        "n": 1
+      },
+      "gigadrain": {
+        "q": -0.25,
+        "n": 16
+      },
+      "earthpower": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "sleeppowder": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/salamencemega/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Charizard": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyu/salamencemega/act": {
+      "playrough": {
+        "q": -0.27777777777777773,
+        "n": 36
+      },
+      "shadowsneak": {
+        "q": -0.6,
+        "n": 5
+      },
+      "shadowclaw": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/salamencemega/act": {
+      "playrough": {
+        "q": -1,
+        "n": 4
+      },
+      "shadowsneak": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "shadowclaw": {
+        "q": 0.06382978723404255,
+        "n": 47
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "mimikyubusted/rotomwash/act": {
+      "playrough": {
+        "q": 0.12000000000000001,
+        "n": 25
+      },
+      "shadowclaw": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "shadowsneak": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/dragonite/act": {
+      "dragonclaw": {
+        "q": 0.18918918918918914,
+        "n": 37
+      },
+      "rockslide": {
+        "q": 0.5,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "earthquake": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "kingambit/gardevoir/act": {
+      "ironhead": {
+        "q": 0.24999999999999994,
+        "n": 32
+      },
+      "kowtowcleave": {
+        "q": 0.23076923076923084,
+        "n": 26
+      },
+      "suckerpunch": {
+        "q": 0.2941176470588235,
+        "n": 17
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyu/heatran/act": {
+      "playrough": {
+        "q": -0.5,
+        "n": 4
+      },
+      "shadowclaw": {
+        "q": -0.129032258064516,
+        "n": 62
+      },
+      "shadowsneak": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 0.4666666666666666,
+        "n": 15
+      },
+      "swordsdance": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Kingambit": {
+        "q": 0.14285714285714285,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/heatran/act": {
+      "playrough": {
+        "q": -0.13043478260869565,
+        "n": 23
+      },
+      "shadowclaw": {
+        "q": -0.3125,
+        "n": 32
+      },
+      "shadowsneak": {
+        "q": -0.04918032786885248,
+        "n": 61
+      },
+      "swordsdance": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizard/blastoise/act": {
+      "solarbeam+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      },
+      "solarbeam": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "airslash+mega": {
+        "q": 0.5555555555555556,
+        "n": 18
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0,
+        "n": 2
+      },
+      "flamethrower+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonpulse+mega": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "dragonpulse": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizardmegay/garchomp/act": {
+      "dragonpulse": {
+        "q": -0.5,
+        "n": 4
+      },
+      "solarbeam": {
+        "q": 0.39534883720930225,
+        "n": 43
+      },
+      "flamethrower": {
+        "q": -0.2,
+        "n": 5
+      },
+      "airslash": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "primarina/garchomp/act": {
+      "moonblast": {
+        "q": -0.04615384615384615,
+        "n": 65
+      },
+      "energyball": {
+        "q": -1,
+        "n": 7
+      },
+      "icebeam": {
+        "q": -0.4545454545454545,
+        "n": 11
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "surf": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/charizardmegay/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/charizardmegay/act": {
+      "sludgebomb": {
+        "q": -1,
+        "n": 9
+      },
+      "gigadrain": {
+        "q": -1,
+        "n": 2
+      },
+      "sleeppowder": {
+        "q": -1,
+        "n": 2
+      },
+      "earthpower": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/garchomp/act": {
+      "playrough": {
+        "q": -0.39130434782608703,
+        "n": 46
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/primarina/act": {
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "playrough": {
+        "q": 0.09890109890109891,
+        "n": 91
+      },
+      "swordsdance": {
+        "q": -0.25,
+        "n": 8
+      },
+      "shadowclaw": {
+        "q": 0.07692307692307691,
+        "n": 13
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": -0.3333333333333333,
+        "n": 9
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "venusaur/primarina/act": {
+      "sludgebomb": {
+        "q": -0.14583333333333326,
+        "n": 96
+      },
+      "sleeppowder": {
+        "q": -0.0769230769230769,
+        "n": 13
+      },
+      "gigadrain": {
+        "q": -0.42857142857142855,
+        "n": 14
+      },
+      "earthpower": {
+        "q": -0.6,
+        "n": 20
+      },
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 6
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/primarina/replace": {
+      "switch:Primarina": {
+        "q": -0.1111111111111111,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 0.3333333333333333,
+        "n": 9
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/primarina/act": {
+      "energyball": {
+        "q": -0.8,
+        "n": 10
+      },
+      "switch:Kingambit": {
+        "q": -0.2,
+        "n": 5
+      },
+      "moonblast": {
+        "q": -0.09999999999999995,
+        "n": 120
+      },
+      "icebeam": {
+        "q": -0.4,
+        "n": 10
+      },
+      "surf": {
+        "q": -0.15384615384615385,
+        "n": 26
+      },
+      "switch:Charizard": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": 0.5555555555555556,
+        "n": 9
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/gholdengo/act": {
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "surf": {
+        "q": -0.06896551724137931,
+        "n": 58
+      },
+      "moonblast": {
+        "q": -0.33333333333333337,
+        "n": 9
+      },
+      "icebeam": {
+        "q": -4.163336342344337e-17,
+        "n": 10
+      },
+      "energyball": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Kingambit": {
+        "q": 0.3333333333333333,
+        "n": 6
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "mimikyubusted/gholdengo/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/baxcalibur/act": {
+      "energyball": {
+        "q": -0.4545454545454545,
+        "n": 11
+      },
+      "moonblast": {
+        "q": -2.0816681711721685e-17,
+        "n": 28
+      },
+      "icebeam": {
+        "q": -0.08474576271186439,
+        "n": 59
+      },
+      "surf": {
+        "q": -0.5,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "primarina/baxcalibur/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Kingambit": {
+        "q": 0.27272727272727276,
+        "n": 11
+      },
+      "switch:Garchomp": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": 0.6,
+        "n": 10
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/baxcalibur/act": {
+      "playrough": {
+        "q": 0.4285714285714285,
+        "n": 28
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": -0.3333333333333333,
+        "n": 9
+      },
+      "swordsdance": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/golisopod/act": {
+      "playrough": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "shadowclaw": {
+        "q": 2.7755575615628914e-17,
+        "n": 14
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": -0.19999999999999996,
+        "n": 15
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/golisopod/act": {
+      "playrough": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "shadowclaw": {
+        "q": -0.02702702702702703,
+        "n": 37
+      },
+      "swordsdance": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "shadowsneak": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/golisopod/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      }
+    },
+    "venusaur/latios/act": {
+      "sludgebomb": {
+        "q": -0.12499999999999997,
+        "n": 16
+      },
+      "gigadrain": {
+        "q": -1,
+        "n": 1
+      },
+      "earthpower": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/gholdengo/act": {
+      "shadowclaw": {
+        "q": 0.5000000000000001,
+        "n": 28
+      },
+      "shadowsneak": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "playrough": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.14285714285714282,
+        "n": 7
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/rotomwash/act": {
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "playrough": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "garchomp/rotomwash/act": {
+      "earthquake": {
+        "q": 0.06666666666666668,
+        "n": 30
+      },
+      "swordsdance": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "dragonclaw": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "rockslide": {
+        "q": 0.25,
+        "n": 8
+      },
+      "switch:Charizard": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -0.33333333333333337,
+        "n": 3
+      }
+    },
+    "garchomp/rotomwash/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "kingambit/dragonite/act": {
+      "kowtowcleave": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "ironhead": {
+        "q": -0.11111111111111108,
+        "n": 9
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "suckerpunch": {
+        "q": -0.03448275862068964,
+        "n": 29
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/dragonite/replace": {
+      "switch:Charizard": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/dragonite/act": {
+      "dragonpulse+mega": {
+        "q": 0.11111111111111113,
+        "n": 27
+      },
+      "flamethrower": {
+        "q": -1,
+        "n": 2
+      },
+      "dragonpulse": {
+        "q": -0.5,
+        "n": 4
+      },
+      "solarbeam": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "airslash+mega": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "airslash": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "charizardmegay/dragonite/act": {
+      "dragonpulse": {
+        "q": 0.23076923076923073,
+        "n": 13
+      },
+      "airslash": {
+        "q": 0.27999999999999997,
+        "n": 25
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "flamethrower": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizardmegay/baxcalibur/act": {
+      "dragonpulse": {
+        "q": 0.36585365853658547,
+        "n": 41
+      },
+      "airslash": {
+        "q": 0,
+        "n": 2
+      },
+      "flamethrower": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "switch:Kingambit": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0.6666666666666667,
+        "n": 6
+      }
+    },
+    "charizardmegay/baxcalibur/replace": {
+      "switch:Primarina": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Venusaur": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Kingambit": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Garchomp": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/blastoise/act": {
+      "gigadrain": {
+        "q": 0.3,
+        "n": 60
+      },
+      "earthpower": {
+        "q": 0.2,
+        "n": 5
+      },
+      "sleeppowder": {
+        "q": 0.3333333333333333,
+        "n": 6
+      },
+      "sludgebomb": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/charizard/act": {
+      "sludgebomb": {
+        "q": 0.15384615384615385,
+        "n": 26
+      },
+      "earthpower": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "sleeppowder": {
+        "q": 0,
+        "n": 4
+      },
+      "gigadrain": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/charizardmegay/replace": {
+      "switch:Kingambit": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "kingambit/charizardmegay/act": {
+      "kowtowcleave": {
+        "q": -0.4,
+        "n": 10
+      },
+      "suckerpunch": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 2
+      },
+      "ironhead": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/charizardmegay/replace": {
+      "switch:Garchomp": {
+        "q": 0.24999999999999997,
+        "n": 8
+      },
+      "switch:Charizard": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/charizardmegay/act": {
+      "swordsdance": {
+        "q": 0.2,
+        "n": 5
+      },
+      "rockslide": {
+        "q": 0.39999999999999997,
+        "n": 30
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/venusaur/act": {
+      "earthquake": {
+        "q": 0.29729729729729726,
+        "n": 37
+      },
+      "rockslide": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/gholdengo/act": {
+      "flamethrower+mega": {
+        "q": 0.37931034482758624,
+        "n": 29
+      },
+      "solarbeam": {
+        "q": 0,
+        "n": 2
+      },
+      "flamethrower": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "dragonpulse": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash+mega": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "dragonpulse+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/mimikyu/act": {
+      "sludgebomb": {
+        "q": -0.10714285714285715,
+        "n": 56
+      },
+      "sleeppowder": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "gigadrain": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 4
+      },
+      "earthpower": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/mimikyubusted/replace": {
+      "switch:Charizard": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": -2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Kingambit": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "charizard/mimikyubusted/act": {
+      "flamethrower+mega": {
+        "q": 0.5135135135135135,
+        "n": 37
+      },
+      "solarbeam+mega": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "airslash+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "airslash": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 3
+      },
+      "solarbeam": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/latios/act": {
+      "suckerpunch": {
+        "q": 0.6190476190476191,
+        "n": 21
+      },
+      "kowtowcleave": {
+        "q": 0,
+        "n": 2
+      },
+      "ironhead": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/baxcalibur/act": {
+      "playrough": {
+        "q": 0.11627906976744186,
+        "n": 43
+      },
+      "switch:Kingambit": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/garchomp/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 8
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "mimikyubusted/venusaur/act": {
+      "shadowclaw": {
+        "q": -0.1818181818181817,
+        "n": 22
+      },
+      "playrough": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/garchomp/replace": {
+      "switch:Mimikyu": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 9
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 12
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/salamencemega/act": {
+      "kowtowcleave": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "suckerpunch": {
+        "q": 0.12000000000000004,
+        "n": 75
+      },
+      "ironhead": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "charizard/golisopod/act": {
+      "airslash+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash": {
+        "q": 0,
+        "n": 2
+      },
+      "flamethrower+mega": {
+        "q": 0.4117647058823529,
+        "n": 17
+      },
+      "dragonpulse": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonpulse+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "solarbeam+mega": {
+        "q": 0.2,
+        "n": 5
+      }
+    },
+    "charizardmegay/primarina/replace": {
+      "switch:Venusaur": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 0.7142857142857143,
+        "n": 7
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Kingambit": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/baxcalibur/act": {
+      "sludgebomb": {
+        "q": -0.68,
+        "n": 25
+      },
+      "earthpower": {
+        "q": -1,
+        "n": 4
+      },
+      "gigadrain": {
+        "q": -0.7500000000000001,
+        "n": 24
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "sleeppowder": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "switch:Kingambit": {
+        "q": -0.09090909090909093,
+        "n": 11
+      },
+      "switch:Mimikyu": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "venusaur/baxcalibur/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -0.4,
+        "n": 10
+      },
+      "switch:Garchomp": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyu/salamence/act": {
+      "playrough": {
+        "q": 0.3076923076923077,
+        "n": 26
+      },
+      "shadowclaw": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": 0.33333333333333337,
+        "n": 6
+      }
+    },
+    "mimikyubusted/rotomwash/replace": {
+      "switch:Kingambit": {
+        "q": 0.7142857142857143,
+        "n": 7
+      },
+      "switch:Garchomp": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "kingambit/rotomwash/act": {
+      "kowtowcleave": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "suckerpunch": {
+        "q": 0.5813953488372091,
+        "n": 43
+      },
+      "switch:Venusaur": {
+        "q": 0.5,
+        "n": 4
+      },
+      "ironhead": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": 0.2,
+        "n": 5
+      }
+    },
+    "primarina/primarina/replace": {
+      "switch:Kingambit": {
+        "q": 1.3877787807814457e-17,
+        "n": 14
+      },
+      "switch:Mimikyu": {
+        "q": -0.37499999999999994,
+        "n": 16
+      },
+      "switch:Venusaur": {
+        "q": -0.1578947368421053,
+        "n": 19
+      },
+      "switch:Charizard": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Garchomp": {
+        "q": -0.7142857142857143,
+        "n": 7
+      }
+    },
+    "venusaur/kingambit/replace": {
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "garchomp/kingambit/replace": {
+      "switch:Mimikyu": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 4
+      }
+    },
+    "mimikyu/kingambit/act": {
+      "playrough": {
+        "q": 0.33333333333333337,
+        "n": 15
+      },
+      "shadowclaw": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/kingambit/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "playrough": {
+        "q": 0.1851851851851852,
+        "n": 27
+      },
+      "shadowsneak": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "swordsdance": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/dragonite/act": {
+      "shadowclaw": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": 0.5,
+        "n": 4
+      },
+      "playrough": {
+        "q": 0.49999999999999994,
+        "n": 24
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/primarina/act": {
+      "earthquake": {
+        "q": 0.12820512820512828,
+        "n": 39
+      },
+      "rockslide": {
+        "q": 0.19402985074626863,
+        "n": 67
+      },
+      "dragonclaw": {
+        "q": -0.5555555555555556,
+        "n": 9
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -0.06666666666666668,
+        "n": 15
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "garchomp/golisopod/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 0.6,
+        "n": 5
+      }
+    },
+    "primarina/golisopod/act": {
+      "moonblast": {
+        "q": -1,
+        "n": 3
+      },
+      "energyball": {
+        "q": -0.09090909090909087,
+        "n": 11
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "surf": {
+        "q": 0.20930232558139528,
+        "n": 43
+      },
+      "icebeam": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/mimikyu/replace": {
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 8
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0.6,
+        "n": 10
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/dragapult/act": {
+      "dragonpulse+mega": {
+        "q": -1,
+        "n": 4
+      },
+      "dragonpulse": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "airslash+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower+mega": {
+        "q": 0,
+        "n": 4
+      },
+      "solarbeam+mega": {
+        "q": -1,
+        "n": 3
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/dragapult/replace": {
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/dragapult/act": {
+      "moonblast": {
+        "q": 0.24999999999999997,
+        "n": 32
+      },
+      "icebeam": {
+        "q": -0.2,
+        "n": 5
+      },
+      "surf": {
+        "q": 0.6,
+        "n": 5
+      },
+      "energyball": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/gholdengo/replace": {
+      "switch:Garchomp": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Kingambit": {
+        "q": -4.163336342344337e-17,
+        "n": 10
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -0.33333333333333337,
+        "n": 9
+      },
+      "switch:Charizard": {
+        "q": 0.38461538461538464,
+        "n": 13
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "garchomp/gholdengo/act": {
+      "earthquake": {
+        "q": 0.6153846153846153,
+        "n": 52
+      },
+      "dragonclaw": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "rockslide": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/heatran/replace": {
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -0.6,
+        "n": 5
+      }
+    },
+    "primarina/blastoise/act": {
+      "switch:Garchomp": {
+        "q": -0.5,
+        "n": 4
+      },
+      "energyball": {
+        "q": 0,
+        "n": 8
+      },
+      "moonblast": {
+        "q": 0.3454545454545454,
+        "n": 55
+      },
+      "icebeam": {
+        "q": 0.33333333333333326,
+        "n": 24
+      },
+      "switch:Kingambit": {
+        "q": 0.6666666666666667,
+        "n": 6
+      },
+      "surf": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "garchomp/venusaur/replace": {
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/salamencemega/act": {
+      "dragonclaw": {
+        "q": -0.23076923076923078,
+        "n": 39
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "rockslide": {
+        "q": -0.25,
+        "n": 16
+      },
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/mimikyubusted/act": {
+      "shadowclaw": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": 0.6,
+        "n": 25
+      },
+      "swordsdance": {
+        "q": 0.6,
+        "n": 5
+      },
+      "playrough": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "mimikyubusted/latios/act": {
+      "playrough": {
+        "q": 0.3333333333333333,
+        "n": 6
+      },
+      "shadowsneak": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "kingambit/mimikyu/act": {
+      "ironhead": {
+        "q": 0.38095238095238093,
+        "n": 42
+      },
+      "kowtowcleave": {
+        "q": 0.391304347826087,
+        "n": 23
+      },
+      "swordsdance": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "suckerpunch": {
+        "q": 0.6666666666666666,
+        "n": 18
+      }
+    },
+    "kingambit/mimikyubusted/act": {
+      "swordsdance": {
+        "q": 0.19999999999999996,
+        "n": 10
+      },
+      "ironhead": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "kowtowcleave": {
+        "q": 0.38775510204081637,
+        "n": 98
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 2
+      },
+      "suckerpunch": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "kingambit/mimikyubusted/replace": {
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "venusaur/dragapult/act": {
+      "earthpower": {
+        "q": -0.5,
+        "n": 20
+      },
+      "switch:Garchomp": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "sleeppowder": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "sludgebomb": {
+        "q": -1,
+        "n": 2
+      },
+      "gigadrain": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/dragapult/replace": {
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/blastoise/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": -0.11111111111111108,
+        "n": 9
+      },
+      "switch:Kingambit": {
+        "q": 0.4545454545454546,
+        "n": 11
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/garchomp/replace": {
+      "switch:Venusaur": {
+        "q": -0.7777777777777778,
+        "n": 9
+      },
+      "switch:Primarina": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": -0.5,
+        "n": 12
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 0.28571428571428575,
+        "n": 14
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/mimikyu/act": {
+      "earthquake": {
+        "q": 0.17500000000000013,
+        "n": 80
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "rockslide": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -0.5,
+        "n": 4
+      },
+      "dragonclaw": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/mimikyubusted/act": {
+      "earthquake": {
+        "q": 0.32530120481927716,
+        "n": 83
+      },
+      "rockslide": {
+        "q": -0.6,
+        "n": 5
+      },
+      "dragonclaw": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "swordsdance": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/heatran/replace": {
+      "switch:Venusaur": {
+        "q": 0.14285714285714285,
+        "n": 14
+      },
+      "switch:Charizard": {
+        "q": -0.2,
+        "n": 20
+      },
+      "switch:Primarina": {
+        "q": -0.07692307692307693,
+        "n": 13
+      },
+      "switch:Kingambit": {
+        "q": -0.5,
+        "n": 8
+      },
+      "switch:Garchomp": {
+        "q": -0.4,
+        "n": 10
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/baxcalibur/act": {
+      "solarbeam+mega": {
+        "q": 0.2,
+        "n": 5
+      },
+      "dragonpulse+mega": {
+        "q": 0.2903225806451613,
+        "n": 31
+      },
+      "flamethrower+mega": {
+        "q": -1,
+        "n": 5
+      },
+      "dragonpulse": {
+        "q": 0.4,
+        "n": 10
+      },
+      "airslash+mega": {
+        "q": 0,
+        "n": 4
+      },
+      "airslash": {
+        "q": 0.2,
+        "n": 5
+      },
+      "flamethrower": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "mimikyubusted/dragapult/act": {
+      "playrough": {
+        "q": -0.22222222222222218,
+        "n": 18
+      },
+      "shadowsneak": {
+        "q": -0.2,
+        "n": 5
+      },
+      "shadowclaw": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/gardevoir/replace": {
+      "switch:Venusaur": {
+        "q": 0.11111111111111113,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 8
+      },
+      "switch:Garchomp": {
+        "q": 0.75,
+        "n": 8
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": 0.2,
+        "n": 5
+      }
+    },
+    "charizard/venusaur/act": {
+      "flamethrower": {
+        "q": 0.5,
+        "n": 4
+      },
+      "flamethrower+mega": {
+        "q": 0.8333333333333331,
+        "n": 24
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonpulse": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizardmegay/blastoise/act": {
+      "solarbeam": {
+        "q": 0.7307692307692307,
+        "n": 52
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 1
+      },
+      "dragonpulse": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "charizardmegay/venusaur/act": {
+      "airslash": {
+        "q": 0.6000000000000001,
+        "n": 10
+      }
+    },
+    "garchomp/salamence/act": {
+      "dragonclaw": {
+        "q": -0.06666666666666664,
+        "n": 30
+      },
+      "rockslide": {
+        "q": -0.6,
+        "n": 5
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "earthquake": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "mimikyubusted/charizard/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 3
+      },
+      "playrough": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/charizardmegay/replace": {
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -0.5,
+        "n": 4
+      }
+    },
+    "garchomp/charizardmegay/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/gholdengo/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/garchomp/act": {
+      "playrough": {
+        "q": -0.14999999999999997,
+        "n": 40
+      },
+      "switch:Venusaur": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 4
+      }
+    },
+    "primarina/latios/act": {
+      "moonblast": {
+        "q": 0,
+        "n": 2
+      },
+      "icebeam": {
+        "q": 0.375,
+        "n": 16
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "surf": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/latiosmega/replace": {
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/latiosmega/act": {
+      "kowtowcleave": {
+        "q": -1,
+        "n": 1
+      },
+      "suckerpunch": {
+        "q": 0.06666666666666661,
+        "n": 15
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/latiosmega/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "venusaur/salamencemega/act": {
+      "gigadrain": {
+        "q": -0.6,
+        "n": 5
+      },
+      "sludgebomb": {
+        "q": -0.5454545454545455,
+        "n": 44
+      },
+      "earthpower": {
+        "q": -0.6,
+        "n": 5
+      },
+      "sleeppowder": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/salamencemega/replace": {
+      "switch:Primarina": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Kingambit": {
+        "q": 0.33333333333333337,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": -0.2,
+        "n": 10
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "mimikyu/dragonite/act": {
+      "playrough": {
+        "q": 0.4814814814814816,
+        "n": 27
+      },
+      "shadowsneak": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowclaw": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/gardevoir/act": {
+      "flamethrower": {
+        "q": -0.6,
+        "n": 5
+      },
+      "flamethrower+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "solarbeam+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "solarbeam": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "airslash+mega": {
+        "q": -0.3333333333333333,
+        "n": 15
+      },
+      "airslash": {
+        "q": -2.7755575615628914e-17,
+        "n": 18
+      },
+      "dragonpulse+mega": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "charizard/gardevoir/replace": {
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "kingambit/venusaur/act": {
+      "kowtowcleave": {
+        "q": 0.3333333333333334,
+        "n": 27
+      },
+      "ironhead": {
+        "q": -0.14285714285714282,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "suckerpunch": {
+        "q": 0.4285714285714286,
+        "n": 21
+      },
+      "swordsdance": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "kingambit/charizard/act": {
+      "kowtowcleave": {
+        "q": -1,
+        "n": 1
+      },
+      "suckerpunch": {
+        "q": 0.18181818181818182,
+        "n": 22
+      },
+      "ironhead": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/charizardmegay/act": {
+      "airslash+mega": {
+        "q": -0.5,
+        "n": 4
+      },
+      "dragonpulse+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash": {
+        "q": -1,
+        "n": 3
+      },
+      "dragonpulse": {
+        "q": -1,
+        "n": 2
+      },
+      "solarbeam+mega": {
+        "q": -0.07692307692307693,
+        "n": 13
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizardmegay/charizardmegay/act": {
+      "airslash": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "flamethrower": {
+        "q": -0.5,
+        "n": 4
+      },
+      "dragonpulse": {
+        "q": -0.07692307692307693,
+        "n": 13
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/charizardmegay/replace": {
+      "switch:Mimikyu": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "mimikyu/charizardmegay/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 5
+      },
+      "playrough": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/charizardmegay/act": {
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 6
+      },
+      "playrough": {
+        "q": -0.7272727272727273,
+        "n": 22
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "kingambit/gholdengo/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/mimikyu/replace": {
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/mimikyu/act": {
+      "flamethrower": {
+        "q": -1,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0.2666666666666666,
+        "n": 30
+      },
+      "airslash": {
+        "q": -0.6,
+        "n": 5
+      },
+      "dragonpulse": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/salamence/act": {
+      "moonblast": {
+        "q": -0.030303030303030304,
+        "n": 33
+      },
+      "icebeam": {
+        "q": -1,
+        "n": 1
+      },
+      "surf": {
+        "q": -1,
+        "n": 1
+      },
+      "energyball": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/salamencemega/replace": {
+      "switch:Kingambit": {
+        "q": 0.14285714285714282,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": -0.6,
+        "n": 10
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": -0.5,
+        "n": 4
+      }
+    },
+    "primarina/kingambit/act": {
+      "moonblast": {
+        "q": 0.2,
+        "n": 35
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      },
+      "icebeam": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "surf": {
+        "q": -0.42857142857142855,
+        "n": 7
+      },
+      "switch:Garchomp": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "energyball": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/charizardmegay/act": {
+      "surf": {
+        "q": -0.09677419354838705,
+        "n": 31
+      },
+      "moonblast": {
+        "q": 0.2,
+        "n": 5
+      },
+      "energyball": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      },
+      "icebeam": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "charizard/primarina/replace": {
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "mimikyubusted/mimikyu/act": {
+      "shadowclaw": {
+        "q": -0.3333333333333333,
+        "n": 9
+      },
+      "playrough": {
+        "q": -0.5714285714285714,
+        "n": 14
+      },
+      "swordsdance": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/mimikyubusted/act": {
+      "shadowclaw": {
+        "q": 0.23809523809523805,
+        "n": 42
+      },
+      "playrough": {
+        "q": 0,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/primarina/act": {
+      "solarbeam+mega": {
+        "q": 0.2580645161290323,
+        "n": 62
+      },
+      "solarbeam": {
+        "q": -0.125,
+        "n": 16
+      },
+      "switch:Venusaur": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "dragonpulse": {
+        "q": -1,
+        "n": 2
+      },
+      "dragonpulse+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/gardevoir/replace": {
+      "switch:Mimikyu": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "primarina/venusaur/replace": {
+      "switch:Garchomp": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/venusaur/act": {
+      "shadowclaw": {
+        "q": 0,
+        "n": 4
+      },
+      "playrough": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": 0.29411764705882354,
+        "n": 17
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/mimikyubusted/replace": {
+      "switch:Primarina": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": -0.0909090909090909,
+        "n": 11
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -0.14285714285714282,
+        "n": 7
+      }
+    },
+    "charizard/lucario/act": {
+      "flamethrower+mega": {
+        "q": 0.4117647058823529,
+        "n": 17
+      },
+      "dragonpulse+mega": {
+        "q": 1,
+        "n": 2
+      },
+      "dragonpulse": {
+        "q": 0,
+        "n": 2
+      },
+      "airslash": {
+        "q": 1,
+        "n": 1
+      },
+      "airslash+mega": {
+        "q": 0.7142857142857143,
+        "n": 7
+      },
+      "solarbeam": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/lucario/act": {
+      "flamethrower": {
+        "q": 0.696969696969697,
+        "n": 33
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 2
+      },
+      "solarbeam": {
+        "q": 1,
+        "n": 3
+      },
+      "airslash": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizardmegay/gardevoir/act": {
+      "flamethrower": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "solarbeam": {
+        "q": 0.2820512820512821,
+        "n": 39
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      },
+      "dragonpulse": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "airslash": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "charizardmegay/gardevoir/replace": {
+      "switch:Primarina": {
+        "q": 0.1111111111111111,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": 0.4,
+        "n": 10
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "garchomp/primarina/replace": {
+      "switch:Mimikyu": {
+        "q": 0.26315789473684204,
+        "n": 19
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Venusaur": {
+        "q": -0.5714285714285714,
+        "n": 14
+      },
+      "switch:Charizard": {
+        "q": 0.06666666666666668,
+        "n": 15
+      },
+      "switch:Primarina": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 5
+      }
+    },
+    "mimikyu/latios/act": {
+      "playrough": {
+        "q": 0.5,
+        "n": 4
+      },
+      "shadowsneak": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/mimikyu/replace": {
+      "switch:Primarina": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/baxcalibur/act": {
+      "dragonclaw": {
+        "q": 0.21212121212121213,
+        "n": 66
+      },
+      "rockslide": {
+        "q": 0,
+        "n": 2
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/dragonite/replace": {
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyu/mimikyu/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "playrough": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -0.16666666666666663,
+        "n": 24
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "primarina/latiosmega/act": {
+      "moonblast": {
+        "q": -0.5,
+        "n": 4
+      },
+      "icebeam": {
+        "q": 0.16666666666666657,
+        "n": 24
+      },
+      "surf": {
+        "q": -1,
+        "n": 1
+      },
+      "energyball": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/gholdengo/act": {
+      "shadowclaw": {
+        "q": 0.29032258064516125,
+        "n": 31
+      },
+      "shadowsneak": {
+        "q": 0.0769230769230769,
+        "n": 13
+      },
+      "playrough": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/primarina/replace": {
+      "switch:Venusaur": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Kingambit": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": 0.05882352941176473,
+        "n": 17
+      },
+      "switch:Primarina": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizardmegay/salamencemega/act": {
+      "dragonpulse": {
+        "q": -0.08333333333333329,
+        "n": 24
+      },
+      "airslash": {
+        "q": -1,
+        "n": 2
+      },
+      "flamethrower": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "solarbeam": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/gardevoir/act": {
+      "shadowclaw": {
+        "q": 0.52,
+        "n": 25
+      },
+      "shadowsneak": {
+        "q": 0.5,
+        "n": 12
+      },
+      "swordsdance": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "playrough": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/kingambit/replace": {
+      "switch:Charizard": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "switch:Kingambit": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/kingambit/act": {
+      "flamethrower": {
+        "q": 0.2,
+        "n": 5
+      },
+      "dragonpulse+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "flamethrower+mega": {
+        "q": 0.7142857142857143,
+        "n": 21
+      }
+    },
+    "kingambit/salamence/act": {
+      "swordsdance": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "kowtowcleave": {
+        "q": -0.025641025641025644,
+        "n": 39
+      },
+      "switch:Garchomp": {
+        "q": 0.6,
+        "n": 5
+      },
+      "ironhead": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "suckerpunch": {
+        "q": 0.23809523809523808,
+        "n": 21
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "mimikyu/blastoise/act": {
+      "playrough": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "shadowclaw": {
+        "q": 2.0816681711721685e-17,
+        "n": 24
+      },
+      "shadowsneak": {
+        "q": 0.1111111111111111,
+        "n": 9
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -0.2,
+        "n": 5
+      }
+    },
+    "mimikyu/lucario/act": {
+      "playrough": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "shadowclaw": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 4
+      }
+    },
+    "mimikyubusted/lucario/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "playrough": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": 0.1111111111111111,
+        "n": 9
+      },
+      "swordsdance": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "switch:Charizard": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/latios/act": {
+      "flamethrower": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonpulse+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "airslash": {
+        "q": 0.75,
+        "n": 8
+      },
+      "solarbeam": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizard/latiosmega/act": {
+      "dragonpulse+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "dragonpulse": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "flamethrower": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower+mega": {
+        "q": 0.5,
+        "n": 4
+      },
+      "solarbeam+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash": {
+        "q": -1,
+        "n": 2
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "charizardmegay/latiosmega/act": {
+      "dragonpulse": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "solarbeam": {
+        "q": 0,
+        "n": 4
+      }
+    },
+    "primarina/dragapult/replace": {
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "mimikyu/charizard/act": {
+      "shadowclaw": {
+        "q": 0.25,
+        "n": 16
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/lucario/act": {
+      "moonblast": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "icebeam": {
+        "q": -0.6,
+        "n": 5
+      },
+      "surf": {
+        "q": 0.14285714285714285,
+        "n": 21
+      },
+      "energyball": {
+        "q": 0.3333333333333333,
+        "n": 9
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/lucario/replace": {
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "venusaur/lucario/act": {
+      "sludgebomb": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "earthpower": {
+        "q": 0.3636363636363636,
+        "n": 22
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "sleeppowder": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "gigadrain": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "garchomp/dragapult/act": {
+      "rockslide": {
+        "q": -1,
+        "n": 2
+      },
+      "dragonclaw": {
+        "q": -0.040000000000000015,
+        "n": 25
+      },
+      "earthquake": {
+        "q": -0.5,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/dragapult/replace": {
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0.75,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.4285714285714286,
+        "n": 7
+      }
+    },
+    "charizardmegay/kingambit/act": {
+      "flamethrower": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "solarbeam": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/baxcalibur/replace": {
+      "switch:Venusaur": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 6
+      }
+    },
+    "venusaur/rotomwash/act": {
+      "gigadrain": {
+        "q": 0.4444444444444445,
+        "n": 36
+      },
+      "sludgebomb": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "sleeppowder": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "earthpower": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/lucario/replace": {
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/garchomp/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "kingambit/dragapult/act": {
+      "suckerpunch": {
+        "q": 0.7419354838709677,
+        "n": 31
+      },
+      "kowtowcleave": {
+        "q": 0.6521739130434782,
+        "n": 23
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "ironhead": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/venusaur/replace": {
+      "switch:Venusaur": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "venusaur/latiosmega/replace": {
+      "switch:Charizard": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/golisopod/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "charizardmegay/kingambit/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/kingambit/replace": {
+      "switch:Mimikyu": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "kingambit/venusaur/replace": {
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizardmegay/latiosmega/replace": {
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "mimikyu/latiosmega/act": {
+      "playrough": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "shadowclaw": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": 0.14285714285714285,
+        "n": 14
+      }
+    },
+    "charizard/salamence/act": {
+      "dragonpulse+mega": {
+        "q": -0.6,
+        "n": 5
+      },
+      "dragonpulse": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash+mega": {
+        "q": 0.058823529411764705,
+        "n": 17
+      }
+    },
+    "charizardmegay/gholdengo/act": {
+      "flamethrower": {
+        "q": 0.625,
+        "n": 16
+      },
+      "dragonpulse": {
+        "q": -1,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "garchomp/lucario/replace": {
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "kingambit/salamencemega/replace": {
+      "switch:Primarina": {
+        "q": -0.7777777777777778,
+        "n": 9
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 12
+      },
+      "switch:Venusaur": {
+        "q": -0.75,
+        "n": 8
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -0.5,
+        "n": 8
+      }
+    },
+    "garchomp/mimikyubusted/replace": {
+      "switch:Venusaur": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0.25,
+        "n": 16
+      },
+      "switch:Charizard": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Kingambit": {
+        "q": -0.33333333333333337,
+        "n": 6
+      }
+    },
+    "kingambit/kingambit/act": {
+      "kowtowcleave": {
+        "q": 0.06249999999999997,
+        "n": 32
+      },
+      "switch:Venusaur": {
+        "q": 0.2,
+        "n": 5
+      },
+      "suckerpunch": {
+        "q": 0.04761904761904765,
+        "n": 21
+      },
+      "swordsdance": {
+        "q": -0.19999999999999996,
+        "n": 10
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 4
+      },
+      "ironhead": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "kingambit/kingambit/replace": {
+      "switch:Primarina": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "charizard/salamencemega/act": {
+      "dragonpulse+mega": {
+        "q": -0.3571428571428571,
+        "n": 28
+      },
+      "airslash+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "solarbeam+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "flamethrower+mega": {
+        "q": -0.2,
+        "n": 5
+      },
+      "dragonpulse": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "airslash": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/gardevoir/replace": {
+      "switch:Primarina": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/venusaur/replace": {
+      "switch:Mimikyu": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/blastoise/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/latiosmega/act": {
+      "playrough": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "shadowclaw": {
+        "q": 2.7755575615628914e-17,
+        "n": 12
+      },
+      "shadowsneak": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/latiosmega/replace": {
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/baxcalibur/replace": {
+      "switch:Primarina": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Kingambit": {
+        "q": -2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0.3333333333333333,
+        "n": 9
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "kingambit/lucario/act": {
+      "suckerpunch": {
+        "q": -4.163336342344337e-17,
+        "n": 10
+      },
+      "kowtowcleave": {
+        "q": -1,
+        "n": 2
+      },
+      "ironhead": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 10
+      },
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "venusaur/blastoise/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "kingambit/rotomwash/replace": {
+      "switch:Charizard": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/rotomwash/act": {
+      "solarbeam+mega": {
+        "q": 0.058823529411764705,
+        "n": 17
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower+mega": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizardmegay/dragapult/act": {
+      "airslash": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "flamethrower": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonpulse": {
+        "q": 0.1764705882352941,
+        "n": 17
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/dragonite/replace": {
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "garchomp/charizard/act": {
+      "rockslide": {
+        "q": 0.7333333333333334,
+        "n": 15
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/gholdengo/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/baxcalibur/replace": {
+      "switch:Primarina": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Kingambit": {
+        "q": -0.3333333333333333,
+        "n": 6
+      }
+    },
+    "charizardmegay/dragonite/replace": {
+      "switch:Primarina": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "charizard/dragonite/replace": {
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/blastoise/replace": {
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/dragapult/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/mimikyubusted/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "kingambit/lucario/replace": {
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/rotomwash/replace": {
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/gardevoir/replace": {
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/mimikyu/replace": {
+      "switch:Garchomp": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/garchomp/replace": {
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Charizard": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 5
+      }
+    },
+    "charizard/charizard/act": {
+      "airslash+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower+mega": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "dragonpulse+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "airslash": {
+        "q": -0.2,
+        "n": 5
+      },
+      "dragonpulse": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/charizard/act": {
+      "airslash": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonpulse": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "solarbeam": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.6666666666666667,
+        "n": 12
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/dragapult/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "kingambit/golisopod/replace": {
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "venusaur/lucario/replace": {
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "charizard/baxcalibur/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/dragonite/replace": {
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/salamencemega/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "garchomp/charizard/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "kingambit/mimikyu/replace": {
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/latiosmega/replace": {
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizardmegay/golisopod/act": {
+      "airslash": {
+        "q": 0.7142857142857143,
+        "n": 14
+      },
+      "solarbeam": {
+        "q": 0.6,
+        "n": 5
+      },
+      "dragonpulse": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "venusaur/rotomwash/replace": {
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/rotomwash/replace": {
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/blastoise/replace": {
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/venusaur/replace": {
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/mimikyu/replace": {
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "primarina/golisopod/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Charizard": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 5
+      }
+    },
+    "charizardmegay/latios/act": {
+      "solarbeam": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonpulse": {
+        "q": 0.5384615384615385,
+        "n": 13
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/latios/replace": {
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/charizardmegay/replace": {
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/gholdengo/replace": {
+      "switch:Kingambit": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/salamence/replace": {
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/salamence/replace": {
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "kingambit/dragapult/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizardmegay/golisopod/replace": {
+      "switch:Kingambit": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizardmegay/lucario/replace": {
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/blastoise/replace": {
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizardmegay/charizard/replace": {
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "venusaur/charizard/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "venusaur/latios/replace": {
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "kingambit/salamence/replace": {
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    }
+  },
+  "weights": [
+    0.08000159078199108,
+    -0.03967585956002319,
+    0.002078575381096299,
+    0.015278074181395386,
+    0.09869771985445518,
+    0.3060731088526306,
+    0.07759359380511503,
+    -0.11613239490904706,
+    -0.060216240454975825,
+    0.29787069069740907,
+    0.24148737161661876,
+    -0.03354414252858011,
+    0.21237072480983182,
+    -0.03723519852797755,
+    0.251308754408772,
+    0.1749229840802284,
+    -0.10675976082782729,
+    0.19952744193542227,
+    -0.15313136239202285,
+    0.11627515191676874,
+    -0.24537627578482996,
+    -0.3043405949161772,
+    -0.36997507486732484,
+    0.08320509960521041,
+    0.18128542318533714,
+    0.00462250553362278,
+    -0.15224306741311272
+  ]
+}

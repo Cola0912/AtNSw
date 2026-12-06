@@ -1,0 +1,8239 @@
+{
+  "team": [
+    {
+      "species": "Salamence",
+      "name": "Salamence",
+      "level": 50,
+      "ability": "Intimidate",
+      "item": "Salamencite",
+      "nature": "Jolly",
+      "evs": {
+        "atk": 32,
+        "spe": 32,
+        "hp": 2
+      },
+      "moves": [
+        "Double-Edge",
+        "Earthquake",
+        "Dragon Claw",
+        "Dragon Dance"
+      ]
+    },
+    {
+      "species": "Dragapult",
+      "name": "Dragapult",
+      "level": 50,
+      "ability": "Infiltrator",
+      "item": "Choice Band",
+      "nature": "Jolly",
+      "evs": {
+        "atk": 32,
+        "spe": 32,
+        "hp": 2
+      },
+      "moves": [
+        "Dragon Darts",
+        "Phantom Force",
+        "U-turn",
+        "Steel Wing"
+      ]
+    },
+    {
+      "species": "Gholdengo",
+      "name": "Gholdengo",
+      "level": 50,
+      "ability": "Good as Gold",
+      "item": "Choice Specs",
+      "nature": "Modest",
+      "evs": {
+        "spa": 32,
+        "spe": 32,
+        "hp": 2
+      },
+      "moves": [
+        "Make It Rain",
+        "Shadow Ball",
+        "Thunderbolt",
+        "Power Gem"
+      ]
+    },
+    {
+      "species": "Primarina",
+      "name": "Primarina",
+      "level": 50,
+      "ability": "Torrent",
+      "item": "Assault Vest",
+      "nature": "Modest",
+      "evs": {
+        "hp": 32,
+        "spa": 32,
+        "spd": 2
+      },
+      "moves": [
+        "Moonblast",
+        "Surf",
+        "Ice Beam",
+        "Energy Ball"
+      ]
+    },
+    {
+      "species": "Mimikyu",
+      "name": "Mimikyu",
+      "level": 50,
+      "ability": "Disguise",
+      "item": "Life Orb",
+      "nature": "Jolly",
+      "evs": {
+        "atk": 32,
+        "spe": 32,
+        "hp": 2
+      },
+      "moves": [
+        "Play Rough",
+        "Shadow Claw",
+        "Shadow Sneak",
+        "Swords Dance"
+      ]
+    },
+    {
+      "name": "Lucario",
+      "species": "Lucario",
+      "ability": "Inner Focus",
+      "item": "Focus Sash",
+      "moves": [
+        "Close Combat",
+        "Bullet Punch",
+        "Earthquake",
+        "Swords Dance"
+      ],
+      "level": 50,
+      "nature": "Jolly",
+      "evs": {
+        "hp": 2,
+        "atk": 32,
+        "spe": 32
+      }
+    }
+  ],
+  "table": {
+    "primarina/venusaur/act": {
+      "icebeam": {
+        "q": 0.3103448275862069,
+        "n": 29
+      },
+      "moonblast": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "surf": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "energyball": {
+        "q": 0.6666666666666667,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/gardevoir/act": {
+      "moonblast": {
+        "q": 0.5555555555555556,
+        "n": 81
+      },
+      "surf": {
+        "q": 0.2666666666666667,
+        "n": 30
+      },
+      "switch:Lucario": {
+        "q": 0.5,
+        "n": 4
+      },
+      "icebeam": {
+        "q": 0.25,
+        "n": 8
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 4
+      },
+      "energyball": {
+        "q": 0.4,
+        "n": 10
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/charizard/act": {
+      "surf": {
+        "q": 1.3877787807814457e-17,
+        "n": 22
+      },
+      "moonblast": {
+        "q": -1,
+        "n": 1
+      },
+      "energyball": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/charizardmegay/replace": {
+      "switch:Gholdengo": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Dragapult": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "gholdengo/charizardmegay/act": {
+      "thunderbolt": {
+        "q": -0.4,
+        "n": 10
+      },
+      "makeitrain": {
+        "q": -1,
+        "n": 1
+      },
+      "powergem": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowball": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/mimikyu/act": {
+      "earthquake+mega": {
+        "q": -0.061224489795918366,
+        "n": 49
+      },
+      "doubleedge": {
+        "q": 0,
+        "n": 4
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "dragondance": {
+        "q": -0.2,
+        "n": 5
+      },
+      "doubleedge+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "dragondance+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "dragonclaw+mega": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "salamencemega/mimikyubusted/act": {
+      "dragondance": {
+        "q": 0,
+        "n": 4
+      },
+      "earthquake": {
+        "q": 0.09523809523809522,
+        "n": 42
+      },
+      "switch:Primarina": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 0.6,
+        "n": 5
+      },
+      "dragonclaw": {
+        "q": -0.2,
+        "n": 5
+      },
+      "doubleedge": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "salamencemega/salamence/act": {
+      "dragonclaw": {
+        "q": -0.2,
+        "n": 5
+      },
+      "doubleedge": {
+        "q": 0.4117647058823529,
+        "n": 17
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/mimikyubusted/act": {
+      "moonblast": {
+        "q": 0.053571428571428575,
+        "n": 112
+      },
+      "surf": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "icebeam": {
+        "q": 0.11111111111111113,
+        "n": 9
+      },
+      "energyball": {
+        "q": -0.058823529411764705,
+        "n": 17
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/heatran/act": {
+      "surf": {
+        "q": 0.32846715328467146,
+        "n": 137
+      },
+      "energyball": {
+        "q": 0.0909090909090909,
+        "n": 11
+      },
+      "switch:Dragapult": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "moonblast": {
+        "q": 0.19999999999999996,
+        "n": 10
+      },
+      "icebeam": {
+        "q": -2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/heatran/replace": {
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "salamencemega/heatran/act": {
+      "earthquake": {
+        "q": 0.013698630136986292,
+        "n": 73
+      },
+      "dragondance": {
+        "q": -0.14285714285714282,
+        "n": 7
+      },
+      "dragonclaw": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Dragapult": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "doubleedge": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "gholdengo/golisopod/act": {
+      "thunderbolt": {
+        "q": 0.4074074074074074,
+        "n": 27
+      },
+      "shadowball": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "makeitrain": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Dragapult": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "powergem": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "gholdengo/latios/act": {
+      "thunderbolt": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "shadowball": {
+        "q": 0.8333333333333334,
+        "n": 12
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "makeitrain": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "gholdengo/latiosmega/act": {
+      "thunderbolt": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "shadowball": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "makeitrain": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "gholdengo/baxcalibur/act": {
+      "thunderbolt": {
+        "q": -0.5,
+        "n": 8
+      },
+      "switch:Mimikyu": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "makeitrain": {
+        "q": 0.05555555555555558,
+        "n": 36
+      },
+      "powergem": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "shadowball": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Dragapult": {
+        "q": 0.7142857142857143,
+        "n": 7
+      },
+      "switch:Salamence": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": 0.75,
+        "n": 8
+      }
+    },
+    "mimikyubusted/baxcalibur/act": {
+      "playrough": {
+        "q": 0.39534883720930225,
+        "n": 43
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      },
+      "shadowclaw": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/primarina/act": {
+      "doubleedge": {
+        "q": 0.4999999999999999,
+        "n": 36
+      },
+      "dragondance": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/rotomwash/act": {
+      "earthquake": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": -0.16666666666666666,
+        "n": 24
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/mimikyubusted/replace": {
+      "switch:Primarina": {
+        "q": -0.3333333333333333,
+        "n": 9
+      },
+      "switch:Dragapult": {
+        "q": 0.4666666666666667,
+        "n": 15
+      },
+      "switch:Lucario": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/rotomwash/act": {
+      "icebeam": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "energyball": {
+        "q": 0.2380952380952381,
+        "n": 42
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "moonblast": {
+        "q": 0.2,
+        "n": 5
+      },
+      "surf": {
+        "q": -0.33333333333333337,
+        "n": 3
+      }
+    },
+    "primarina/rotomwash/replace": {
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "dragapult/rotomwash/act": {
+      "dragondarts": {
+        "q": -0.1428571428571428,
+        "n": 35
+      },
+      "phantomforce": {
+        "q": -0.16666666666666669,
+        "n": 12
+      },
+      "steelwing": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 2
+      },
+      "uturn": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "lucario/gardevoir/act": {
+      "bulletpunch": {
+        "q": 0.3866666666666667,
+        "n": 75
+      },
+      "closecombat": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "swordsdance": {
+        "q": 0.7142857142857143,
+        "n": 7
+      },
+      "earthquake": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/blastoise/act": {
+      "closecombat": {
+        "q": 0.15789473684210528,
+        "n": 57
+      },
+      "earthquake": {
+        "q": 0,
+        "n": 4
+      },
+      "bulletpunch": {
+        "q": -1,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0.6666666666666667,
+        "n": 6
+      }
+    },
+    "lucario/blastoise/replace": {
+      "switch:Salamence": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Dragapult": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "salamence/blastoise/act": {
+      "dragonclaw+mega": {
+        "q": 0.2571428571428571,
+        "n": 35
+      },
+      "dragonclaw": {
+        "q": 0,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "earthquake+mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/gardevoir/act": {
+      "switch:Mimikyu": {
+        "q": 0.7777777777777778,
+        "n": 9
+      },
+      "doubleedge": {
+        "q": 0.03448275862068967,
+        "n": 29
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0.6666666666666667,
+        "n": 6
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 2
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/gardevoir/act": {
+      "shadowclaw": {
+        "q": 0.5333333333333334,
+        "n": 30
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "playrough": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/gardevoir/replace": {
+      "switch:Salamence-Mega": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/lucario/act": {
+      "powergem": {
+        "q": 0,
+        "n": 4
+      },
+      "shadowball": {
+        "q": 0.04761904761904761,
+        "n": 21
+      },
+      "thunderbolt": {
+        "q": -1,
+        "n": 4
+      },
+      "makeitrain": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "gholdengo/lucario/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/lucario/act": {
+      "moonblast": {
+        "q": -0.6,
+        "n": 5
+      },
+      "surf": {
+        "q": 0.2413793103448276,
+        "n": 29
+      },
+      "icebeam": {
+        "q": 0.3333333333333333,
+        "n": 9
+      },
+      "energyball": {
+        "q": 0,
+        "n": 4
+      }
+    },
+    "primarina/blastoise/act": {
+      "energyball": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "moonblast": {
+        "q": 0.6202531645569619,
+        "n": 79
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      },
+      "icebeam": {
+        "q": 0.6,
+        "n": 15
+      },
+      "surf": {
+        "q": 0.6,
+        "n": 10
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/garchomp/act": {
+      "icebeam": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "moonblast": {
+        "q": 0.016393442622950772,
+        "n": 61
+      },
+      "energyball": {
+        "q": -0.1111111111111111,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "surf": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/garchomp/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "lucario/garchomp/act": {
+      "closecombat": {
+        "q": -0.15789473684210525,
+        "n": 19
+      },
+      "earthquake": {
+        "q": -0.36363636363636365,
+        "n": 22
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 3
+      },
+      "bulletpunch": {
+        "q": -0.16666666666666669,
+        "n": 36
+      },
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "dragapult/heatran/act": {
+      "phantomforce": {
+        "q": 0.32203389830508483,
+        "n": 59
+      },
+      "switch:Salamence": {
+        "q": -2.7755575615628914e-17,
+        "n": 8
+      },
+      "dragondarts": {
+        "q": -0.10344827586206899,
+        "n": 58
+      },
+      "switch:Lucario": {
+        "q": 0.4285714285714286,
+        "n": 14
+      },
+      "steelwing": {
+        "q": -1,
+        "n": 2
+      },
+      "uturn": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 4
+      }
+    },
+    "dragapult/garchomp/act": {
+      "phantomforce": {
+        "q": -0.14285714285714285,
+        "n": 21
+      },
+      "dragondarts": {
+        "q": 0.5076923076923076,
+        "n": 65
+      },
+      "uturn": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "steelwing": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "dragapult/garchomp/replace": {
+      "switch:Salamence": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/garchomp/act": {
+      "dragonclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "dragonclaw+mega": {
+        "q": 0.3962264150943397,
+        "n": 53
+      },
+      "earthquake": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "doubleedge+mega": {
+        "q": 0.5,
+        "n": 4
+      },
+      "dragondance+mega": {
+        "q": 1,
+        "n": 1
+      },
+      "earthquake+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "dragondance": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/salamence/act": {
+      "dragonclaw+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "doubleedge+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "dragondance+mega": {
+        "q": 0.2857142857142857,
+        "n": 14
+      }
+    },
+    "salamencemega/salamencemega/replace": {
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 0.5,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "gholdengo/salamencemega/act": {
+      "makeitrain": {
+        "q": -1,
+        "n": 4
+      },
+      "powergem": {
+        "q": -0.37931034482758624,
+        "n": 29
+      },
+      "shadowball": {
+        "q": -0.38461538461538464,
+        "n": 13
+      },
+      "thunderbolt": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/heatran/act": {
+      "shadowclaw": {
+        "q": 1.3877787807814457e-17,
+        "n": 28
+      },
+      "shadowsneak": {
+        "q": -0.2,
+        "n": 15
+      },
+      "switch:Primarina": {
+        "q": 0.6,
+        "n": 15
+      },
+      "playrough": {
+        "q": -0.2,
+        "n": 5
+      },
+      "swordsdance": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": 0.6666666666666666,
+        "n": 6
+      }
+    },
+    "mimikyubusted/heatran/act": {
+      "shadowclaw": {
+        "q": 0.24999999999999997,
+        "n": 24
+      },
+      "shadowsneak": {
+        "q": -0.16923076923076918,
+        "n": 65
+      },
+      "swordsdance": {
+        "q": -0.5555555555555556,
+        "n": 9
+      },
+      "playrough": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/heatran/replace": {
+      "switch:Salamence": {
+        "q": 0.6250000000000001,
+        "n": 16
+      },
+      "switch:Gholdengo": {
+        "q": -0.24999999999999997,
+        "n": 24
+      },
+      "switch:Dragapult": {
+        "q": 0.11111111111111115,
+        "n": 18
+      },
+      "switch:Lucario": {
+        "q": -2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Salamence-Mega": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0.14285714285714282,
+        "n": 7
+      }
+    },
+    "salamence/heatran/act": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake+mega": {
+        "q": -0.03999999999999997,
+        "n": 75
+      },
+      "dragonclaw+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge": {
+        "q": 0.2,
+        "n": 5
+      },
+      "dragondance+mega": {
+        "q": -1,
+        "n": 3
+      },
+      "dragondance": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "dragonclaw": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "earthquake": {
+        "q": 0,
+        "n": 12
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "doubleedge+mega": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/primarina/act": {
+      "switch:Salamence": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Gholdengo": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "energyball": {
+        "q": -0.07692307692307687,
+        "n": 143
+      },
+      "switch:Mimikyu": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "icebeam": {
+        "q": -0.15789473684210525,
+        "n": 19
+      },
+      "surf": {
+        "q": 0.05882352941176476,
+        "n": 17
+      },
+      "moonblast": {
+        "q": -0.07692307692307691,
+        "n": 13
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -0.6,
+        "n": 5
+      }
+    },
+    "salamence/primarina/act": {
+      "doubleedge+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake+mega": {
+        "q": -0.1904761904761904,
+        "n": 42
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 3
+      },
+      "dragonclaw": {
+        "q": -0.6,
+        "n": 5
+      },
+      "earthquake": {
+        "q": -0.2,
+        "n": 5
+      },
+      "doubleedge": {
+        "q": -0.29411764705882354,
+        "n": 17
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "salamencemega/baxcalibur/act": {
+      "dragonclaw": {
+        "q": 0.0526315789473684,
+        "n": 19
+      },
+      "doubleedge": {
+        "q": 2.7755575615628914e-17,
+        "n": 12
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 0.6666666666666667,
+        "n": 6
+      },
+      "dragondance": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/baxcalibur/replace": {
+      "switch:Primarina": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "switch:Gholdengo": {
+        "q": 0.14285714285714282,
+        "n": 7
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "primarina/baxcalibur/act": {
+      "moonblast": {
+        "q": 0.5466666666666666,
+        "n": 75
+      },
+      "energyball": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "icebeam": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "surf": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyu/primarina/act": {
+      "playrough": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "shadowsneak": {
+        "q": -0.5,
+        "n": 12
+      },
+      "shadowclaw": {
+        "q": 0.28571428571428575,
+        "n": 56
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.6923076923076924,
+        "n": 13
+      },
+      "swordsdance": {
+        "q": 0.5555555555555556,
+        "n": 9
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/primarina/act": {
+      "swordsdance": {
+        "q": -0.27272727272727276,
+        "n": 22
+      },
+      "playrough": {
+        "q": 0.05128205128205128,
+        "n": 78
+      },
+      "shadowclaw": {
+        "q": -0.5789473684210525,
+        "n": 19
+      },
+      "shadowsneak": {
+        "q": -0.2857142857142857,
+        "n": 14
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "mimikyubusted/dragapult/act": {
+      "playrough": {
+        "q": -0.4,
+        "n": 10
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/dragapult/replace": {
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "primarina/dragapult/act": {
+      "moonblast": {
+        "q": -1.3877787807814457e-17,
+        "n": 28
+      },
+      "icebeam": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "surf": {
+        "q": -0.6,
+        "n": 5
+      },
+      "energyball": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "primarina/dragapult/replace": {
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/dragapult/act": {
+      "closecombat": {
+        "q": -0.6666666666666667,
+        "n": 6
+      },
+      "earthquake": {
+        "q": -0.1999999999999999,
+        "n": 25
+      },
+      "bulletpunch": {
+        "q": -0.5384615384615384,
+        "n": 13
+      },
+      "swordsdance": {
+        "q": -0.6666666666666667,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/dragonite/act": {
+      "icebeam": {
+        "q": -0.14285714285714285,
+        "n": 7
+      },
+      "moonblast": {
+        "q": 0.49090909090909096,
+        "n": 55
+      },
+      "energyball": {
+        "q": -1,
+        "n": 1
+      },
+      "surf": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "primarina/dragonite/replace": {
+      "switch:Gholdengo": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0.7777777777777778,
+        "n": 9
+      },
+      "switch:Dragapult": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "gholdengo/dragonite/act": {
+      "makeitrain": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "powergem": {
+        "q": 0.2592592592592592,
+        "n": 27
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 3
+      },
+      "shadowball": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "thunderbolt": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/kingambit/act": {
+      "makeitrain": {
+        "q": -0.5,
+        "n": 4
+      },
+      "shadowball": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "thunderbolt": {
+        "q": 0.2857142857142857,
+        "n": 28
+      },
+      "switch:Lucario": {
+        "q": 0.5,
+        "n": 4
+      },
+      "powergem": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "gholdengo/kingambit/replace": {
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/kingambit/act": {
+      "dragondarts": {
+        "q": -0.5,
+        "n": 4
+      },
+      "uturn": {
+        "q": -0.3333333333333333,
+        "n": 12
+      },
+      "phantomforce": {
+        "q": -0.33333333333333337,
+        "n": 12
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 4
+      },
+      "steelwing": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "dragapult/venusaur/act": {
+      "dragondarts": {
+        "q": 0.6734693877551021,
+        "n": 49
+      },
+      "phantomforce": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      },
+      "uturn": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "steelwing": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "dragapult/gardevoir/act": {
+      "dragondarts": {
+        "q": -0.5384615384615384,
+        "n": 13
+      },
+      "switch:Lucario": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "phantomforce": {
+        "q": -0.052631578947368425,
+        "n": 38
+      },
+      "steelwing": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Gholdengo": {
+        "q": 0.25,
+        "n": 8
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 4
+      },
+      "uturn": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0.6666666666666666,
+        "n": 6
+      }
+    },
+    "dragapult/gardevoir/replace": {
+      "switch:Mimikyu": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": -2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "mimikyu/gardevoir/act": {
+      "shadowclaw": {
+        "q": 0.35,
+        "n": 40
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "playrough": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "mimikyubusted/garchomp/act": {
+      "playrough": {
+        "q": -0.04166666666666667,
+        "n": 48
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "mimikyubusted/garchomp/replace": {
+      "switch:Salamence": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 0.2727272727272727,
+        "n": 11
+      },
+      "switch:Dragapult": {
+        "q": -0.2727272727272727,
+        "n": 11
+      },
+      "switch:Lucario": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/garchomp/act": {
+      "dragonclaw": {
+        "q": 0.5925925925925924,
+        "n": 54
+      },
+      "earthquake": {
+        "q": 0.75,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "dragondance": {
+        "q": 0.2,
+        "n": 5
+      },
+      "doubleedge": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "primarina/mimikyu/act": {
+      "moonblast": {
+        "q": -0.27272727272727276,
+        "n": 11
+      },
+      "surf": {
+        "q": -0.19230769230769226,
+        "n": 52
+      },
+      "switch:Lucario": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "icebeam": {
+        "q": -0.5652173913043479,
+        "n": 23
+      },
+      "energyball": {
+        "q": -0.22580645161290325,
+        "n": 31
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/mimikyubusted/replace": {
+      "switch:Dragapult": {
+        "q": 0.11111111111111105,
+        "n": 18
+      },
+      "switch:Mimikyu": {
+        "q": -0.20000000000000004,
+        "n": 15
+      },
+      "switch:Lucario": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": -0.6,
+        "n": 10
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "dragapult/mimikyubusted/act": {
+      "phantomforce": {
+        "q": 0.4461538461538462,
+        "n": 65
+      },
+      "dragondarts": {
+        "q": -0.42857142857142855,
+        "n": 7
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 2
+      },
+      "steelwing": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "uturn": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "dragapult/primarina/act": {
+      "phantomforce": {
+        "q": 0.09565217391304348,
+        "n": 115
+      },
+      "dragondarts": {
+        "q": -0.8,
+        "n": 10
+      },
+      "switch:Gholdengo": {
+        "q": -0.11111111111111108,
+        "n": 9
+      },
+      "switch:Lucario": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 9
+      },
+      "uturn": {
+        "q": -0.14285714285714285,
+        "n": 7
+      },
+      "steelwing": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 6
+      }
+    },
+    "dragapult/primarina/replace": {
+      "switch:Mimikyu": {
+        "q": 0.2857142857142857,
+        "n": 14
+      },
+      "switch:Primarina": {
+        "q": -0.4117647058823529,
+        "n": 17
+      },
+      "switch:Lucario": {
+        "q": -0.3846153846153845,
+        "n": 13
+      },
+      "switch:Gholdengo": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence-Mega": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/gholdengo/act": {
+      "shadowclaw": {
+        "q": 0.4117647058823529,
+        "n": 51
+      },
+      "playrough": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      }
+    },
+    "gholdengo/primarina/act": {
+      "thunderbolt": {
+        "q": -0.038461538461538464,
+        "n": 52
+      },
+      "makeitrain": {
+        "q": 0.05263157894736844,
+        "n": 38
+      },
+      "shadowball": {
+        "q": -0.26315789473684204,
+        "n": 38
+      },
+      "powergem": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Dragapult": {
+        "q": -0.42857142857142855,
+        "n": 7
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "lucario/salamencemega/act": {
+      "closecombat": {
+        "q": -0.611111111111111,
+        "n": 36
+      },
+      "bulletpunch": {
+        "q": -0.6,
+        "n": 15
+      },
+      "swordsdance": {
+        "q": -0.4545454545454546,
+        "n": 11
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -0.5,
+        "n": 4
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/salamencemega/replace": {
+      "switch:Dragapult": {
+        "q": -0.3333333333333333,
+        "n": 15
+      },
+      "switch:Mimikyu": {
+        "q": -0.7777777777777778,
+        "n": 9
+      },
+      "switch:Salamence": {
+        "q": -0.33333333333333337,
+        "n": 12
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -0.8,
+        "n": 10
+      }
+    },
+    "dragapult/salamencemega/act": {
+      "dragondarts": {
+        "q": 0.21951219512195122,
+        "n": 41
+      },
+      "phantomforce": {
+        "q": -0.7142857142857144,
+        "n": 14
+      },
+      "steelwing": {
+        "q": -1,
+        "n": 4
+      },
+      "uturn": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "gholdengo/heatran/act": {
+      "switch:Mimikyu": {
+        "q": -0.2,
+        "n": 5
+      },
+      "shadowball": {
+        "q": -0.16923076923076927,
+        "n": 65
+      },
+      "makeitrain": {
+        "q": -0.6666666666666667,
+        "n": 6
+      },
+      "switch:Salamence": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "thunderbolt": {
+        "q": -0.15789473684210528,
+        "n": 19
+      },
+      "powergem": {
+        "q": -0.07692307692307696,
+        "n": 26
+      },
+      "switch:Primarina": {
+        "q": 0.44444444444444436,
+        "n": 18
+      },
+      "switch:Dragapult": {
+        "q": 0.11111111111111113,
+        "n": 9
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "gholdengo/heatran/replace": {
+      "switch:Lucario": {
+        "q": 0.2173913043478261,
+        "n": 23
+      },
+      "switch:Dragapult": {
+        "q": 0.23076923076923073,
+        "n": 13
+      },
+      "switch:Salamence-Mega": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -0.16666666666666663,
+        "n": 12
+      },
+      "switch:Mimikyu": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 0.2,
+        "n": 5
+      }
+    },
+    "lucario/heatran/act": {
+      "earthquake": {
+        "q": 0.2631578947368421,
+        "n": 19
+      },
+      "closecombat": {
+        "q": 0.41176470588235287,
+        "n": 102
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "bulletpunch": {
+        "q": 0.5,
+        "n": 8
+      },
+      "swordsdance": {
+        "q": 0.14285714285714285,
+        "n": 7
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "salamencemega/blastoise/replace": {
+      "switch:Primarina": {
+        "q": 0.5384615384615384,
+        "n": 13
+      },
+      "switch:Dragapult": {
+        "q": 0.75,
+        "n": 8
+      },
+      "switch:Mimikyu": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/charizardmegay/act": {
+      "dragondarts": {
+        "q": 0.5714285714285714,
+        "n": 14
+      },
+      "phantomforce": {
+        "q": 0.49999999999999994,
+        "n": 12
+      },
+      "steelwing": {
+        "q": 0,
+        "n": 2
+      },
+      "uturn": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/primarina/act": {
+      "earthquake": {
+        "q": -0.5294117647058822,
+        "n": 17
+      },
+      "swordsdance": {
+        "q": -0.7777777777777778,
+        "n": 9
+      },
+      "bulletpunch": {
+        "q": -0.15094339622641506,
+        "n": 106
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "closecombat": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/primarina/replace": {
+      "switch:Primarina": {
+        "q": -0.1764705882352941,
+        "n": 17
+      },
+      "switch:Mimikyu": {
+        "q": -2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 8
+      },
+      "switch:Dragapult": {
+        "q": 0.06666666666666672,
+        "n": 15
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": -0.19999999999999996,
+        "n": 10
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/gholdengo/act": {
+      "energyball": {
+        "q": 0.09523809523809529,
+        "n": 42
+      },
+      "surf": {
+        "q": -0.1739130434782608,
+        "n": 46
+      },
+      "icebeam": {
+        "q": -0.25,
+        "n": 8
+      },
+      "moonblast": {
+        "q": -0.4545454545454546,
+        "n": 11
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/baxcalibur/replace": {
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0.3333333333333333,
+        "n": 6
+      },
+      "switch:Salamence-Mega": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": 0.6666666666666667,
+        "n": 6
+      }
+    },
+    "dragapult/baxcalibur/act": {
+      "dragondarts": {
+        "q": 0.8181818181818181,
+        "n": 22
+      },
+      "phantomforce": {
+        "q": 0.16129032258064507,
+        "n": 31
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "steelwing": {
+        "q": -0.19999999999999996,
+        "n": 10
+      },
+      "uturn": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "dragapult/golisopod/act": {
+      "dragondarts": {
+        "q": 0.27272727272727276,
+        "n": 11
+      },
+      "phantomforce": {
+        "q": 0.25581395348837205,
+        "n": 43
+      },
+      "switch:Primarina": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "uturn": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "steelwing": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/golisopod/replace": {
+      "switch:Lucario": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/golisopod/act": {
+      "closecombat": {
+        "q": -1,
+        "n": 5
+      },
+      "earthquake": {
+        "q": 0.25,
+        "n": 8
+      },
+      "bulletpunch": {
+        "q": -0.5,
+        "n": 20
+      },
+      "swordsdance": {
+        "q": -0.18181818181818185,
+        "n": 22
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/gholdengo/act": {
+      "phantomforce": {
+        "q": 0.4827586206896553,
+        "n": 58
+      },
+      "dragondarts": {
+        "q": 6.938893903907228e-18,
+        "n": 22
+      },
+      "steelwing": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "uturn": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/rotomwash/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/rotomwash/act": {
+      "earthquake": {
+        "q": -0.8461538461538461,
+        "n": 13
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 3
+      },
+      "closecombat": {
+        "q": -0.14285714285714285,
+        "n": 14
+      },
+      "bulletpunch": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "switch:Salamence": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Dragapult": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/rotomwash/replace": {
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/rotomwash/act": {
+      "shadowball": {
+        "q": -0.19999999999999998,
+        "n": 20
+      },
+      "makeitrain": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "thunderbolt": {
+        "q": -0.14285714285714285,
+        "n": 14
+      },
+      "switch:Mimikyu": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "powergem": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Dragapult": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/dragapult/act": {
+      "shadowball": {
+        "q": -0.6470588235294119,
+        "n": 17
+      },
+      "powergem": {
+        "q": -1,
+        "n": 4
+      },
+      "makeitrain": {
+        "q": -0.27272727272727276,
+        "n": 11
+      },
+      "thunderbolt": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 0.14285714285714285,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/dragonite/act": {
+      "playrough": {
+        "q": 0.7714285714285715,
+        "n": 35
+      },
+      "shadowsneak": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": -0.33333333333333337,
+        "n": 3
+      }
+    },
+    "mimikyubusted/dragonite/replace": {
+      "switch:Primarina": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/blastoise/act": {
+      "dragondarts": {
+        "q": 0.6129032258064515,
+        "n": 62
+      },
+      "phantomforce": {
+        "q": 0.5652173913043479,
+        "n": 23
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 2
+      },
+      "steelwing": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "uturn": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "dragapult/charizard/replace": {
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyu/venusaur/act": {
+      "shadowsneak": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "playrough": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowclaw": {
+        "q": 0.06666666666666667,
+        "n": 15
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 5
+      }
+    },
+    "salamence/gholdengo/act": {
+      "earthquake+mega": {
+        "q": -0.028571428571428584,
+        "n": 35
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 2
+      },
+      "dragonclaw": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "dragonclaw+mega": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "doubleedge+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "dragondance": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/gholdengo/act": {
+      "earthquake": {
+        "q": 0.23529411764705876,
+        "n": 34
+      },
+      "dragonclaw": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "doubleedge": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/heatran/replace": {
+      "switch:Primarina": {
+        "q": -0.1111111111111111,
+        "n": 9
+      },
+      "switch:Dragapult": {
+        "q": -0.16666666666666663,
+        "n": 12
+      },
+      "switch:Lucario": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": -0.27272727272727276,
+        "n": 11
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "dragapult/mimikyu/act": {
+      "phantomforce": {
+        "q": 5.551115123125783e-17,
+        "n": 54
+      },
+      "dragondarts": {
+        "q": -0.8181818181818182,
+        "n": 11
+      },
+      "steelwing": {
+        "q": -0.5,
+        "n": 4
+      },
+      "uturn": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": 0.7142857142857143,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 0.3333333333333333,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/heatran/replace": {
+      "switch:Mimikyu": {
+        "q": 0.23076923076923073,
+        "n": 13
+      },
+      "switch:Salamence": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Gholdengo": {
+        "q": -0.75,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 4
+      }
+    },
+    "mimikyubusted/primarina/replace": {
+      "switch:Primarina": {
+        "q": -0.2727272727272727,
+        "n": 11
+      },
+      "switch:Lucario": {
+        "q": -0.6,
+        "n": 10
+      },
+      "switch:Dragapult": {
+        "q": 0.3846153846153846,
+        "n": 13
+      },
+      "switch:Gholdengo": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/gholdengo/replace": {
+      "switch:Dragapult": {
+        "q": 0.2307692307692307,
+        "n": 13
+      },
+      "switch:Salamence": {
+        "q": -0.3333333333333333,
+        "n": 9
+      },
+      "switch:Lucario": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Mimikyu": {
+        "q": 4.163336342344337e-17,
+        "n": 10
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/baxcalibur/act": {
+      "closecombat": {
+        "q": 0.5616438356164383,
+        "n": 73
+      },
+      "swordsdance": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "bulletpunch": {
+        "q": 0,
+        "n": 2
+      },
+      "earthquake": {
+        "q": -0.33333333333333337,
+        "n": 3
+      }
+    },
+    "lucario/garchomp/replace": {
+      "switch:Dragapult": {
+        "q": -0.5,
+        "n": 12
+      },
+      "switch:Primarina": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": 0.07692307692307696,
+        "n": 13
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -0.11111111111111108,
+        "n": 9
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "gholdengo/garchomp/act": {
+      "makeitrain": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Dragapult": {
+        "q": 0.2,
+        "n": 5
+      },
+      "shadowball": {
+        "q": -0.1489361702127659,
+        "n": 47
+      },
+      "thunderbolt": {
+        "q": -0.42857142857142855,
+        "n": 7
+      },
+      "powergem": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/garchomp/replace": {
+      "switch:Mimikyu": {
+        "q": 0.09090909090909093,
+        "n": 11
+      },
+      "switch:Primarina": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Dragapult": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": 0.4285714285714286,
+        "n": 7
+      }
+    },
+    "mimikyu/garchomp/act": {
+      "playrough": {
+        "q": 0.18518518518518517,
+        "n": 54
+      },
+      "shadowclaw": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": 0.33333333333333337,
+        "n": 9
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/salamence/act": {
+      "closecombat": {
+        "q": -0.6,
+        "n": 5
+      },
+      "bulletpunch": {
+        "q": -0.41935483870967744,
+        "n": 31
+      },
+      "swordsdance": {
+        "q": -0.4,
+        "n": 10
+      },
+      "earthquake": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/golisopod/act": {
+      "dragonclaw+mega": {
+        "q": 0.28,
+        "n": 25
+      },
+      "dragondance": {
+        "q": 0,
+        "n": 2
+      },
+      "dragondance+mega": {
+        "q": 0.2,
+        "n": 5
+      },
+      "dragonclaw": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "earthquake+mega": {
+        "q": -1,
+        "n": 3
+      },
+      "doubleedge": {
+        "q": 0,
+        "n": 2
+      },
+      "doubleedge+mega": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "salamencemega/golisopod/act": {
+      "dragonclaw": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "doubleedge": {
+        "q": 0.2972972972972973,
+        "n": 37
+      },
+      "dragondance": {
+        "q": 0,
+        "n": 2
+      },
+      "earthquake": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/primarina/replace": {
+      "switch:Lucario": {
+        "q": 0.1764705882352941,
+        "n": 17
+      },
+      "switch:Primarina": {
+        "q": -0.23076923076923078,
+        "n": 13
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "switch:Gholdengo": {
+        "q": -0.24999999999999997,
+        "n": 8
+      }
+    },
+    "mimikyu/salamencemega/act": {
+      "playrough": {
+        "q": -0.48148148148148145,
+        "n": 27
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowclaw": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "lucario/kingambit/act": {
+      "closecombat": {
+        "q": 0.5555555555555555,
+        "n": 36
+      },
+      "earthquake": {
+        "q": 0,
+        "n": 12
+      },
+      "bulletpunch": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/dragonite/act": {
+      "closecombat": {
+        "q": -0.2142857142857143,
+        "n": 28
+      },
+      "bulletpunch": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "earthquake": {
+        "q": -0.1111111111111111,
+        "n": 18
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      }
+    },
+    "lucario/dragonite/replace": {
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Gholdengo": {
+        "q": 0.11111111111111113,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 5
+      }
+    },
+    "dragapult/dragonite/act": {
+      "dragondarts": {
+        "q": 0.1428571428571428,
+        "n": 14
+      },
+      "steelwing": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "phantomforce": {
+        "q": 0.2727272727272727,
+        "n": 11
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "uturn": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "dragapult/charizard/act": {
+      "dragondarts": {
+        "q": 1,
+        "n": 20
+      },
+      "phantomforce": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "steelwing": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/gardevoir/replace": {
+      "switch:Gholdengo": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "gholdengo/gardevoir/act": {
+      "makeitrain": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "shadowball": {
+        "q": 0.3617021276595745,
+        "n": 47
+      },
+      "thunderbolt": {
+        "q": 0.25,
+        "n": 8
+      },
+      "powergem": {
+        "q": 0.25,
+        "n": 8
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "primarina/mimikyu/replace": {
+      "switch:Dragapult": {
+        "q": -0.75,
+        "n": 8
+      },
+      "switch:Salamence": {
+        "q": -0.11111111111111108,
+        "n": 9
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 9
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 7
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "dragapult/mimikyubusted/replace": {
+      "switch:Salamence": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.4545454545454546,
+        "n": 11
+      },
+      "switch:Gholdengo": {
+        "q": -0.38461538461538464,
+        "n": 13
+      },
+      "switch:Mimikyu": {
+        "q": -0.4,
+        "n": 10
+      },
+      "switch:Primarina": {
+        "q": 0.42857142857142855,
+        "n": 7
+      }
+    },
+    "salamence/mimikyubusted/act": {
+      "earthquake+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge+mega": {
+        "q": 0.29411764705882354,
+        "n": 17
+      },
+      "dragondance+mega": {
+        "q": -0.2,
+        "n": 5
+      },
+      "dragonclaw+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge": {
+        "q": -1,
+        "n": 2
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/primarina/replace": {
+      "switch:Primarina": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Lucario": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Salamence": {
+        "q": 0.25,
+        "n": 8
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 0.27272727272727276,
+        "n": 11
+      },
+      "switch:Mimikyu": {
+        "q": 0.8,
+        "n": 10
+      }
+    },
+    "salamence/dragapult/act": {
+      "dragonclaw+mega": {
+        "q": 0.2,
+        "n": 25
+      },
+      "dragondance+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "doubleedge+mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/gholdengo/replace": {
+      "switch:Primarina": {
+        "q": 0.14285714285714285,
+        "n": 7
+      },
+      "switch:Dragapult": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Mimikyu": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Lucario": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      }
+    },
+    "lucario/venusaur/act": {
+      "earthquake": {
+        "q": 0.19999999999999996,
+        "n": 20
+      },
+      "switch:Primarina": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "closecombat": {
+        "q": -0.6,
+        "n": 5
+      },
+      "bulletpunch": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/venusaur/replace": {
+      "switch:Gholdengo": {
+        "q": 0.1111111111111111,
+        "n": 9
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "gholdengo/venusaur/act": {
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "thunderbolt": {
+        "q": -1,
+        "n": 4
+      },
+      "makeitrain": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "powergem": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "shadowball": {
+        "q": 0.14285714285714288,
+        "n": 21
+      },
+      "switch:Lucario": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "primarina/blastoise/replace": {
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/blastoise/act": {
+      "thunderbolt": {
+        "q": -0.16666666666666669,
+        "n": 24
+      },
+      "shadowball": {
+        "q": 0.5652173913043479,
+        "n": 23
+      },
+      "switch:Salamence": {
+        "q": 0.42857142857142855,
+        "n": 7
+      },
+      "powergem": {
+        "q": -0.27272727272727276,
+        "n": 11
+      },
+      "switch:Lucario": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 0.8,
+        "n": 10
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "makeitrain": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/mimikyubusted/act": {
+      "closecombat": {
+        "q": 0.09090909090909093,
+        "n": 11
+      },
+      "bulletpunch": {
+        "q": -0.09803921568627448,
+        "n": 51
+      },
+      "earthquake": {
+        "q": -0.1764705882352941,
+        "n": 17
+      },
+      "swordsdance": {
+        "q": 0.11111111111111108,
+        "n": 9
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -0.2,
+        "n": 5
+      }
+    },
+    "lucario/mimikyubusted/replace": {
+      "switch:Gholdengo": {
+        "q": -0.2727272727272727,
+        "n": 11
+      },
+      "switch:Dragapult": {
+        "q": 0.3846153846153846,
+        "n": 13
+      },
+      "switch:Primarina": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      }
+    },
+    "gholdengo/salamence/act": {
+      "thunderbolt": {
+        "q": -1,
+        "n": 7
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "makeitrain": {
+        "q": 0.20000000000000004,
+        "n": 15
+      },
+      "shadowball": {
+        "q": 2.7755575615628914e-17,
+        "n": 18
+      },
+      "powergem": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/latios/act": {
+      "phantomforce": {
+        "q": 1,
+        "n": 19
+      },
+      "dragondarts": {
+        "q": 1,
+        "n": 4
+      },
+      "uturn": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "dragapult/latiosmega/act": {
+      "phantomforce": {
+        "q": 0.8823529411764705,
+        "n": 17
+      },
+      "uturn": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/baxcalibur/replace": {
+      "switch:Lucario": {
+        "q": 0.7142857142857143,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "mimikyu/mimikyu/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "playrough": {
+        "q": -0.13636363636363633,
+        "n": 44
+      },
+      "swordsdance": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/mimikyubusted/act": {
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowclaw": {
+        "q": -0.14285714285714293,
+        "n": 56
+      },
+      "playrough": {
+        "q": -0.5,
+        "n": 8
+      },
+      "shadowsneak": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/mimikyubusted/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -0.33333333333333337,
+        "n": 12
+      },
+      "switch:Gholdengo": {
+        "q": -0.625,
+        "n": 16
+      },
+      "switch:Dragapult": {
+        "q": 2.7755575615628914e-17,
+        "n": 12
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "dragapult/dragapult/act": {
+      "dragondarts": {
+        "q": -0.5,
+        "n": 4
+      },
+      "phantomforce": {
+        "q": 0.3333333333333333,
+        "n": 21
+      },
+      "steelwing": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "uturn": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/charizardmegay/act": {
+      "surf": {
+        "q": -0.08333333333333334,
+        "n": 24
+      },
+      "moonblast": {
+        "q": 0,
+        "n": 4
+      },
+      "energyball": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "icebeam": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/mimikyu/act": {
+      "makeitrain": {
+        "q": -0.346938775510204,
+        "n": 49
+      },
+      "shadowball": {
+        "q": -0.6666666666666667,
+        "n": 18
+      },
+      "thunderbolt": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 3
+      },
+      "powergem": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/mimikyubusted/act": {
+      "makeitrain": {
+        "q": -0.3333333333333333,
+        "n": 48
+      },
+      "shadowball": {
+        "q": -0.4545454545454545,
+        "n": 44
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 6
+      },
+      "powergem": {
+        "q": -1,
+        "n": 3
+      },
+      "thunderbolt": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Dragapult": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 5
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "lucario/heatran/replace": {
+      "switch:Dragapult": {
+        "q": 0.3333333333333333,
+        "n": 9
+      },
+      "switch:Salamence": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/salamence/act": {
+      "swordsdance": {
+        "q": -1,
+        "n": 4
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      },
+      "playrough": {
+        "q": 0.22222222222222227,
+        "n": 18
+      }
+    },
+    "mimikyubusted/salamence/replace": {
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/dragapult/act": {
+      "dragonclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "doubleedge": {
+        "q": 0.12500000000000003,
+        "n": 16
+      },
+      "dragondance": {
+        "q": 0.42857142857142855,
+        "n": 7
+      }
+    },
+    "primarina/gardevoir/replace": {
+      "switch:Gholdengo": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": 0.4,
+        "n": 10
+      },
+      "switch:Lucario": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Salamence": {
+        "q": 0.4,
+        "n": 10
+      },
+      "switch:Dragapult": {
+        "q": 0.5555555555555556,
+        "n": 9
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/venusaur/act": {
+      "doubleedge": {
+        "q": 0,
+        "n": 2
+      },
+      "dragonclaw+mega": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge+mega": {
+        "q": 0.46666666666666673,
+        "n": 15
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/blastoise/act": {
+      "dragonclaw": {
+        "q": 0.5555555555555556,
+        "n": 27
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0,
+        "n": 4
+      },
+      "dragondance": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": 0.8181818181818182,
+        "n": 11
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/venusaur/act": {
+      "dragonclaw": {
+        "q": 0.5,
+        "n": 8
+      },
+      "dragondance": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": 1,
+        "n": 15
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/garchomp/replace": {
+      "switch:Primarina": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 7
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/gholdengo/act": {
+      "earthquake": {
+        "q": 0.20689655172413793,
+        "n": 58
+      },
+      "bulletpunch": {
+        "q": -0.4,
+        "n": 10
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "closecombat": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.33333333333333337,
+        "n": 6
+      }
+    },
+    "lucario/gholdengo/replace": {
+      "switch:Dragapult": {
+        "q": 0.75,
+        "n": 8
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/golisopod/act": {
+      "playrough": {
+        "q": 0,
+        "n": 2
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Gholdengo": {
+        "q": 0.4,
+        "n": 10
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/golisopod/act": {
+      "playrough": {
+        "q": 0.14285714285714288,
+        "n": 21
+      },
+      "shadowclaw": {
+        "q": -0.04761904761904762,
+        "n": 21
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/golisopod/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 8
+      },
+      "switch:Salamence": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence-Mega": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "primarina/golisopod/act": {
+      "moonblast": {
+        "q": 2.7755575615628914e-17,
+        "n": 12
+      },
+      "energyball": {
+        "q": 0.29999999999999993,
+        "n": 40
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "surf": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "icebeam": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/gardevoir/act": {
+      "doubleedge+mega": {
+        "q": -0.14285714285714282,
+        "n": 7
+      },
+      "dragondance": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "earthquake+mega": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "dragondance+mega": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "dragonclaw+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": 0.25,
+        "n": 16
+      },
+      "earthquake": {
+        "q": 0,
+        "n": 4
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/gardevoir/replace": {
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -0.6,
+        "n": 5
+      }
+    },
+    "lucario/charizard/act": {
+      "closecombat": {
+        "q": 1.3877787807814457e-17,
+        "n": 14
+      },
+      "switch:Salamence": {
+        "q": 0.5,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "bulletpunch": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/charizardmegay/replace": {
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/gholdengo/act": {
+      "shadowball": {
+        "q": -0.12195121951219515,
+        "n": 41
+      },
+      "thunderbolt": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "makeitrain": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 3
+      },
+      "powergem": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "primarina/latios/act": {
+      "moonblast": {
+        "q": 0.3913043478260869,
+        "n": 23
+      },
+      "icebeam": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/latiosmega/replace": {
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/latiosmega/act": {
+      "playrough": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "shadowclaw": {
+        "q": 1,
+        "n": 6
+      }
+    },
+    "dragapult/salamence/act": {
+      "dragondarts": {
+        "q": -0.33333333333333337,
+        "n": 15
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.1111111111111111,
+        "n": 9
+      },
+      "phantomforce": {
+        "q": -0.4285714285714286,
+        "n": 14
+      },
+      "steelwing": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 9
+      },
+      "uturn": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": 0.6,
+        "n": 5
+      }
+    },
+    "dragapult/salamencemega/replace": {
+      "switch:Gholdengo": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "switch:Salamence": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": -0.75,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/dragapult/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/dragonite/act": {
+      "dragonclaw+mega": {
+        "q": 0.14285714285714285,
+        "n": 14
+      },
+      "doubleedge": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "dragondance+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake+mega": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/venusaur/act": {
+      "shadowclaw": {
+        "q": 0.4444444444444444,
+        "n": 18
+      },
+      "playrough": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Salamence": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Dragapult": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Gholdengo": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "mimikyubusted/charizard/act": {
+      "shadowclaw": {
+        "q": 0,
+        "n": 2
+      },
+      "playrough": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": 0.6666666666666666,
+        "n": 12
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/charizardmegay/replace": {
+      "switch:Salamence": {
+        "q": 0.14285714285714282,
+        "n": 7
+      },
+      "switch:Gholdengo": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Salamence-Mega": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "salamence/charizardmegay/act": {
+      "earthquake+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "dragonclaw+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "doubleedge+mega": {
+        "q": 0.8181818181818182,
+        "n": 11
+      },
+      "earthquake": {
+        "q": 1,
+        "n": 1
+      },
+      "dragondance+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "dragondance": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/charizardmegay/act": {
+      "dragonclaw": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "doubleedge": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/charizardmegay/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "lucario/charizardmegay/act": {
+      "closecombat": {
+        "q": -0.6,
+        "n": 10
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 3
+      },
+      "bulletpunch": {
+        "q": -0.24999999999999994,
+        "n": 16
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/gholdengo/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "salamencemega/latios/act": {
+      "dragonclaw": {
+        "q": 0.6,
+        "n": 10
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyu/mimikyubusted/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "playrough": {
+        "q": -0.4,
+        "n": 30
+      },
+      "shadowsneak": {
+        "q": 0.19999999999999996,
+        "n": 10
+      },
+      "swordsdance": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/salamence/act": {
+      "playrough": {
+        "q": 0.09677419354838711,
+        "n": 31
+      },
+      "swordsdance": {
+        "q": -0.2,
+        "n": 5
+      },
+      "shadowclaw": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/salamencemega/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 6
+      },
+      "playrough": {
+        "q": -0.3846153846153846,
+        "n": 39
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/blastoise/act": {
+      "playrough": {
+        "q": 0.30000000000000004,
+        "n": 20
+      },
+      "shadowclaw": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": 0.42857142857142855,
+        "n": 14
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/blastoise/act": {
+      "switch:Lucario": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "playrough": {
+        "q": 0.24999999999999997,
+        "n": 24
+      },
+      "shadowclaw": {
+        "q": 0.5,
+        "n": 16
+      },
+      "shadowsneak": {
+        "q": -0.05263157894736842,
+        "n": 19
+      },
+      "switch:Dragapult": {
+        "q": 0.7777777777777778,
+        "n": 9
+      },
+      "swordsdance": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "primarina/kingambit/act": {
+      "moonblast": {
+        "q": 0.23636363636363636,
+        "n": 55
+      },
+      "switch:Dragapult": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "surf": {
+        "q": 0,
+        "n": 2
+      },
+      "energyball": {
+        "q": 0,
+        "n": 2
+      },
+      "icebeam": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "primarina/salamence/act": {
+      "icebeam": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "moonblast": {
+        "q": 0.04999999999999996,
+        "n": 40
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "energyball": {
+        "q": -1,
+        "n": 1
+      },
+      "surf": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/garchomp/replace": {
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/dragonite/act": {
+      "shadowsneak": {
+        "q": 0.5238095238095237,
+        "n": 21
+      },
+      "playrough": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "swordsdance": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "primarina/venusaur/replace": {
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "gholdengo/venusaur/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/salamencemega/replace": {
+      "switch:Dragapult": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "switch:Gholdengo": {
+        "q": -0.42857142857142855,
+        "n": 7
+      },
+      "switch:Mimikyu": {
+        "q": -0.75,
+        "n": 8
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -0.6363636363636364,
+        "n": 11
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "salamence/salamencemega/act": {
+      "dragonclaw+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": -0.5555555555555556,
+        "n": 18
+      },
+      "doubleedge+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": -1,
+        "n": 2
+      },
+      "dragondance+mega": {
+        "q": -0.2,
+        "n": 5
+      },
+      "earthquake+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "earthquake": {
+        "q": -0.5,
+        "n": 4
+      }
+    },
+    "lucario/mimikyu/act": {
+      "bulletpunch": {
+        "q": -0.3333333333333333,
+        "n": 15
+      },
+      "earthquake": {
+        "q": -0.02040816326530611,
+        "n": 49
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 4
+      },
+      "closecombat": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "dragapult/dragapult/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/dragapult/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "playrough": {
+        "q": 0.14285714285714288,
+        "n": 21
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/rotomwash/act": {
+      "playrough": {
+        "q": -0.3124999999999999,
+        "n": 32
+      },
+      "shadowclaw": {
+        "q": 0.11111111111111108,
+        "n": 9
+      },
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/kingambit/replace": {
+      "switch:Gholdengo": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "salamence/lucario/act": {
+      "earthquake+mega": {
+        "q": 0.30000000000000004,
+        "n": 20
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "salamencemega/lucario/act": {
+      "earthquake": {
+        "q": 0.4166666666666667,
+        "n": 24
+      },
+      "dragondance": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "doubleedge": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 2
+      },
+      "dragonclaw": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "gholdengo/mimikyubusted/replace": {
+      "switch:Lucario": {
+        "q": -0.6,
+        "n": 10
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 7
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/latios/act": {
+      "earthquake": {
+        "q": -0.2727272727272727,
+        "n": 11
+      },
+      "closecombat": {
+        "q": -1,
+        "n": 2
+      },
+      "bulletpunch": {
+        "q": -0.11111111111111108,
+        "n": 9
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/latiosmega/act": {
+      "earthquake": {
+        "q": -0.8333333333333334,
+        "n": 12
+      },
+      "closecombat": {
+        "q": -0.6,
+        "n": 5
+      },
+      "bulletpunch": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/latiosmega/replace": {
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/mimikyu/replace": {
+      "switch:Primarina": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "salamence/salamencemega/replace": {
+      "switch:Dragapult": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/kingambit/replace": {
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/kingambit/act": {
+      "doubleedge": {
+        "q": 0,
+        "n": 2
+      },
+      "earthquake+mega": {
+        "q": 0.3846153846153847,
+        "n": 26
+      },
+      "doubleedge+mega": {
+        "q": -0.5,
+        "n": 4
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw+mega": {
+        "q": 0,
+        "n": 2
+      },
+      "dragondance+mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/venusaur/replace": {
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/gholdengo/replace": {
+      "switch:Gholdengo": {
+        "q": -0.14285714285714282,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/latiosmega/replace": {
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "primarina/latiosmega/act": {
+      "moonblast": {
+        "q": -0.12500000000000006,
+        "n": 16
+      },
+      "icebeam": {
+        "q": -1,
+        "n": 2
+      },
+      "energyball": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/salamencemega/replace": {
+      "switch:Gholdengo": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Dragapult": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "lucario/lucario/act": {
+      "closecombat": {
+        "q": 0.1111111111111111,
+        "n": 9
+      },
+      "bulletpunch": {
+        "q": 0.6,
+        "n": 5
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 2
+      },
+      "earthquake": {
+        "q": 0.43999999999999995,
+        "n": 25
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/primarina/replace": {
+      "switch:Mimikyu": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": -0.4545454545454546,
+        "n": 11
+      },
+      "switch:Dragapult": {
+        "q": 0.2727272727272727,
+        "n": 22
+      },
+      "switch:Gholdengo": {
+        "q": -0.5,
+        "n": 8
+      },
+      "switch:Salamence": {
+        "q": -0.07692307692307696,
+        "n": 13
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -0.5,
+        "n": 4
+      }
+    },
+    "salamencemega/golisopod/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/lucario/replace": {
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/lucario/act": {
+      "phantomforce": {
+        "q": 0.7333333333333335,
+        "n": 15
+      },
+      "dragondarts": {
+        "q": 0.7000000000000002,
+        "n": 20
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "steelwing": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "uturn": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyu/latios/act": {
+      "playrough": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.5,
+        "n": 4
+      },
+      "shadowsneak": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "salamencemega/kingambit/act": {
+      "earthquake": {
+        "q": 0.21212121212121213,
+        "n": 33
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      },
+      "dragondance": {
+        "q": 0,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/baxcalibur/act": {
+      "playrough": {
+        "q": 0.375,
+        "n": 32
+      },
+      "shadowclaw": {
+        "q": 0.6666666666666667,
+        "n": 6
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "dragapult/mimikyu/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/golisopod/replace": {
+      "switch:Dragapult": {
+        "q": 0.11111111111111108,
+        "n": 9
+      },
+      "switch:Primarina": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/gholdengo/act": {
+      "playrough": {
+        "q": 0.3333333333333333,
+        "n": 9
+      },
+      "swordsdance": {
+        "q": -0.5,
+        "n": 4
+      },
+      "shadowclaw": {
+        "q": -1.3877787807814457e-17,
+        "n": 16
+      },
+      "shadowsneak": {
+        "q": 0.11999999999999997,
+        "n": 25
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/gholdengo/replace": {
+      "switch:Salamence": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/rotomwash/act": {
+      "doubleedge": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge+mega": {
+        "q": -0.3333333333333333,
+        "n": 27
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "dragondance+mega": {
+        "q": -1,
+        "n": 2
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "salamencemega/rotomwash/replace": {
+      "switch:Dragapult": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "switch:Gholdengo": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/salamencemega/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Dragapult": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "salamence/latios/act": {
+      "dragonclaw+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge+mega": {
+        "q": 0.33333333333333337,
+        "n": 6
+      }
+    },
+    "gholdengo/blastoise/replace": {
+      "switch:Dragapult": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyu/charizardmegay/act": {
+      "shadowclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "playrough": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": 0.07692307692307693,
+        "n": 13
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/charizardmegay/act": {
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowclaw": {
+        "q": -0.33333333333333337,
+        "n": 21
+      },
+      "playrough": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/salamencemega/act": {
+      "icebeam": {
+        "q": -1,
+        "n": 1
+      },
+      "moonblast": {
+        "q": -0.2571428571428571,
+        "n": 35
+      },
+      "surf": {
+        "q": -0.5,
+        "n": 4
+      },
+      "energyball": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/salamencemega/act": {
+      "dragonclaw": {
+        "q": -1,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": -0.1428571428571428,
+        "n": 14
+      },
+      "earthquake": {
+        "q": 0,
+        "n": 2
+      },
+      "dragondance": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyu/kingambit/act": {
+      "playrough": {
+        "q": 0.15789473684210525,
+        "n": 19
+      },
+      "shadowclaw": {
+        "q": -0.2,
+        "n": 5
+      },
+      "shadowsneak": {
+        "q": -0.5,
+        "n": 4
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/kingambit/act": {
+      "playrough": {
+        "q": -0.15789473684210525,
+        "n": 19
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "shadowsneak": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Gholdengo": {
+        "q": 0.75,
+        "n": 8
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Salamence-Mega": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/kingambit/replace": {
+      "switch:Primarina": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "salamence/rotomwash/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/dragonite/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyu/rotomwash/act": {
+      "playrough": {
+        "q": -0.27272727272727276,
+        "n": 11
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowclaw": {
+        "q": 0,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/mimikyu/act": {
+      "switch:Dragapult": {
+        "q": -0.5,
+        "n": 4
+      },
+      "shadowclaw": {
+        "q": -0.41935483870967744,
+        "n": 31
+      },
+      "playrough": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": -1,
+        "n": 2
+      },
+      "swordsdance": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "primarina/golisopod/replace": {
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "salamencemega/lucario/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "dragapult/latiosmega/replace": {
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/rotomwash/replace": {
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "mimikyubusted/blastoise/replace": {
+      "switch:Primarina": {
+        "q": 0.6666666666666666,
+        "n": 12
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "dragapult/lucario/replace": {
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/latiosmega/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "gholdengo/baxcalibur/replace": {
+      "switch:Primarina": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/mimikyu/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/lucario/act": {
+      "playrough": {
+        "q": 0,
+        "n": 2
+      },
+      "shadowclaw": {
+        "q": 0.6842105263157895,
+        "n": 19
+      },
+      "shadowsneak": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "swordsdance": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/lucario/replace": {
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "salamencemega/mimikyu/act": {
+      "earthquake": {
+        "q": -1,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": -4.85722573273506e-17,
+        "n": 20
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 3
+      },
+      "dragondance": {
+        "q": -0.09090909090909093,
+        "n": 11
+      },
+      "dragonclaw": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "lucario/dragapult/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Gholdengo": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "salamencemega/charizard/act": {
+      "earthquake": {
+        "q": 0,
+        "n": 2
+      },
+      "dragonclaw": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "doubleedge": {
+        "q": 1,
+        "n": 14
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyu/lucario/act": {
+      "playrough": {
+        "q": 0.7142857142857143,
+        "n": 14
+      },
+      "shadowclaw": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/latiosmega/act": {
+      "playrough": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowclaw": {
+        "q": 0.6,
+        "n": 10
+      }
+    },
+    "mimikyubusted/latiosmega/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/baxcalibur/act": {
+      "dragonclaw+mega": {
+        "q": 0.4193548387096773,
+        "n": 31
+      },
+      "dragondance+mega": {
+        "q": -1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "doubleedge": {
+        "q": -1,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -1,
+        "n": 1
+      },
+      "doubleedge+mega": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "salamencemega/kingambit/replace": {
+      "switch:Primarina": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/charizard/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "mimikyu/charizard/act": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowclaw": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "swordsdance": {
+        "q": 1,
+        "n": 5
+      },
+      "shadowsneak": {
+        "q": 0,
+        "n": 4
+      }
+    },
+    "gholdengo/gardevoir/replace": {
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "gholdengo/charizard/act": {
+      "powergem": {
+        "q": -1,
+        "n": 1
+      },
+      "shadowball": {
+        "q": 0.3333333333333333,
+        "n": 15
+      },
+      "thunderbolt": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "gholdengo/charizardmegay/replace": {
+      "switch:Primarina": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.6,
+        "n": 5
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/latiosmega/act": {
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/dragapult/replace": {
+      "switch:Primarina": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/lucario/replace": {
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/dragonite/act": {
+      "dragonclaw": {
+        "q": 0.37499999999999994,
+        "n": 16
+      },
+      "doubleedge": {
+        "q": -1,
+        "n": 2
+      },
+      "dragondance": {
+        "q": -1,
+        "n": 2
+      },
+      "earthquake": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "mimikyubusted/baxcalibur/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/primarina/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -0.6,
+        "n": 5
+      }
+    },
+    "dragapult/kingambit/replace": {
+      "switch:Primarina": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/gardevoir/replace": {
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "gholdengo/dragonite/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/charizard/act": {
+      "doubleedge+mega": {
+        "q": 0.8461538461538461,
+        "n": 13
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/dragonite/replace": {
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/rotomwash/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -0.27272727272727276,
+        "n": 11
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 5
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/mimikyubusted/replace": {
+      "switch:Gholdengo": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "mimikyubusted/mimikyu/replace": {
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/charizardmegay/replace": {
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "dragapult/blastoise/replace": {
+      "switch:Salamence": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Gholdengo": {
+        "q": 0.7142857142857143,
+        "n": 7
+      },
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/venusaur/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/golisopod/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "gholdengo/latiosmega/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "mimikyubusted/charizard/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/gholdengo/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "lucario/salamence/replace": {
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "mimikyubusted/latios/act": {
+      "playrough": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "shadowclaw": {
+        "q": 0.33333333333333337,
+        "n": 3
+      }
+    },
+    "gholdengo/charizard/replace": {
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/heatran/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/mimikyu/replace": {
+      "switch:Gholdengo": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Mimikyu": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Salamence": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gholdengo/salamence/replace": {
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "dragapult/venusaur/replace": {
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu-Busted": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Salamence-Mega": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/baxcalibur/replace": {
+      "switch:Salamence": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Mimikyu-Busted": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/venusaur/replace": {
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "lucario/latios/replace": {
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamencemega/mimikyu/replace": {
+      "switch:Primarina": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Mimikyu": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "salamence/baxcalibur/replace": {
+      "switch:Primarina": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Mimikyu": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "primarina/salamence/replace": {
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/blastoise/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Primarina": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "salamence/latiosmega/act": {
+      "dragonclaw": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "doubleedge": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/charizardmegay/replace": {
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/salamence/replace": {
+      "switch:Dragapult": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/dragonite/replace": {
+      "switch:Dragapult": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamence/dragapult/replace": {
+      "switch:Mimikyu": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "salamencemega/latios/replace": {
+      "switch:Gholdengo": {
+        "q": 1,
+        "n": 1
+      }
+    }
+  },
+  "weights": [
+    0.17880392200024753,
+    0.5450144247331766,
+    0.6715858118117175,
+    -0.01609378076955053,
+    0.1306944010878209,
+    0.06850542256764613,
+    0.036029488670497344,
+    0.41149531242530024,
+    -0.05788802863604577,
+    0.14341938248798627,
+    0.19223137145847527,
+    -0.08993942724788981,
+    0.027903594992187242,
+    0.17822410085096677,
+    -0.1779539728682422,
+    0.2073772171181174,
+    -0.11698529420910915,
+    0.22422530187557865,
+    0.26998290122603547,
+    0.13642369287605166,
+    0.22440148220607029,
+    0.007579094048669564,
+    -0.028377797067277073,
+    -0.11285124840128667,
+    -0.029322233440677734,
+    0.545830681422121,
+    -0.06951454275777286
+  ]
+}

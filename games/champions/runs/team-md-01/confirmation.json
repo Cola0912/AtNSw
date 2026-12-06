@@ -1,0 +1,13 @@
+{
+  "seed": 740000,
+  "adopted": "sun",
+  "wins": 421,
+  "draws": 0,
+  "games": 640,
+  "winsPerOpponent": [
+    94,
+    136,
+    88,
+    103
+  ]
+}

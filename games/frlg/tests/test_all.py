@@ -1,0 +1,781 @@
+"""自動テスト（unittest）。実行: python -m unittest discover -s tests -v
+前提: scripts/build_database.py と scripts/render_maps.py を実行済みであること"""
+import json
+import sqlite3
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from common.paths import DB_PATH, PROCESSED, MAPS_IMG, TEMPLATES, PFR  # noqa: E402
+from navigation.world import World, MapData, DIR_SOUTH, DIR_NORTH  # noqa: E402
+from navigation.pathfind import (Planner, State, Caps, Options, Costs, find_route, find_path_in_map,  # noqa: E402
+                                 elevation_mismatch, update_elevation, elevations_compatible)
+
+_W = None
+
+
+def world():
+    global _W
+    if _W is None:
+        _W = World()
+    return _W
+
+
+# ---------------- データ取得・解析 ----------------
+class TestParsing(unittest.TestCase):
+    def test_all_maps_parsed(self):
+        from parsers.maps import load_maps, list_map_dirs
+        maps = load_maps()
+        self.assertEqual(len(maps), len(list_map_dirs()))
+        self.assertEqual(len(maps), 425)
+        self.assertFalse([m for m in maps.values() if m.errors])
+
+    def test_mapbin_bitfields(self):
+        from parsers.maps import Layout
+        lay = Layout("x", "x", 2, 1, "a", "b", "", "", 2, 2)
+        lay.grid = np.array([[0x3C05, 0xF3FF]], np.uint16)
+        self.assertEqual(lay.metatile.tolist(), [[5, 1023]])
+        self.assertEqual(lay.collision.tolist(), [[3, 0]])
+        self.assertEqual(lay.elevation.tolist(), [[3, 15]])
+
+    def test_tilesets_no_errors(self):
+        from parsers.tilesets import load_tilesets
+        ts = load_tilesets()
+        self.assertEqual(len(ts), 68)
+        self.assertFalse({k: v.errors for k, v in ts.items() if v.errors})
+
+    def test_attr_decode(self):
+        from parsers.tilesets import decode_attr
+        a = (2 << 29) | (1 << 24) | (2 << 9) | 0x15
+        self.assertEqual(decode_attr(a, "behavior"), 0x15)
+        self.assertEqual(decode_attr(a, "terrain"), 2)
+        self.assertEqual(decode_attr(a, "encounter_type"), 1)
+        self.assertEqual(decode_attr(a, "layer_type"), 2)
+
+    def test_behavior_categories(self):
+        from parsers.behaviors import load_behavior_constants, load_behavior_functions, build_categories
+        c = load_behavior_constants()
+        cats, unresolved = build_categories(load_behavior_functions(), c)
+        self.assertEqual(unresolved, [])
+        self.assertIn(c["MB_TALL_GRASS"], cats["tall_grass"])
+        self.assertEqual(cats["escalator"], {c["MB_UP_ESCALATOR"], c["MB_DOWN_ESCALATOR"]} |
+                         set(range(c["MB_UP_ESCALATOR"], c["MB_DOWN_ESCALATOR"] + 1)))
+
+
+# ---------------- DB ----------------
+class TestDatabase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.con = sqlite3.connect(DB_PATH)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.con.close()
+
+    def q(self, sql, *a):
+        return self.con.execute(sql, a).fetchall()
+
+    def test_tables(self):
+        names = {r[0] for r in self.q("SELECT name FROM sqlite_master WHERE type='table'")}
+        for t in ("maps", "map_tiles", "map_connections", "warps", "npcs", "trainers", "events", "event_flags",
+                  "items", "hidden_items", "tilesets", "metatile_behaviors", "wild_encounters", "source_metadata",
+                  "game_versions"):
+            self.assertIn(t, names)
+
+    def test_counts(self):
+        self.assertEqual(self.q("SELECT count(*) FROM maps")[0][0], 425)
+        tiles = self.q("SELECT sum(width*height) FROM maps")[0][0]
+        self.assertEqual(self.q("SELECT count(*) FROM map_tiles")[0][0], tiles)
+
+    def test_tile_values(self):
+        self.assertEqual(self.q("SELECT count(*) FROM map_tiles WHERE metatile_id >= 1024 OR collision > 3 OR elevation > 15")[0][0], 0)
+        self.assertEqual(self.q("SELECT count(*) FROM map_tiles WHERE behavior < 0")[0][0], 0)
+
+    def test_warps_resolved_or_dynamic(self):
+        bad = self.q("SELECT map_id, warp_id, dest_map FROM warps WHERE resolved=0 AND dest_map != 'MAP_DYNAMIC'")
+        self.assertEqual(bad, [])
+
+    def test_warp_dest_inside(self):
+        bad = self.q("""SELECT w.map_id, w.warp_id FROM warps w JOIN maps m ON m.map_id = w.dest_map
+                        WHERE w.resolved=1 AND (w.dest_x >= m.width OR w.dest_y >= m.height OR w.dest_x < 0 OR w.dest_y < 0)""")
+        self.assertEqual(bad, [])
+
+    def test_connections_dest_exist(self):
+        self.assertEqual(self.q("SELECT count(*) FROM map_connections WHERE dest_map NOT IN (SELECT map_id FROM maps)")[0][0], 0)
+
+    def test_source_metadata(self):
+        meta = dict(self.q("SELECT key, value FROM source_metadata"))
+        self.assertIn("commit", meta)
+        self.assertEqual(len(meta["commit"]), 40)
+
+    def test_npz_matches_db(self):
+        for mid, w, h in self.q("SELECT map_id, width, height FROM maps LIMIT 40"):
+            d = np.load(PROCESSED / "npy" / f"{mid}.npz")
+            self.assertEqual(d["metatile"].shape, (h, w))
+
+    def test_pallet_town_known_values(self):
+        # map.json の warp_events と一致すること（data/maps/PalletTown/map.json）
+        j = json.loads((PFR / "data/maps/PalletTown/map.json").read_text(encoding="utf-8"))
+        rows = self.q("SELECT x, y, dest_map FROM warps WHERE map_id='MAP_PALLET_TOWN' ORDER BY warp_id")
+        self.assertEqual(rows, [(e["x"], e["y"], e["dest_map"]) for e in j["warp_events"]])
+
+    def test_encounter_versions(self):
+        vers = {r[0] for r in self.q("SELECT DISTINCT version FROM wild_encounters")}
+        self.assertEqual(vers, {"FIRERED", "LEAFGREEN"})   # base_label 接尾辞 _FireRed/_LeafGreen を大文字化して格納
+
+
+# ---------------- 画像 ----------------
+class TestRendering(unittest.TestCase):
+    def test_render_size_and_determinism(self):
+        from parsers.maps import load_maps
+        from parsers.tilesets import load_tilesets
+        from rendering.render import MetatileRenderer
+        maps = load_maps()
+        mr = MetatileRenderer(load_tilesets())
+        lay = maps["MAP_PALLET_TOWN"].layout
+        a, miss = mr.render_layout(lay)
+        b, _ = MetatileRenderer(load_tilesets()).render_layout(lay)
+        self.assertEqual(a.shape, (lay.height * 16, lay.width * 16, 3))
+        self.assertEqual(miss, 0)
+        self.assertTrue(np.array_equal(a, b))
+
+    def test_template_equals_terrain(self):
+        import cv2
+        t = cv2.imread(str(TEMPLATES / "MAP_PALLET_TOWN.png"))
+        r = cv2.imread(str(MAPS_IMG / "MAP_PALLET_TOWN" / "terrain.png"))
+        self.assertTrue(np.array_equal(t, r))
+
+    def test_all_kinds_exist(self):
+        from rendering.render import KINDS
+        for k in KINDS:
+            self.assertTrue((MAPS_IMG / "MAP_VIRIDIAN_FOREST" / f"{k}.png").exists(), k)
+        self.assertEqual(len(list(TEMPLATES.glob("*.png"))), 425)
+
+
+# ---------------- 移動規則（合成マップ） ----------------
+def synth(w, mid, rows, beh=None, elev=3, terrain=None, conns=None):
+    """rows: 文字列リスト。'#'=衝突, '.'=通行可"""
+    h, wd = len(rows), len(rows[0])
+    col = np.array([[1 if c == "#" else 0 for c in r] for r in rows], np.int16)
+    el = np.full((h, wd), elev, np.int16) if np.isscalar(elev) else np.array(elev, np.int16)
+    b = np.zeros((h, wd), np.int32) if beh is None else np.array(beh, np.int32)
+    te = np.zeros((h, wd), np.int16) if terrain is None else np.array(terrain, np.int16)
+    m = MapData(mid, wd, h, col, el, b, te, np.zeros((h, wd), np.int16),
+                {"map_id": mid, "allow_running": 1})
+    m.connections = conns or {}
+    w.maps[mid] = m
+    return m
+
+
+class TestRules(unittest.TestCase):
+    def setUp(self):
+        self.w = world()
+        self.bv = self.w.bvals
+        self._added = []
+
+    def tearDown(self):
+        for k in self._added:
+            self.w.maps.pop(k, None)
+
+    def mk(self, mid, *a, **k):
+        self._added.append(mid)
+        return synth(self.w, mid, *a, **k)
+
+    def moves(self, s, caps=None, opts=None):
+        p = Planner(self.w, Costs(), caps or Caps(), opts or Options(ignore_trainers=True))
+        return {(st.direction, st.action): ns for ns, st in p.neighbors(s)}
+
+    def test_elevation_functions(self):
+        self.assertFalse(elevation_mismatch(0, 4))
+        self.assertFalse(elevation_mismatch(3, 0))
+        self.assertFalse(elevation_mismatch(3, 15))
+        self.assertTrue(elevation_mismatch(3, 4))
+        self.assertEqual(update_elevation(3, 3, 15), 3)
+        self.assertEqual(update_elevation(3, 15, 4), 3)
+        self.assertEqual(update_elevation(3, 3, 4), 4)
+        self.assertTrue(elevations_compatible(0, 5))
+        self.assertFalse(elevations_compatible(3, 4))
+
+    def test_wall_blocks(self):
+        self.mk("T_WALL", ["...", ".#.", "..."])
+        mv = self.moves(State("T_WALL", 1, 0, 3, False))
+        self.assertNotIn(("DOWN", "walk"), mv)
+        self.assertIn(("LEFT", "walk"), mv)
+
+    def test_directional_block(self):
+        beh = [[0] * 3 for _ in range(3)]
+        beh[1][1] = self.bv["MB_IMPASSABLE_SOUTH"]  # IsSouthBlocked
+        self.mk("T_DIR", ["...", "...", "..."], beh)
+        # 南ブロックのマスから南へは出られない
+        self.assertNotIn(("DOWN", "walk"), self.moves(State("T_DIR", 1, 1, 3, False)))
+        # 南から北向きにそのマスへ入るのも不可（進入先が IsSouthBlocked）
+        self.assertNotIn(("UP", "walk"), self.moves(State("T_DIR", 1, 2, 3, False)))
+        # 北から南向きに入るのは可
+        self.assertIn(("DOWN", "walk"), self.moves(State("T_DIR", 1, 0, 3, False)))
+
+    def test_elevation_mismatch_blocks(self):
+        self.mk("T_EL", ["...", "..."], elev=[[3, 4, 3], [3, 3, 3]])
+        mv = self.moves(State("T_EL", 0, 0, 3, False))
+        self.assertNotIn(("RIGHT", "walk"), mv)
+        self.assertIn(("DOWN", "walk"), mv)
+
+    def test_ledge(self):
+        # 実データの段差マスは衝突ビット1（MB_JUMP_* 全1042マス）。段差判定は衝突判定より先
+        beh = [[0] * 3 for _ in range(4)]
+        beh[1][1] = self.bv["MB_JUMP_SOUTH"]
+        self.mk("T_LEDGE", ["...", ".#.", "...", "..."], beh)
+        mv = self.moves(State("T_LEDGE", 1, 0, 3, False))
+        self.assertEqual((mv[("DOWN", "ledge")].x, mv[("DOWN", "ledge")].y), (1, 2))
+        mv = self.moves(State("T_LEDGE", 1, 2, 3, False))
+        self.assertNotIn(("UP", "walk"), mv)
+        self.assertNotIn(("UP", "ledge"), mv)
+
+    def test_surf_start_and_stop(self):
+        water = self.bv["MB_POND_WATER"]
+        beh = [[0, water, water, 0]]
+        self.mk("T_SURF", ["...."], beh, elev=[[3, 1, 1, 3]], terrain=[[0, 2, 2, 0]])
+        self.assertNotIn(("RIGHT", "surf_start"), self.moves(State("T_SURF", 0, 0, 3, False)))
+        mv = self.moves(State("T_SURF", 0, 0, 3, False), caps=Caps(surf=True))
+        ns = mv[("RIGHT", "surf_start")]
+        self.assertTrue(ns.surf)
+        self.assertEqual(ns.elev, 1)
+        mv = self.moves(State("T_SURF", 2, 0, 1, True), caps=Caps(surf=True))
+        self.assertFalse(mv[("RIGHT", "surf_stop")].surf)
+
+    def test_connection(self):
+        from navigation.world import DIR_EAST, DIR_WEST
+        # 右接続 offset=-1: 接続先は自マップに対して y=-1 の位置（dest_y = y - offset）
+        self.mk("T_A", ["...", "..."], conns={DIR_EAST: [("T_B", -1)]})
+        self.mk("T_B", ["..", "..", ".."], conns={DIR_WEST: [("T_A", 1)]})
+        ns = self.moves(State("T_A", 2, 0, 3, False))[("RIGHT", "connection")]
+        self.assertEqual((ns.map_id, ns.x, ns.y), ("T_B", 0, 1))
+        back = self.moves(State("T_B", 0, 1, 3, False))[("LEFT", "connection")]
+        self.assertEqual((back.map_id, back.x, back.y), ("T_A", 2, 0))
+        # 接続の無い方向は境界扱いで通行不可
+        self.assertNotIn(("UP", "connection"), self.moves(State("T_A", 1, 0, 3, False)))
+
+    def test_npc_blocks_and_cut(self):
+        m = self.mk("T_NPC", ["...", "..."])
+        m.npcs = [{"npc_index": 0, "x": 1, "y": 0, "elevation": 3, "graphics_id": "OBJ_EVENT_GFX_CUT_TREE",
+                   "flag": "FLAG_TEMP_1", "movement_type": "MOVEMENT_TYPE_FACE_DOWN",
+                   "movement_range_x": 0, "movement_range_y": 0}]
+        self.assertNotIn(("RIGHT", "walk"), self.moves(State("T_NPC", 0, 0, 3, False)))
+        self.assertIn(("RIGHT", "cut"), self.moves(State("T_NPC", 0, 0, 3, False), caps=Caps(cut=True)))
+        self.assertIn(("RIGHT", "walk"), self.moves(State("T_NPC", 0, 0, 3, False),
+                                                    opts=Options(npc_policy="block_unflagged", ignore_trainers=True)))
+
+
+class TestRouting(unittest.TestCase):
+    def test_home_to_pewter_center(self):
+        w = world()
+        r = find_route(w, State("MAP_PALLET_TOWN_PLAYERS_HOUSE_2F", 4, 6, 3, False), "MAP_PEWTER_CITY_POKEMON_CENTER_1F")
+        self.assertTrue(r["found"])
+        self.assertEqual(r["maps"][0], "MAP_PALLET_TOWN_PLAYERS_HOUSE_2F")
+        self.assertEqual(r["maps"][-1], "MAP_PEWTER_CITY_POKEMON_CENTER_1F")
+        for m in ("MAP_PALLET_TOWN", "MAP_ROUTE1", "MAP_VIRIDIAN_CITY", "MAP_VIRIDIAN_FOREST", "MAP_PEWTER_CITY"):
+            self.assertIn(m, r["maps"])
+        acts = [s["action"] for s in r["steps"]]
+        self.assertIn("warp_stair", acts)
+        self.assertIn("warp_arrow", acts)
+        self.assertIn("warp_door", acts)
+        # 扉の自動1歩: マサラ到着は (6,8)
+        arr = [s for s in r["steps"] if s["action"] == "warp_arrow"][0]
+        self.assertEqual((arr["map_id"], arr["x"], arr["y"]), ("MAP_PALLET_TOWN", 6, 8))
+
+    def test_route_steps_are_contiguous(self):
+        w = world()
+        r = find_route(w, State("MAP_PALLET_TOWN", 6, 8, 3, False), "MAP_VIRIDIAN_CITY")
+        prev = (r["start"]["map_id"], r["start"]["x"], r["start"]["y"])
+        for s in r["steps"]:
+            if s["action"] in ("walk", "surf"):
+                self.assertEqual(s["map_id"], prev[0])
+                self.assertEqual(abs(s["x"] - prev[1]) + abs(s["y"] - prev[2]), 1)
+            prev = (s["map_id"], s["x"], s["y"])
+
+    def test_oak_trigger_blocks_when_var_known(self):
+        w = world()
+        r = find_route(w, State("MAP_PALLET_TOWN", 6, 8, 3, False), "MAP_ROUTE1",
+                       opts=Options(vars={"VAR_MAP_SCENE_PALLET_TOWN_OAK": 0}))
+        self.assertFalse(r["found"])
+
+    def test_in_map_astar_optimal_open_field(self):
+        w = world()
+        m = w.maps["MAP_PALLET_TOWN"]
+        r = find_path_in_map(w, "MAP_PALLET_TOWN", (6, 8), (10, 10), costs=Costs(encounter=0, npc_wander=0))
+        self.assertTrue(r["found"])
+        self.assertEqual(r["num_steps"], 6)   # 障害物のない区間はマンハッタン距離
+        self.assertEqual(m.collision[10, 10], 0)
+
+    def test_blocking_npc_diagnosis(self):
+        # お月見山B2F: 化石（FLAG_HIDE_DOME_FOSSIL）が通路をふさぐ。非表示扱いにすれば通れる
+        w = world()
+        st = State("MAP_MT_MOON_1F", 18, 36, 3, False)
+        r = find_route(w, st, "MAP_ROUTE4", (32, 7))
+        self.assertFalse(r["found"])
+        cands = r["blocking_npc_candidates"]
+        self.assertEqual([(c["map"], c["flag"]) for c in cands], [("MAP_MT_MOON_B2F", "FLAG_HIDE_DOME_FOSSIL")])
+        r2 = find_route(w, st, "MAP_ROUTE4", (32, 7), opts=Options(hidden_npcs={(c["map"], c["npc_index"]) for c in cands}))
+        self.assertTrue(r2["found"])
+
+    def test_unreachable(self):
+        w = world()
+        r = find_path_in_map(w, "MAP_PALLET_TOWN", (6, 8), (0, 0))   # 木（衝突）マス
+        self.assertFalse(r["found"])
+
+
+# ---------------- スクリプト解析・NPC関係・ゲーム状態 ----------------
+class TestRelations(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.con = sqlite3.connect(DB_PATH)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.con.close()
+
+    def q1(self, sql, *a):
+        return self.con.execute(sql, a).fetchone()
+
+    def test_all_npc_scripts_resolved(self):
+        n_script, n_found = self.q1("""SELECT count(*), sum(script IN (SELECT label FROM scripts))
+                                       FROM npc_relations WHERE script IS NOT NULL""")
+        self.assertEqual(n_script, n_found)
+
+    def test_initial_flags_from_source(self):
+        flags = {r[0] for r in self.con.execute("SELECT flag FROM initial_flags")}
+        self.assertIn("FLAG_HIDE_OAK_IN_PALLET_TOWN", flags)
+        self.assertIn("FLAG_HIDE_OAK_IN_HIS_LAB", flags)
+        hidden, = self.q1("SELECT initially_hidden FROM npc_relations WHERE map_id='MAP_PALLET_TOWN' AND npc_index=2")
+        self.assertEqual(hidden, 1)
+
+    def test_fossil_removeobject_sets_both_flags(self):
+        eff = json.loads(self.q1("SELECT effects FROM npc_relations WHERE map_id='MAP_MT_MOON_B2F' AND npc_index=0")[0])
+        self.assertEqual(sorted(eff["flags_set_by_removeobject"]), ["FLAG_HIDE_DOME_FOSSIL", "FLAG_HIDE_HELIX_FOSSIL"])
+        self.assertIn("ITEM_DOME_FOSSIL", eff["items_given"])
+
+    def test_trainer_ids(self):
+        t, = self.q1("""SELECT r.trainers FROM npc_relations r JOIN npcs n USING(map_id, npc_index)
+                        WHERE map_id='MAP_VIRIDIAN_FOREST' AND n.script='ViridianForest_EventScript_Rick'""")
+        self.assertEqual(json.loads(t), ["TRAINER_BUG_CATCHER_RICK"])
+
+    def test_cut_tree_removes_itself(self):
+        eff = json.loads(self.q1("SELECT effects FROM npc_relations WHERE map_id='MAP_ROUTE2' AND npc_index=2")[0])
+        self.assertEqual(eff["flags_set_by_removeobject"], ["FLAG_TEMP_15"])
+
+    def test_new_game_blocked_by_oak_trigger(self):
+        from navigation.gamestate import GameState
+        w = world()
+        gs = GameState.new_game()
+        st = State("MAP_PALLET_TOWN_PLAYERS_HOUSE_2F", 4, 6, 3, False)
+        r = find_route(w, st, "MAP_ROUTE1", opts=Options(npc_policy="state", game_state=gs))
+        self.assertFalse(r["found"])
+        self.assertTrue(any(c["script"].startswith("PalletTown_EventScript_OakTrigger") for c in r["blocking_coord_events"]))
+        gs.vars["VAR_MAP_SCENE_PALLET_TOWN_OAK"] = 3
+        r = find_route(w, st, "MAP_ROUTE1", opts=Options(npc_policy="state", game_state=gs))
+        self.assertTrue(r["found"])
+
+    def test_gamestate_apply_effects(self):
+        from navigation.gamestate import GameState
+        gs = GameState.new_game()
+        self.assertFalse(gs.npc_visible("FLAG_HIDE_OAK_IN_PALLET_TOWN"))
+        self.assertTrue(gs.npc_visible("FLAG_TEMP_15"))
+        self.assertIsNone(gs.var("VAR_TEMP_2"))
+        self.assertEqual(gs.var("VAR_MAP_SCENE_PALLET_TOWN_OAK"), 0)
+        gs.apply_effects({"flags_set_by_removeobject": ["FLAG_HIDE_DOME_FOSSIL"], "vars_set": ["VAR_X=2", "VAR_Y=LOCALID_Z"],
+                          "trainers": ["TRAINER_A"]})
+        self.assertFalse(gs.npc_visible("FLAG_HIDE_DOME_FOSSIL"))
+        self.assertEqual(gs.var("VAR_X"), 2)
+        self.assertIsNone(gs.var("VAR_Y"))   # 数値化できない値は不明（UNKNOWN）扱い
+        self.assertIn("TRAINER_A", gs.defeated_trainers)
+        self.assertEqual(GameState.from_json(gs.to_json()).flags, gs.flags)
+
+
+class TestFieldSim(unittest.TestCase):
+    """フィールド再生（simulation.fieldsim）: pokefirered のスクリプトを条件付きで実行する"""
+    @classmethod
+    def setUpClass(cls):
+        from parsers.scripts import parse_scripts
+        from parsers.constants import load_constants
+        cls.labels = parse_scripts()
+        cls.consts = load_constants()
+
+    def sim(self, **kw):
+        from simulation.fieldsim import Sim
+        return Sim(world(), labels=self.labels, consts=dict(self.consts), **kw)
+
+    def test_constants(self):
+        c = self.consts
+        self.assertEqual((c["TRUE"], c["FALSE"], c["DIR_NORTH"], c["MALE"]), (1, 0, 2, 0))
+        self.assertEqual(c["VAR_RESULT"], 0x800D)
+        self.assertEqual(c["LOCALID_PLAYER"], 255)
+
+    def test_oak_trigger_takes_player_to_lab(self):
+        s = self.sim()
+        s.enter_map(State("MAP_PALLET_TOWN", 12, 2, 3, False), via="warp")
+        r, info = s.walk(DIR_NORTH)          # (12,1) は VAR_MAP_SCENE_PALLET_TOWN_OAK==0 で起動する座標イベント
+        self.assertEqual(r, "event")
+        self.assertEqual(info["script"], "PalletTown_EventScript_OakTriggerLeft")
+        self.assertEqual(s.state.map_id, "MAP_PALLET_TOWN_PROFESSOR_OAKS_LAB")
+        self.assertEqual(s.gs.var("VAR_MAP_SCENE_PALLET_TOWN_OAK"), 1)
+        self.assertIn("FLAG_HIDE_OAK_IN_PALLET_TOWN", s.gs.flags)
+        # 研究所の ON_FRAME（御三家選びの場面）まで実行され、博士の前まで歩かされている
+        self.assertTrue(any(e.get("kind") == "MAP_SCRIPT_ON_FRAME_TABLE" for e in s.log))
+        self.assertLess(s.state.y, 12)
+
+    def test_yesno_is_unknown_without_answer(self):
+        s = self.sim()
+        s.gs.vars["VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB"] = 2
+        s.enter_map(State("MAP_PALLET_TOWN_PROFESSOR_OAKS_LAB", 10, 5, 3, False), via="connection")
+        s.facing = DIR_NORTH
+        kind, info = s.press_a()
+        self.assertEqual(kind, "npc")
+        self.assertEqual(info["status"], "uncertain")     # はい/いいえ を推測しない
+        s2 = self.sim(yesno_default=1)
+        s2.gs.vars["VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB"] = 2
+        s2.enter_map(State("MAP_PALLET_TOWN_PROFESSOR_OAKS_LAB", 10, 5, 3, False), via="connection")
+        s2.facing = DIR_NORTH
+        kind, info = s2.press_a()
+        self.assertEqual(info["status"], "ok")
+        self.assertIn("FLAG_HIDE_CHARMANDER_BALL", s2.gs.flags)
+        self.assertEqual(s2.gs.var("VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB"), 3)
+
+    def test_item_ball_sets_flag_and_disappears(self):
+        s = self.sim()
+        s.enter_map(State("MAP_VIRIDIAN_CITY", 16, 5, 3, False), via="connection")
+        s.facing = 4   # 東
+        kind, info = s.press_a()
+        self.assertEqual(kind, "npc")
+        self.assertIn("FLAG_HIDE_VIRIDIAN_CITY_POTION", s.gs.flags)
+        self.assertNotIn((17, 5), s.objects_at("MAP_VIRIDIAN_CITY"))
+
+    def test_trainer_sight(self):
+        s = self.sim()
+        s.enter_map(State("MAP_VIRIDIAN_FOREST", 44, 45, 3, False), via="connection")
+        r = s._after_step()   # むしとりしょうねん（47,45 左向き・視線5）の視線上
+        self.assertIsNotNone(r)
+        self.assertEqual(r[0], "trainer")
+        self.assertIn("TRAINER_BUG_CATCHER_RICK", s.gs.defeated_trainers)
+        self.assertEqual(s.dyn_pos[2], (45, 45))   # 目の前まで歩いてくる
+
+    def test_walk_into_sign(self):
+        s = self.sim()
+        s.enter_map(State("MAP_ROUTE1", 9, 30, 3, False), via="connection")
+        r, info = s.walk(DIR_SOUTH)   # 正面 (9,31) が MB_SIGNPOST
+        self.assertEqual(r, "sign")
+        self.assertEqual((s.state.x, s.state.y), (9, 30))
+
+    def test_story_replay_if_available(self):
+        """ジュナリ氏スクリプトから抽出した操作列がローカルにある場合だけ（頒布しないデータのため）"""
+        p = ROOT / "data" / "story_replay" / "actions.json"
+        if not p.exists():
+            self.skipTest("data/story_replay/actions.json が無い")
+        from simulation.replay import Replayer
+        d = json.loads(p.read_text(encoding="utf-8"))
+        rp = Replayer(world(), self.sim(yesno_default=1))
+        res = rp.run(d["stories"], [f"story{i}" for i in range(6)])
+        self.assertIsNone(res["lost"])
+        self.assertEqual(res["final"][0], "MAP_ROUTE4")      # おつきみやま前のポケモンセンターを出たところ
+        per = res["label_check"]["per_stage"]
+        self.assertTrue(all(v["ok"] == v["total"] for v in per.values()), per)
+
+
+class TestOCR(unittest.TestCase):
+    """画面の文字の読み取り（字形は pokefirered のフォント画像。実機の撮影は手元にあるときだけ）"""
+    from common.paths import WORK
+
+    def frame(self, name):
+        import cv2
+        p = self.WORK / name
+        if not p.exists():
+            self.skipTest(f"{p} が無い")
+        return cv2.imread(str(p))
+
+    def test_real_dialog_female_font(self):
+        from recognition import ocr
+        t, s, lines = ocr.read_text(self.frame("pc_yesno.png"), "dialog")
+        self.assertEqual(t, "ここでは ポケモンの\nたいりょく かいふくを いたします")
+        self.assertEqual(lines[0]["font"], "female")
+
+    def test_real_battle_text(self):
+        from recognition import ocr
+        t, s, _ = ocr.read_text(self.frame("battle_log/220318.png"), "battle")
+        self.assertEqual(t, "あいての ゼニガメの\nたいあたり!")
+        t, s, _ = ocr.read_text(self.frame("battle_log/220334.png"), "battle_menu")
+        self.assertTrue(t.startswith("ヒトカゲは どうする"), t)
+
+    def test_render_roundtrip_dark(self):
+        """仮想ゲームと同じ暗さ・ノイズでも、描いた文を読み戻せる"""
+        import cv2
+        from recognition import ocr
+        g = np.full((160, 240, 3), (90, 70, 40), np.uint8)
+        for text in ["やせいの キャタピーが\nとびだしてきた!", "うまく にげきれた!"]:
+            h = ocr.render_text(g.copy(), text, "battle")
+            d = np.clip(h * 0.1 + 12 + np.random.default_rng(1).normal(0, 1.2, h.shape), 0, 255).astype(np.uint8)
+            fr = np.zeros((1080, 1920, 3), np.uint8)
+            fr[0:1040, 180:1740] = cv2.resize(d, (1560, 1040), interpolation=cv2.INTER_NEAREST)
+            self.assertEqual(ocr.read_text(fr, "battle")[0], text)
+
+    def test_text_events(self):
+        from recognition.text_events import parse
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表（Pokemon Automation のリソース）が無い")
+        e = parse("やせいの キャタピーが\nとびだしてきた!")
+        self.assertEqual(e[0]["type"], "wild_appear")
+        self.assertEqual(e[0]["species"], "SPECIES_CATERPIE")
+        self.assertEqual(parse("うまく にげきれた!")[0]["type"], "fled")
+        self.assertEqual([x["type"] for x in parse("やせいの ビードルは\nたおれた!")], ["opp_fainted"])
+        self.assertEqual([x["type"] for x in parse("ヒトカゲは たおれた!")], ["fainted"])
+        lv = parse("ヒトカゲは レベル 9に\nあがった!")[0]
+        self.assertEqual((lv["type"], lv["num"]), ("level_up", 9))
+        mv = parse("あいての ゼニガメの\nたいあたり!")[0]
+        self.assertEqual((mv["side"], mv["move"]), ("opp", "MOVE_TACKLE"))
+        self.assertIn("nickname_q", [x["type"] for x in parse("つかまえた ピカチュウに\nニックネームを つけますか?")])
+
+    def test_watcher_needs_two_reads(self):
+        """表示途中の文を記録しないよう、同じ文が2回続けて読めたら確定する"""
+        import cv2
+        from recognition import ocr
+        from recognition.textwatch import TextWatcher
+        g = np.full((160, 240, 3), (90, 70, 40), np.uint8)
+        h = ocr.render_text(g.copy(), "うまく にげきれた!", "battle")
+        fr = np.zeros((1080, 1920, 3), np.uint8)
+        fr[0:1040, 180:1740] = cv2.resize(h, (1560, 1040), interpolation=cv2.INTER_NEAREST)
+        w = TextWatcher(write=False, stable_s=0.0)
+        self.assertIsNone(w.update(fr, "battle", gba=h))
+        rec = w.update(fr, "battle", gba=h)
+        self.assertEqual(rec["events"][0]["type"], "fled")
+        self.assertIsNone(w.update(fr, "battle", gba=h))       # 同じ文は1回だけ
+
+
+class TestBattleRules(unittest.TestCase):
+    def test_wild_gender(self):
+        from recognition.battle import wild_gender
+        g = np.full((160, 240, 3), 200, np.uint8)
+        self.assertIsNone(wild_gender(g))
+        m = g.copy()
+        m[20:24, 60:64] = (230, 120, 60)       # 青（BGR）= ♂
+        self.assertEqual(wild_gender(m), "M")
+        f = g.copy()
+        f[20:24, 60:64] = (150, 80, 230)       # 赤み = ♀
+        self.assertEqual(wild_gender(f), "F")
+
+    def test_pp_skip(self):
+        from battle.brain import pick_move
+        party = [{"species": "SPECIES_CHARMANDER", "level": 11, "moves": ["MOVE_SCRATCH", "MOVE_GROWL", "MOVE_EMBER"]}]
+        i, mv, _ = pick_move(party, "SPECIES_WEEDLE", "MAP_VIRIDIAN_FOREST")
+        self.assertEqual(mv, "MOVE_EMBER")
+        i, mv, _ = pick_move(party, "SPECIES_WEEDLE", "MAP_VIRIDIAN_FOREST", pp=[35, 40, 0])
+        self.assertEqual(mv, "MOVE_SCRATCH")
+
+    def test_needs_heal_by_pp(self):
+        import controller.runner as R
+        r = R.Runner.__new__(R.Runner)
+        r.last_hp, r.heal_hp, r.pp_low, r.status_bad, r.move_use = 1.0, 0.5, 2, False, {}
+        r.member_hp, r.main_species = {}, None
+        party = [{"species": "SPECIES_CHARMANDER", "level": 11, "moves": ["MOVE_SCRATCH", "MOVE_GROWL", "MOVE_EMBER"]}]
+        orig = R.load_party
+        R.load_party = lambda: party
+        try:
+            r.pp = {"SPECIES_CHARMANDER": [35, 40, 3]}
+            self.assertFalse(r.needs_heal())
+            r.pp["SPECIES_CHARMANDER"][2] = 2
+            self.assertTrue(r.needs_heal())
+            self.assertIn("MOVE_EMBER", r.heal_reason())
+            # メタルクロー（威力50）があっても、タイプ一致のひのこ（40×1.5）を主力とみなす
+            party[0]["moves"].append("MOVE_METAL_CLAW")
+            r.pp = {"SPECIES_CHARMANDER": [35, 40, 2, 35]}
+            self.assertTrue(r.needs_heal())
+            # 実際に多く使った技を主力とみなす
+            r.move_use = {("SPECIES_CHARMANDER", 3): 5}
+            self.assertFalse(r.needs_heal())
+            r.pp = {}
+            self.assertFalse(r.needs_heal())       # PP が分からないときは HP だけで決める
+        finally:
+            R.load_party = orig
+
+
+    def test_weaken_move(self):
+        from battle.brain import weaken_move
+        strong = [{"species": "SPECIES_CHARMANDER", "level": 11, "moves": ["MOVE_SCRATCH", "MOVE_GROWL", "MOVE_EMBER"]}]
+        # ヒトカゲ Lv11 のひっかくは急所でピカチュウ（Lv3〜5）を倒しうる → 弱らせる技は無い
+        self.assertIsNone(weaken_move(strong, "SPECIES_PIKACHU", "MAP_VIRIDIAN_FOREST", 1.0))
+        weak = [{"species": "SPECIES_CATERPIE", "level": 5, "moves": ["MOVE_TACKLE", "MOVE_STRING_SHOT"]}]
+        i, mv, est = weaken_move(weak, "SPECIES_PIKACHU", "MAP_VIRIDIAN_FOREST", 1.0)
+        self.assertEqual(mv, "MOVE_TACKLE")
+        self.assertLess(est["max_crit"], est["hp"])
+        self.assertIsNone(weaken_move(weak, "SPECIES_PIKACHU", "MAP_VIRIDIAN_FOREST", 0.5))   # 残りが少なければ使わない
+
+    def test_status_events(self):
+        from recognition.text_events import parse
+        self.assertIn("status_me", [e["type"] for e in parse("ヒトカゲは まひして" + chr(10) + "わざが でにくくなった!")])
+        kinds = [e["type"] for e in parse("やせいの ビードルは" + chr(10) + "やけどを おった!")]
+        self.assertIn("opp_status", kinds)
+        self.assertNotIn("status_me", kinds)
+
+
+    def test_switch_for_weaken(self):
+        import controller.runner as R
+        r = R.Runner.__new__(R.Runner)
+        presses = []
+        r.press = lambda b, **k: presses.append(b)
+        r.sleep = lambda t: None
+        r.log = lambda m: None
+        r.pp, r.allow_switch, r.max_weaken = {}, True, 3
+        r.last_gba, r.pos, r.home_map = None, ("MAP_VIRIDIAN_FOREST", 31, 56), None
+        party = [{"species": "SPECIES_CHARMANDER", "level": 11, "moves": ["MOVE_SCRATCH", "MOVE_GROWL", "MOVE_EMBER"]},
+                 {"species": "SPECIES_CATERPIE", "level": 5, "moves": ["MOVE_TACKLE", "MOVE_STRING_SHOT"]}]
+        from controller.safety import SafetyMonitor
+        r.safety, r.lead_ko_risk, r.sub_ko_risk = SafetyMonitor(), 0.01, 0.07
+        r.main_species = None
+        orig = R.load_party
+        R.load_party = lambda: party
+        try:
+            ctx = R.Ctx(in_battle="wild", mon={"species": "SPECIES_PIKACHU"})
+            r.member_hp = {}
+            # 入れ替え先のHPが分からなければ入れ替えない
+            self.assertFalse(r._switch_for_weaken(ctx, party, 0, "MAP_VIRIDIAN_FOREST", 1.0))
+            r.member_hp = {"SPECIES_CATERPIE": 0.5}
+            # 入れ替えた先で倒されうる（HP 半分のキャタピー）なら入れ替えない
+            self.assertFalse(r._switch_for_weaken(ctx, party, 0, "MAP_VIRIDIAN_FOREST", 1.0))
+            r.member_hp = {"SPECIES_CATERPIE": 1.0}
+            self.assertTrue(r._switch_for_weaken(ctx, party, 0, "MAP_VIRIDIAN_FOREST", 1.0))
+            self.assertEqual(presses, ["UP", "LEFT", "DOWN", "A", "DOWN", "A", "A"])
+            self.assertTrue(ctx.switched)
+            # 弱らせる技を持つ手持ちがいなければ入れ替えない
+            presses.clear()
+            self.assertFalse(r._switch_for_weaken(R.Ctx(mon={"species": "SPECIES_PIKACHU"}), party[:1], 0, "MAP_VIRIDIAN_FOREST", 1.0))
+            self.assertEqual(presses, [])
+        finally:
+            R.load_party = orig
+
+
+class TestSafety(unittest.TestCase):
+    def test_frozen_capture(self):
+        from controller.safety import SafetyMonitor
+        t = [0.0]
+        m = SafetyMonitor(clock=lambda: t[0], freeze_s=4.0, freeze_presses=3)
+        rng = np.random.default_rng(0)
+        f = rng.integers(0, 255, (1080, 1920, 3), dtype=np.uint8)
+        self.assertTrue(m.on_frame(f, 0).ok)
+        t[0] = 5.0
+        self.assertTrue(m.on_frame(f.copy(), 1).ok)       # 入力が少なければ止まっていて当然
+        self.assertFalse(m.on_frame(f.copy(), 5).ok)      # 入力を送ったのに5秒同じ → 映像が止まっている
+        g = f.copy()
+        g[0, 0] += 1                                      # 撮影のノイズで1画素でも違えば動いている
+        t[0] = 6.0
+        self.assertTrue(m.on_frame(g, 9).ok)
+
+    def test_attack_needs_known_non_shiny(self):
+        from controller.safety import SafetyMonitor
+        m = SafetyMonitor()
+        self.assertTrue(m.approve_attack({"species": "SPECIES_WEEDLE", "shiny": False}).ok)
+        self.assertFalse(m.approve_attack({"species": "SPECIES_WEEDLE", "shiny": None}).ok)
+        self.assertFalse(m.approve_attack({"species": "SPECIES_WEEDLE", "shiny": True}).ok)
+        self.assertFalse(m.approve_attack({"species": "UNKNOWN", "shiny": False}).ok)
+
+    def test_stay_by_ko_risk(self):
+        from controller.safety import SafetyMonitor, incoming_damage, my_max_hp_low
+        m = SafetyMonitor()
+        inc = incoming_damage("SPECIES_PIKACHU", "MAP_VIRIDIAN_FOREST", "SPECIES_CHARMANDER", 13)
+        mx = my_max_hp_low("SPECIES_CHARMANDER", 13)
+        self.assertTrue(m.approve_stay(1.0, mx, inc).ok)
+        self.assertFalse(m.approve_stay(0.1, mx, inc).ok)
+        self.assertFalse(m.approve_stay(None, mx, inc).ok)       # HPが分からなければ居続けない
+        self.assertFalse(m.approve_stay(1.0, mx, None).ok)       # 被ダメージを見積もれなければ居続けない
+        self.assertEqual(m.refusals[-1]["alt"], "run")
+
+    def test_fixed_damage_moves(self):
+        from battle.calc import Mon
+        from controller.safety import move_max_damage
+        a, d = Mon("SPECIES_MAGNEMITE", 20), Mon("SPECIES_CHARMANDER", 13)
+        self.assertEqual(move_max_damage(a, d, "MOVE_SONIC_BOOM", 30), 20)     # 威力の式では0になる技も数える
+        self.assertEqual(move_max_damage(a, d, "MOVE_GUILLOTINE", 30), 30)     # 一撃必殺は倒されうる
+
+
+class TestTextWaiting(unittest.TestCase):
+    def test_sign_and_false_positives(self):
+        import cv2
+        from recognition.screen import text_waiting
+        from recognition.localize import to_gba
+        from common.paths import WORK as work
+        if not (work / "sign_board.png").exists():
+            self.skipTest("実機の撮影画像が無い")
+        self.assertTrue(text_waiting(to_gba(cv2.imread(str(work / "sign_board.png")))))     # 看板の灰色の枠と▼
+        for name in ("pc_after_heal.png", "c2.png", "g5.png", "s_opt.png"):               # 赤いマット・設定・能力の画面
+            self.assertFalse(text_waiting(to_gba(cv2.imread(str(work / name)))), name)
+        from recognition.screen import sign_box
+        if (work / "sign_board_last.png").exists():
+            self.assertTrue(sign_box(to_gba(cv2.imread(str(work / "sign_board_last.png")))))   # 最後のページ（▼なし）
+        for name in ("pc_after_heal.png", "c2.png", "g1.png", "s_opt.png"):
+            self.assertFalse(sign_box(to_gba(cv2.imread(str(work / name)))), name)
+
+
+class TestTrainee(unittest.TestCase):
+    def _runner(self, party):
+        import controller.runner as R
+        from controller.safety import SafetyMonitor
+        r = R.Runner.__new__(R.Runner)
+        r.presses = []
+        r.press = lambda b, **k: r.presses.append(b)
+        r.sleep = lambda t: None
+        r.log = lambda m: None
+        r.safety, r.lead_ko_risk, r.sub_ko_risk = SafetyMonitor(), 0.01, 0.07
+        r.main_species = "SPECIES_CHARMANDER"
+        r.trainees = {"SPECIES_CATERPIE", "SPECIES_METAPOD", "SPECIES_BUTTERFREE"}
+        r.pos, r.home_map = ("MAP_VIRIDIAN_FOREST", 31, 56), None
+        r.member_hp = {}
+        self._orig = R.load_party
+        R.load_party = lambda: party
+        self.addCleanup(lambda: setattr(R, "load_party", self._orig))
+        return r, R
+
+    def test_switch_to_main(self):
+        party = [{"species": "SPECIES_CATERPIE", "level": 5, "moves": ["MOVE_TACKLE", "MOVE_STRING_SHOT"]},
+                 {"species": "SPECIES_CHARMANDER", "level": 14, "moves": ["MOVE_SCRATCH", "MOVE_GROWL", "MOVE_EMBER", "MOVE_METAL_CLAW"]}]
+        r, R = self._runner(party)
+        ctx = R.Ctx(in_battle="wild", mon={"species": "SPECIES_WEEDLE"})
+        self.assertFalse(r._switch_to(ctx, "SPECIES_CHARMANDER"))          # ヒトカゲのHPが分からない
+        r.member_hp = {"SPECIES_CHARMANDER": 1.0}
+        self.assertTrue(r._switch_to(ctx, "SPECIES_CHARMANDER"))
+        self.assertEqual(r.presses, ["UP", "LEFT", "DOWN", "A", "DOWN", "A", "A"])
+        self.assertFalse(r._switch_to(ctx, "SPECIES_CHARMANDER"))          # 1戦1回まで
+
+    def test_guess_evolver_and_evolve(self):
+        party = [{"species": "SPECIES_CATERPIE", "level": 7, "moves": ["MOVE_TACKLE"]},
+                 {"species": "SPECIES_CHARMANDER", "level": 14, "moves": ["MOVE_EMBER"]}]
+        r, R = self._runner(party)
+        self.assertEqual(r._guess_evolver(), "SPECIES_CATERPIE")         # ヒトカゲは Lv16 まで進化しない
+        r.dry_run, r.pp = True, {"SPECIES_CATERPIE": [30]}
+        r.member_hp = {"SPECIES_CATERPIE": 0.8}
+        r._party_evolve(None, "SPECIES_METAPOD")
+        self.assertEqual(r.pp, {"SPECIES_METAPOD": [30]})
+        self.assertEqual(r.member_hp, {"SPECIES_METAPOD": 0.8})
+
+    def test_heal_when_any_member_low(self):
+        party = [{"species": "SPECIES_CATERPIE", "level": 5, "moves": ["MOVE_TACKLE"]},
+                 {"species": "SPECIES_CHARMANDER", "level": 14, "moves": ["MOVE_EMBER"]}]
+        r, R = self._runner(party)
+        r.last_hp, r.heal_hp, r.pp_low, r.status_bad, r.move_use, r.pp = 1.0, 0.5, 2, False, {}, {}
+        r.member_hp = {"SPECIES_CATERPIE": 0.4, "SPECIES_CHARMANDER": 1.0}
+        self.assertTrue(r.needs_heal())
+        self.assertIn("SPECIES_CATERPIE", r.heal_reason())
+
+
+class TestViewer(unittest.TestCase):
+    def test_viewer_selftest(self):
+        try:
+            import tkinter
+            tkinter.Tk().destroy()
+        except Exception as e:   # 画面の無い環境
+            self.skipTest(f"tkinter 使用不可: {e}")
+        from viewer.app import main
+        self.assertTrue(main(selftest=True))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,28 @@
+# ===== 外部のもの・作業用（再配布しない・大きい。手元にだけ置く） =====
+/external/
+/work/
+
+# ===== Python / Node の生成物 =====
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+
+# ===== FRLG（games/frlg） =====
+# ゲーム由来の素材（撮影画像からの切り出し・地図の描画など）と生成物、手元の進行記録・実機のログ
+games/frlg/data/
+games/frlg/logs/
+# 実機の画面から切り出した数字の見本（ゲーム由来）
+games/frlg/early_tools/templates/
+# pokefirered（pret/pokefirered の分解ソース）はサブモジュールとして登録する（中身は含めない）
+
+# ===== チャンピオンズ（games/champions） =====
+# PokéAPI の CSV から作り直せるデータベース（86MB）
+games/champions/data/*.sqlite3
+# vendor/ の3つ（damage-calc・pokeapi・pokemon-showdown）はサブモジュールとして登録する
+
+# ===== その他 =====
+*.bak
+*.bak_*
+Thumbs.db
+desktop.ini

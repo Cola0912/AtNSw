@@ -1,0 +1,1269 @@
+"""自動進行の実行部。手順（data/story_replay/procedure.json）を、画面を見ながら1手ずつ実行する。
+
+ループ: 画面を見る → 会話・はい/いいえ・戦闘なら処理する → フィールドなら位置を推定する
+        → 目的地までの経路を探す → 最初の1歩だけ入力する → また画面を見る（閉ループ）
+- 1歩ごとに位置を確かめるので、ぶつかり・NPC・ワープのずれがあっても、その場から経路を探し直す
+- 速さより確実さを優先する（ユーザーの方針）
+- レポート（セーブ）は書かない。ポケモンをもらう手順（gift_mon）と固定シンボル（static_encounter）では、
+  色違いの乱数調整のために止まる
+- 野生のポケモンとの戦闘は、色違いかどうかの判定がまだ無いので止まる（色違いを逃げないため）
+"""
+import json
+import time
+
+import cv2
+import numpy as np
+from collections import deque
+from dataclasses import dataclass, field
+
+from navigation.gamestate import GameState
+from battle.brain import load_party, move_cursor_presses, pick_move, save_party, weaken_move
+from battle.data import moves as moves_data
+from navigation.items import approaches, load_collected, mark_collected, pickups
+from navigation.pathfind import Caps, Costs, Options, State, find_route, map_graph
+from recognition.battle import MonRecognizer, encounter_species, hp_fraction, opp_hp_fraction, wild_gender
+from recognition.localize import to_gba
+from recognition.screen import sign_box, text_waiting
+from recognition.textwatch import STREAM, TextWatcher
+from common.paths import LOGS as LOGS_DIR
+from controller.safety import SafetyMonitor, incoming_damage, my_max_hp_low
+
+FIELD_ACCEPT = 0.72          # 位置推定をフィールドとみなす下限（実機の暗い画面で 0.845、会話・戦闘の誤一致は 0.86 以下）
+NEAR_MARGIN = 0.03           # 予想位置の近くの一致を、最良の一致よりこれだけ低くても採る
+STILL_OFFSET = 3             # マス揃いからのずれ（px）がこれ以下なら立ち止まっている
+STEP_MS = 267               # 1マス歩く時間（16フレーム、59.73fps）
+STEP_EXACT = 16 / 59.7275 * 1000   # 続けて歩くときの1マスの時間（ms）。予約入力の切り替え時刻の計算に使う
+SWITCH_EARLY = STEP_EXACT / 2      # 方向の切り替えは、その区間の最後の1マスの真ん中で行う（前後に半マス分の余裕）
+MAX_CHAIN = 40                     # 1回の予約で歩く最大マス数
+HOLD_EARLY_MS = 60          # 長押しは n マス分よりこれだけ早く離す
+TURN_MS = 60                # 向きが違うとき、向き変更の分だけ長く押す（実機の値は未確認。足りなければ閉ループで補う）
+OPPOSITE = {"UP": "DOWN", "DOWN": "UP", "LEFT": "RIGHT", "RIGHT": "LEFT"}
+SPIN_ORDER = ("UP", "RIGHT", "DOWN", "LEFT")   # その場で回る順（時計回り）
+
+
+class Stop(Exception):
+    """自動では続けられない（ユーザーの判断が要る）"""
+
+
+@dataclass
+class Ctx:
+    answers: list = field(default_factory=list)     # これから答える はい/いいえ（True=はい）
+    battle: str | None = None                       # "trainer" なら戦う
+    log: list = field(default_factory=list)
+    ui: int = 0                                     # 処理した会話・戦闘の画面の数
+    last_ui: str | None = None                      # 直前に処理した画面の種類（フィールドに戻ると None）
+    in_battle: str | None = None                    # 戦闘中なら "trainer" / "wild"
+    mon: dict | None = None                         # 野生戦の相手（種類・色違い）
+    fled: bool = False
+    catching: bool = False                          # 捕まえようとしている（ボールを投げる）
+    throws: int = 0
+    weaken: int = 0                                 # 捕まえる前に弱らせた回数
+    switched: bool = False                          # 手持ちを入れ替えた（1戦1回まで）
+    training: bool = False                          # 育てる途中のポケモンが自分で戦っている
+    train_turns: int = 0                            # 育てる戦いで攻撃したターン数
+    seen: set = field(default_factory=set)          # この戦闘で場に出た自分のポケモン（努力値が入る手持ち）
+    avoid: bool = False                             # 野生戦の相手から逃げる（努力値が目的と違う）
+    # 画面の文字から分かったこと（recognition/textwatch.py）
+    text_species: str | None = None                 # 「やせいの 〜が とびだしてきた」の種類
+    result: str | None = None                       # 文で確かめた戦闘の結果 fled / caught / defeated
+    last_q: str | None = None                       # 直前の問いの種類 nickname_q / forget_q / want_learn
+    evo: str | None = None                          # 進化しかけている種類（「〜の ようすが」）
+    active: str | None = None                       # 「〜は どうする?」の種類（場に出ている自分のポケモン）
+
+
+class Runner:
+    def __init__(self, world, pad, source, localizer, classifier, log=print, sleep=time.sleep,
+                 settle=0.12, max_steps=600, encounter_cost=20.0, dry_run=True, max_hold=8):
+        self.w, self.pad, self.src = world, pad, source
+        self.loc, self.cls = localizer, classifier
+        self.log, self.sleep, self.settle = log, sleep, settle
+        self.max_steps = max_steps
+        self.max_hold = max_hold         # 1回の長押しで進む最大マス数
+        self.mon = MonRecognizer()
+        self.wild_log = []               # 出会った野生ポケモン（倒した数は努力値の計算に使う）
+        self.run_hp = 0.3                # 野生戦でHPがこれを下回ったら逃げる
+        self.heal_hp = 0.5               # 戦闘のあとHPがこれを下回っていたら、先へ進む前に回復する
+        self.trainer_hp = 0.8            # トレーナー戦（逃げられない）の前に必要なHP
+        self.catch_hp = 0.6              # 捕まえる（ボールを投げる間に攻撃を受ける）のに必要なHP
+        self.auto_catch = True           # 捕まえる対象にはボールを投げる（False なら止まる）
+        self.max_throws = 8
+        self.last_hp = None              # 最後に読んだHPの割合（戦闘中にだけ読める）
+        self.healing = False
+        self.evolve_ok = False           # 戦闘後の進化を許すか（既定はキャンセル: ヒトカゲの方針）
+        self.wild_policy = None          # (種類, 相手の情報) -> "fight"/"run"/"catch"（努力値回収のとき）
+        self.balls = None                # モンスターボールの残り（分かっているとき。投げるたびに1減らす）
+        self.on_throw = None             # ボールを投げたときに呼ぶ（残りの記録用）
+        self.ball_floor = 0              # これ以下になったら、捕獲の途中でも投げない（色違い用の予備。ev_train の --ball-reserve）
+        self.allow_switch = True         # 弱らせるために手持ちを入れ替えてよい
+        self.max_weaken = 3              # 捕まえる前に弱らせる最大の回数
+        self.status_bad = False          # 自分のポケモンが状態異常（まひ・どく など）。回復するまで True
+        self.pp_low = 2                  # 主力の攻撃技のPPがこれ以下になったら、倒せなくなる前に回復しに行く
+        self.on_wild_result = None       # (種類, "defeated"/"fled") を受け取る
+        self.nurses = _nurse_tiles(world)
+        self.event_settle = 0.0 if dry_run else 2.0   # 話しかけ・イベントのあと、フィールドが続くのを待つ秒数
+        self.last_gba = None
+        self.costs = Costs(encounter=encounter_cost)
+        self.caps = Caps()
+        self.dry_run = dry_run
+        self.pos = None              # 最後に確かめた位置 (map, x, y)
+        self.facing = None           # 分かっているときだけ
+        self.trace = []
+        self.graph = map_graph(world)   # 位置推定で先に調べる隣のマップ
+        self.blocked = set()            # 実際に進めなかったマス（同じマップにいる間だけ有効）
+        self.chain_ok = True
+        self.spin_grind = True          # 稼ぎはその場で向きを変えて野生を待つ（歩かない）
+        self.spin_ms = 40               # 向きだけ変える短い押下（ms）
+        self.spin_dir = None            # 旋回で最後に押した向き
+        self.spin_hist = deque(maxlen=3)   # 旋回で最近押した向き（戦闘のあとの向きの候補）
+        self.spin_release_ms = 160      # 向き変更（8フレーム=134ms）より十分長く空ける（実機の入力の揺れを見込む）
+        # 画面の文字の見張り。実機は logs/ocr_stream.jsonl、DRY_RUN は logs/ocr_stream_dry.jsonl に書く
+        self.text = TextWatcher(path=STREAM if not dry_run else STREAM.with_name("ocr_stream_dry.jsonl"))
+        # 進化させてよい種類（ユーザーの方針: キャタピーはバタフリーまで進化させる。ヒトカゲはキャンセル）
+        self.evolve_species = {"SPECIES_CATERPIE", "SPECIES_METAPOD"}
+        # 主に戦うポケモン（努力値を入れる。PP・回復の判断の基準）。None なら手持ちの先頭
+        self.main_species = None
+        # 育てる途中のポケモン（先頭に置き、努力値の相手ではヒトカゲに入れ替えて経験値を分ける。無害な相手とは自分で戦う）
+        self.trainees = {"SPECIES_CATERPIE", "SPECIES_METAPOD", "SPECIES_BUTTERFREE"}
+        self.home_map = None             # 位置がまだ分からないときに使うマップ（--where）
+        # 最後に確かめた位置（前の実行のものも）。そのまま信用はせず、見た目が同じ場所を区別する手がかりにだけ使う
+        self.last_pos_path = LOGS_DIR / ("last_pos.json" if not dry_run else "last_pos_dry.json")
+        self.last_saved_map = None
+        try:
+            self.last_saved_map = json.loads(self.last_pos_path.read_text(encoding="utf-8"))["map"]
+        except Exception:
+            pass
+        self.pp = self._load_pp()        # {種類: [技ごとの残りPP]}（分かっているポケモンだけ）
+        self.move_use = {}               # {(種類, 技の番号): 回復してから使った回数}（主力の技を決める）
+        self.member_hp = {}              # {種類: HPの割合}（回復してから分かっているポケモンだけ。分からなければ入れ替え先にしない）
+        # 安全監視（通常の判断とは別に、危ない行動を拒否する）。DRY_RUN の仮想ゲームは画像が変わらないことがあるので映像の監視は実機だけ
+        self.safety = SafetyMonitor(clock=getattr(source, "clock", time.monotonic))
+        self.safety_frames = not dry_run
+        self.lead_ko_risk = 0.01         # 先頭（ヒトカゲ）が急所で倒される確率の上限
+        self.max_train_turns = 8         # 育てる戦いのターンの上限（トランセル・コクーンの かたくなる の連発で長引くのを防ぐ）
+        self.sub_ko_risk = 0.07          # 入れ替えたポケモン（キャタピーなど）の上限。急所1回分（1/16）は許す
+        self._ctx = None                 # wait_field で処理中の Ctx（文の見張りが戦闘中かを知るため）
+
+    # ---------- 観測 ----------
+    def _prior(self, extra=()):
+        maps = [m for m in extra if m]
+        if self.pos:
+            maps.append(self.pos[0])
+            maps += sorted(self.graph.get(self.pos[0], ()))
+        return list(dict.fromkeys(maps))
+
+    def observe(self, prior=(), expect=None, strict=False):
+        """expect=(map,x,y): 予想位置。似た模様が続く場所（洞窟など）では、予想位置の近くの一致を優先する"""
+        frame = self.src.frame()
+        if self.safety_frames:
+            v = self.safety.on_frame(frame, len(self.trace))
+            if not v.ok:
+                self._safety_stop(v)
+        gba = to_gba(frame)
+        self.last_gba = gba
+        st = self.cls.classify(gba)
+        try:
+            self.text.update(frame, st.kind, gba=gba, in_battle=getattr(self._ctx, "in_battle", None))
+        except Exception as e:      # 文字が読めなくても進行は止めない（判断は画面の種類で行う）
+            self.log(f"  文字の読み取りで例外: {e!r}")
+        if st.kind != "field_or_other":
+            return st.kind, st
+        if text_waiting(gba) or sign_box(gba):
+            # 普段の会話と違う見た目の文の枠（看板の灰色の枠など）。送りの赤い▼が出ているので会話として送る
+            return "dialog", st
+        hits = self.loc.locate(gba, prior=self._prior(prior) or None, accept=FIELD_ACCEPT)
+        # マップの外（地形画像の縁に貼った隣のマップの部分）に当たった結果は使わない
+        hits = [h_ for h_ in hits if 0 <= h_.x < self.w.maps[h_.map_id].width and 0 <= h_.y < self.w.maps[h_.map_id].height]
+        h = hits[0] if hits else None
+        if h is not None:
+            h = self._disambiguate_same_look(gba, h, hits, prior)
+        for e in ([] if strict else [expect, self.pos]):
+            if h is None or not e or e[0] != h.map_id:
+                continue
+            if (h.x, h.y) == tuple(e[1:3]) and abs(h.offset[0]) <= STILL_OFFSET and abs(h.offset[1] + 1) <= STILL_OFFSET:
+                break
+            sc = self.loc.score_at(gba, e[0], e[1], e[2])
+            if sc >= h.score - NEAR_MARGIN:
+                # 予想位置でもほぼ同じくらい一致する（同じ見た目が続く通路など。最良の一致がマス揃いからずれることもある）
+                # → 歩いた結果として予想位置を採る
+                h = type(h)(e[0], e[1], e[2], sc, (0, -1))
+                break
+        if h and h.score >= FIELD_ACCEPT and abs(h.offset[0]) <= STILL_OFFSET and abs(h.offset[1] + 1) <= STILL_OFFSET:
+            if h.map_id != self.last_saved_map:
+                self.last_saved_map = h.map_id
+                try:
+                    self.last_pos_path.parent.mkdir(exist_ok=True)
+                    self.last_pos_path.write_text(json.dumps({"map": h.map_id, "x": h.x, "y": h.y,
+                                                              "t": time.strftime("%Y-%m-%d %H:%M:%S")}), encoding="utf-8")
+                except Exception:
+                    pass
+            return "field", h
+        return "unknown", h
+
+    def _safety_stop(self, v):
+        """安全監視が止めた: 予約入力を取り消し、ボタンを離してから止まる"""
+        self.log(f"  安全監視が止めた: {v.reason}")
+        cancel = getattr(self.pad, "cancel", None)
+        if cancel:
+            try:
+                cancel()
+            except Exception as e:
+                self.log(f"  入力の取り消しで例外: {e!r}")
+        raise Stop(f"安全監視: {v.reason}")
+
+    SAME_LOOK = ("_POKEMON_CENTER_1F", "_POKEMON_CENTER_2F", "_MART")
+
+    def _disambiguate_same_look(self, gba, h, hits, prior=()):
+        """ポケモンセンター・ショップの中はどの町も見た目が同じで、位置推定が同点になる。
+        同点の候補のうち、いまの位置（分からなければ --where や先に調べるマップ）からマップのつながりで最も近いものを選ぶ。
+        （実機で、トキワのポケモンセンターをタマムシのものと取り違え、トキワの森へ行く道が見つからずに止まった）"""
+        suf = next((x for x in self.SAME_LOOK if h.map_id.endswith(x)), None)
+        if suf is None:
+            return h
+        refs = [m for m in ([self.pos[0]] if self.pos else []) + [self.last_saved_map] + [self.home_map] + list(prior) if m]
+        if not refs:
+            return h
+        # マップのつながりで近い順に調べる（幅優先、6つ先まで）
+        dist, frontier = {m: 0 for m in refs}, list(refs)
+        for d in range(1, 7):
+            nxt = []
+            for m in frontier:
+                for n in self.graph.get(m, ()):
+                    if n not in dist:
+                        dist[n] = d
+                        nxt.append(n)
+            frontier = nxt
+        cands = sorted((d, m) for m, d in dist.items() if m.endswith(suf) and m in self.loc.full)
+        for d, m in cands:
+            sc = self.loc.score_at(gba, m, h.x, h.y)
+            if sc >= h.score - 0.01:
+                if m != h.map_id:
+                    self.log(f"  見た目が同じ {h.map_id} と {m} を区別: 近い方の {m} とする（つながりで {d} 先）")
+                return type(h)(m, h.x, h.y, sc, h.offset)
+        return h
+
+    def press(self, button, ms=80, release_ms=120):
+        try:
+            self.pad.press(button, ms=ms, release_ms=release_ms)
+        except Stop:
+            raise
+        except Exception as e:
+            self._safety_stop(self.safety.on_pad_error(e))
+        self.trace.append(button if ms == 80 else f"{button}:{ms}")
+        self.sleep(self.settle)
+
+    def handle_ui(self, kind, st, ctx: Ctx):
+        """会話・はい/いいえ・戦闘を1回分すすめる"""
+        ctx.ui += 1
+        if ctx.in_battle and kind in ("dialog", "battle", "yesno"):
+            self._read_stable(kind, ctx)      # 文を読み終えてから送る（送るのが早いと文を読めない）
+        if kind == "dialog":
+            if not ctx.in_battle and not self._text_ready():
+                return          # 画面が変わった（はい/いいえ など）。次の観測で、その画面として扱う
+            self.press(self._battle_key(ctx) if ctx.in_battle else "B")
+        elif kind == "yesno":
+            q, ctx.last_q = ctx.last_q, None
+            if q == "nickname_q":
+                # 文で「ニックネームを つけますか?」と確かめた → いいえ（ニックネームは付けない方針）
+                if ctx.answers and ctx.answers[0] is False:
+                    ctx.answers.pop(0)
+                ctx.answers.insert(0, False)
+            elif q in ("forget_q", "want_learn"):
+                raise Stop("技を覚える・忘れるかの問い。どの技を忘れるかは判断が要るので止まる（最近の文: "
+                           + " / ".join(self.text.recent(4)) + "）")
+            if ctx.in_battle and not ctx.answers:
+                raise Stop("戦闘中に手順に無い はい/いいえ。判断が要るので止まる（最近の文: "
+                           + " / ".join(self.text.recent(4)) + "）")
+            want = ctx.answers.pop(0) if ctx.answers else True
+            if not ctx.answers and want is True:
+                ctx.log.append({"note": "手順に無い はい/いいえ。はい と答えた"})
+            cur = getattr(st, "cursor", None)
+            if want and cur != "yes":
+                self.press("UP")
+            if not want and cur != "no":
+                self.press("DOWN")
+            self.press("A")
+            ctx.log.append({"answer": "はい" if want else "いいえ"})
+        elif kind == "battle_menu":
+            hp = hp_fraction(self.last_gba)
+            if hp is not None:
+                self.last_hp = hp
+                party_ = load_party()
+                act = ctx.active or (party_[0]["species"] if party_ else None)
+                if act:
+                    self.member_hp[act] = hp
+            if ctx.in_battle:
+                ctx.seen.add(ctx.active or self._field_lead())
+            if ctx.in_battle == "wild" and ctx.mon is None:
+                ctx.mon = self.check_wild(ctx)
+                pol = self.wild_policy(ctx.mon["species"], ctx.mon) if self.wild_policy else "fight"
+                if pol == "catch" and hp is not None and hp < self.catch_hp:
+                    pol = "run"
+                    self.log(f"  捕まえる対象だが HP {hp:.0%}。失敗したら倒れるおそれがあるので逃げる")
+                if pol == "catch":
+                    if not self.auto_catch:
+                        raise Stop(f"捕まえる対象の {ctx.mon['species']} が出た。戦闘コマンドの画面で止まる")
+                    ctx.catching = True
+                if pol == "run":
+                    ctx.avoid = True
+                    self.log(f"  {ctx.mon['species']} は目的と違う相手なので逃げる")
+                act = ctx.active or self._field_lead()
+                main = self._main()
+                if pol == "fight" and main and act != main:
+                    # 先頭の育てる途中のポケモン（キャタピー）から、主に戦うポケモンへ入れ替える。
+                    # 入れ替えは相手の行動より先なので、キャタピーは攻撃を受けない。両方が場に出たので経験値は分け合う
+                    if self._switch_to(ctx, main, why="努力値の相手。経験値を分けるため先頭から入れ替える"):
+                        return
+                    pol = "run"
+                    ctx.avoid = True
+                    self.log(f"  {main} に入れ替えられない（HPが分からない・入れ替えた先で倒されうる）。逃げる")
+                if pol == "train":
+                    if act == main or act not in self.trainees:
+                        pol, ctx.avoid = "run", True
+                        self.log(f"  育てるポケモンが場にいない（{act}）。逃げる")
+                    else:
+                        ctx.training = True
+                        self.log(f"  {act} で {ctx.mon['species']} と戦って育てる")
+            if ctx.in_battle == "wild" and ctx.catching and hp is not None and hp < self.catch_hp:
+                # 捕まえる途中でHPが減った（入れ替えたキャタピーなど）。技で攻撃すると目的の相手を倒しうるので逃げる
+                self.log(f"  捕まえる途中で HP {hp:.0%}。逃げる")
+                ctx.catching, ctx.avoid = False, True
+            if ctx.in_battle == "wild" and ctx.catching:
+                v = self._stay_ok(ctx, hp)
+                if not v.ok:
+                    self.log(f"  安全監視: {v.reason}。捕獲をやめて逃げる")
+                    ctx.catching, ctx.avoid = False, True
+            if ctx.in_battle == "wild" and ctx.catching and self.balls is not None and self.balls <= self.ball_floor:
+                # 捕まえる途中でボールが予備の数まで減った（色違い用に残す）。投げずに逃げる
+                self.log(f"  ボールの残り {self.balls}（予備 {self.ball_floor} 個は残す）。捕獲をやめて逃げる")
+                ctx.catching, ctx.avoid = False, True
+            if ctx.in_battle == "wild" and ctx.catching:
+                if self._weaken(ctx):
+                    return
+                self.throw_ball(ctx)
+                return
+            if ctx.in_battle == "wild" and ctx.training and not ctx.avoid and ctx.train_turns >= self.max_train_turns:
+                self.log(f"  育てる戦いが {ctx.train_turns} ターン続いた（上限 {self.max_train_turns}）。逃げる")
+                ctx.training, ctx.avoid = False, True
+            if ctx.in_battle == "wild" and ctx.training and not ctx.avoid:
+                ctx.train_turns += 1
+                v = self._stay_ok(ctx, hp)
+                if not v.ok:
+                    self.log(f"  安全監視: {v.reason}。育てるのをやめて逃げる")
+                    ctx.training, ctx.avoid = False, True
+            low = hp is not None and hp < self.run_hp
+            if ctx.in_battle == "wild" and (low or ctx.avoid):
+                if low:
+                    self.log(f"  HP {hp:.0%}。野生戦から逃げる")
+                ctx.fled = True
+                self.press("UP")
+                self.press("LEFT")
+                self.press("RIGHT")
+                self.press("DOWN")
+                self.press("A")     # にげる（2x2 の右下）
+                self.press("UP")
+                self.press("LEFT")  # 次のターンのためにカーソルを「たたかう」へ戻す（逃げられなかったとき）
+                return
+            if ctx.in_battle == "wild":
+                v = self.safety.approve_attack(ctx.mon)
+                if not v.ok:
+                    self._safety_stop(v)
+            self.press("UP")
+            self.press("LEFT")  # カーソルを「たたかう」（2x2 の左上）に戻す（歩く予約入力の残りで動いていても安全に）
+            self.press("A")     # たたかう
+            idx, mv, est = 0, None, {}
+            if ctx.in_battle == "wild" and ctx.mon:
+                party = load_party()
+                lead = next((i for i, p_ in enumerate(party) if ctx.active and p_["species"] == ctx.active), 0)
+                idx, mv, est = pick_move(party, ctx.mon["species"], self.pos[0] if self.pos else self.home_map, lead=lead,
+                                         pp=self.pp.get(party[lead]["species"]) if party else None)
+                if mv:
+                    left = self._use_pp(party[lead]["species"], idx)
+                    self.log(f"  技: {mv}（見積もり {est.get('min')}〜{est.get('max')}、1発で倒す確率 {est.get('ko')}、"
+                             f"残りPP {left if left is not None else '?'}）")
+            for b in move_cursor_presses(idx):
+                self.press(b)
+            self.press("A")     # 技を出す
+        elif kind == "battle":
+            self.press(self._battle_key(ctx))
+        elif kind == "black":
+            self.sleep(0.2)
+        elif ctx.in_battle:
+            # 戦闘中・戦闘直後の判定できない画面（能力の上がり幅の表示、進化の画面など）を送る。
+            # 進化の画面で B を押すと進化がキャンセルされる。evolve_ok なら A（キャタピーの進化など）
+            self.press(self._battle_key(ctx))
+        else:
+            self.sleep(0.15)
+
+    def _weaken(self, ctx):
+        """捕まえる前に、急所に当たっても倒さない技で相手を弱らせる（ダメージ計算 battle.brain.weaken_move）。
+        使ったら True。安全な技が無い・相手のHPが読めない・上限回数なら False（そのままボールを投げる）"""
+        if ctx.weaken >= self.max_weaken:
+            return False
+        opp = opp_hp_fraction(self.last_gba)
+        party = load_party()
+        if not party or opp is None:
+            return False
+        lead = next((i for i, p_ in enumerate(party) if ctx.active and p_["species"] == ctx.active), 0)
+        mid = self.pos[0] if self.pos else self.home_map
+        wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=lead, pp=self.pp.get(party[lead]["species"]))
+        if wm is None:
+            if ctx.weaken == 0 and not ctx.switched and self.allow_switch and self._switch_for_weaken(ctx, party, lead, mid, opp):
+                return True
+            if ctx.weaken == 0:
+                self.log(f"  相手のHP {opp:.0%}。倒さずに弱らせられる技が無い（急所で倒すおそれ）。そのまま投げる")
+            return False
+        idx, mv, est = wm
+        ctx.weaken += 1
+        left = self._use_pp(party[lead]["species"], idx)
+        self.log(f"  弱らせる: {mv}（相手のHP {opp:.0%}、残り少なめに {est['hp']}、急所の最大 {est['max_crit']}、残りPP {left}）")
+        self.press("UP")
+        self.press("LEFT")
+        self.press("A")     # たたかう
+        for b in move_cursor_presses(idx):
+            self.press(b)
+        self.press("A")
+        return True
+
+    def _stay_ok(self, ctx, hp, species=None):
+        """安全監視に、いまの（または species の）ポケモンで野生戦に居続けてよいかを問う"""
+        party = load_party()
+        sp = species or ctx.active or (party[0]["species"] if party else None)
+        me = next((p_ for p_ in party if p_["species"] == sp), None)
+        mid = self.pos[0] if self.pos else self.home_map
+        if me is None or not ctx.mon:
+            return self.safety.approve_stay(None, None, None)
+        inc = incoming_damage(ctx.mon["species"], mid, sp, me["level"], me.get("evs"))
+        risk = self.lead_ko_risk if sp == self._main() else self.sub_ko_risk
+        return self.safety.approve_stay(hp, my_max_hp_low(sp, me["level"], me.get("evs")), inc, ko_risk_max=risk)
+
+    def _field_lead(self):
+        party = load_party()
+        return party[0]["species"] if party else None
+
+    def _main(self):
+        if self.main_species:
+            return self.main_species
+        return self._field_lead()
+
+    def _battle_order(self, ctx):
+        """戦闘中の手持ち画面の並び（場に出ているポケモンが先頭）。この戦闘でまだ入れ替えていなければ、記録の並びと同じ"""
+        party = load_party()
+        if ctx.switched:
+            return None
+        return [p_["species"] for p_ in party]
+
+    def _switch_to(self, ctx, species, why=""):
+        """戦闘中に species へ入れ替える。HPが分かっていて、入れ替えた先で居続けてよいと安全監視が認めるときだけ。
+        入れ替えたら True"""
+        order = self._battle_order(ctx)
+        if not order or species not in order:
+            return False
+        k = order.index(species)
+        if k == 0:
+            return False
+        hp_k = self.member_hp.get(species)
+        if hp_k is None or not self._stay_ok(ctx, hp_k, species=species).ok:
+            return False
+        ctx.switched = True
+        self.log(f"  {species} に入れ替える（{why}）")
+        self._press_switch(k)
+        return True
+
+    def _press_switch(self, k):
+        """戦闘コマンド → ポケモン → 下を k 回 → 選ぶ → いれかえる"""
+        self.press("UP")
+        self.press("LEFT")
+        self.press("DOWN")                 # ポケモン（2x2 の左下）
+        self.press("A")
+        self.sleep(1.2)                    # 手持ち画面が開くのを待つ
+        for _ in range(k):
+            self.press("DOWN")
+            self.sleep(0.15)
+        self.press("A")                    # 選ぶ
+        self.sleep(0.5)
+        self.press("A")                    # いれかえる
+        self.sleep(1.0)
+
+    def _switch_for_weaken(self, ctx, party, lead, mid, opp):
+        """場のポケモンに安全な技が無いとき、安全な技を持つ手持ち（キャタピーのたいあたりなど）に入れ替える。
+        戦闘中の手持ち画面は、カーソルが先頭（場に出ているポケモン）から始まり、下を押すと1つずつ下へ動く
+        （party_menu.c: InitPartyMenu の keepCursorPos=FALSE、UpdatePartySelectionSingleLayout）。
+        選ぶと「いれかえる／つよさをみる／やめる」（sPartyMenuAction_ShiftSummaryCancel）の先頭が いれかえる。
+        戦闘のあと手持ちの並びは元に戻る（UpdatePartyToFieldOrder）。
+        入れ替えた先が本当に場に出たかは「〜は どうする?」の文（ctx.active）で確かめる。読めなければ技は使わずに投げる"""
+        best = None
+        for k, p_ in enumerate(party):
+            if k == lead or p_.get("fainted"):
+                continue
+            hp_k = self.member_hp.get(p_["species"])
+            if hp_k is None or not self._stay_ok(ctx, hp_k, species=p_["species"]).ok:
+                continue          # HPが分からない・入れ替えた先で倒されうる → 入れ替え先にしない
+            wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=k, pp=self.pp.get(p_["species"]))
+            if wm and (best is None or wm[2]["max_crit"] > best[1][2]["max_crit"]):
+                best = (k, wm)
+        if best is None:
+            return False
+        k, (idx, mv, est) = best
+        ctx.switched = True
+        # 戦闘中の手持ち画面の並びは、場に出ているポケモンが先頭。まだ入れ替えていないので記録の並びと同じ
+        self.log(f"  {party[lead]['species']} には倒さずに弱らせる技が無い。{party[k]['species']}（{mv}、急所の最大 {est['max_crit']}"
+                 f"、相手の残り少なめに {est['hp']}）に入れ替える")
+        self._press_switch(k)
+        return True
+
+    def throw_ball(self, ctx):
+        """戦闘コマンドから モンスターボールを投げる。
+        バッグは前に開いたポケットで開く（item_menu.c OPEN_BAG_LAST）が、ポケットの切り替えは端で止まる
+        （ProcessPocketSwitchInput: どうぐ→だいじなもの→ボール）ので、右を2回押せば必ずボールのポケット。
+        道具を選ぶと「つかう／やめる」が出る（sContextMenuItems_BattleUse）ので A を2回"""
+        ctx.throws += 1
+        if ctx.throws > self.max_throws:
+            raise Stop(f"ボールを {self.max_throws} 回投げても捕まらない")
+        if self.balls is not None and self.balls <= 0:
+            raise Stop("モンスターボールが無い（記録の残り 0）")
+        if self.balls is not None:
+            self.balls -= 1
+        self.log(f"  {ctx.mon['species']} にモンスターボールを投げる（{ctx.throws}回目、残り {self.balls}）")
+        if self.on_throw:
+            self.on_throw(self.balls)
+        if not ctx.answers:
+            ctx.answers.append(False)      # 捕まえたあとの「ニックネームを つけますか？」は いいえ
+        self.press("UP")
+        self.press("LEFT")
+        self.press("RIGHT")                # バッグ
+        self.press("A")
+        self.sleep(1.2)                    # バッグの画面が開くのを待つ
+        self.press("RIGHT")
+        self.sleep(0.4)
+        self.press("RIGHT")
+        self.sleep(0.4)
+        self.press("A")                    # モンスターボール（ポケットの先頭）
+        self.sleep(0.4)
+        self.press("A")                    # つかう
+
+    def _battle_key(self, ctx=None):
+        """戦闘中の文字送りのボタン。B は進化をキャンセルし、A は進化させる。
+        文で「〜の ようすが」と読めたら、その種類が evolve_species にあるときだけ A（ヒトカゲはキャンセル）"""
+        if self.evolve_ok:
+            return "A"
+        if ctx is not None and ctx.evo and ctx.evo in self.evolve_species:
+            return "A"
+        return "B"
+
+    def _text_ready(self, timeout=2.0, stable_s=0.5):
+        """会話の文が表示し終わる（送りの赤い▼が出る、または文の枠が stable_s 秒変わらない）まで待つ。
+        表示の途中や、はい/いいえ に切り替わる途中で B を押すと、その B が「いいえ・やめる」として受け取られる
+        （実機で、看護師の「あずける／やめる」をこれで取り消して回復に失敗した）。
+        送ってよければ True。会話でない画面に変わったら False"""
+        if self.dry_run:
+            return True
+        clock = getattr(self.src, "clock", time.monotonic)
+        t0 = clock()
+        sig0, t_sig = None, t0
+        while clock() - t0 < timeout:
+            frame = self.src.frame()
+            gba = to_gba(frame)
+            self.last_gba = gba
+            st = self.cls.classify(gba)
+            if st.kind != "dialog" and not (st.kind == "field_or_other" and (text_waiting(gba) or sign_box(gba))):
+                return False
+            if text_waiting(gba):
+                return True
+            sig = cv2.resize(cv2.cvtColor(gba[112:160], cv2.COLOR_BGR2GRAY), (60, 12), interpolation=cv2.INTER_AREA).astype(np.int16)
+            if sig0 is None or float(np.abs(sig - sig0).mean()) >= 1.5:
+                sig0, t_sig = sig, clock()
+            elif clock() - t_sig >= stable_s:
+                return True
+            self.sleep(0.05)
+        return True
+
+    def _read_stable(self, kind, ctx, timeout=1.5):
+        """戦闘中の文が表示し終わる（同じ文が続く）まで画面を読み続ける。読めない文なら timeout で諦める"""
+        clock = getattr(self.src, "clock", time.monotonic)
+        t0 = clock()
+        while clock() - t0 < timeout and time.monotonic() - t0 < timeout:
+            frame = self.src.frame()
+            gba = to_gba(frame)
+            st = self.cls.classify(gba)
+            if st.kind != kind:
+                break
+            try:
+                rec = self.text.update(frame, kind, gba=gba, in_battle=ctx.in_battle)
+            except Exception as e:
+                self.log(f"  文字の読み取りで例外: {e!r}")
+                break
+            self.last_gba = gba
+            if rec is not None or self.text.settled or self.text._pending is None:
+                break
+            self.sleep(0.04)
+        self._text_events(ctx)
+
+    def _text_events(self, ctx):
+        """見張りが読んだ文から分かったことを、戦闘の状態に反映する"""
+        for e in self.text.pop_events():
+            t = e["type"]
+            ctx.log.append({"text_event": e})
+            if t == "wild_appear" and e.get("species"):
+                ctx.text_species = e["species"]
+            elif t == "fled":
+                ctx.result = "fled"
+            elif t == "caught":
+                ctx.result = "caught"
+            elif t == "opp_fainted" and ctx.in_battle == "wild":
+                ctx.result = "defeated"
+            elif t == "fainted":
+                raise Stop(f"手持ちの {e.get('name')} が倒れた。次の手（交代・逃げる）を判断するため止まる（最近の文: "
+                           + " / ".join(self.text.recent(4)) + "）")
+            elif t == "blackout":
+                raise Stop("目の前が真っ暗になった（全滅）")
+            elif t == "level_up" and e.get("species"):
+                self.log(f"  文: {e['name']} が レベル {e['num']} に上がった")
+                self._party_update(e["species"], level=e["num"])
+            elif t == "learned" and e.get("species"):
+                self.log(f"  文: {e['name']} が {e.get('move_name')} を覚えた")
+                self._party_update(e["species"], move=e.get("move"))
+            elif t in ("nickname_q", "forget_q", "want_learn"):
+                ctx.last_q = t
+            elif t == "evolved" and e.get("species"):
+                self.log(f"  文: {e.get('name')} に進化した")
+                self._party_evolve(ctx.evo, e["species"])
+            elif t == "evolving":
+                ctx.evo = e.get("species") or self._guess_evolver() or "UNKNOWN"
+                self.log(f"  文: {e.get('name') or '?'} が進化しかけている → "
+                         + ("進化させる" if self._battle_key(ctx) == "A" else "B でキャンセル"))
+            elif t in ("status_me", "poisoned"):
+                self.status_bad = True
+            elif t in ("what_do", "send_out") and e.get("species"):
+                # 「〜は どうする?」と「ゆけっ! 〜!」（入れ替えで出したとき）の両方で、場に出ている自分のポケモンを更新する
+                ctx.active = e["species"]
+                ctx.seen.add(e["species"])
+
+    def _guess_evolver(self):
+        """「〜の ようすが」の名前が読めなかったとき、記録のレベルから進化しうる手持ちを推す。1匹に絞れなければ None"""
+        from battle import data as bdata
+        evo = bdata.evolutions()
+        c = [p_["species"] for p_ in load_party()
+             if any(m == "EVO_LEVEL" and isinstance(v, int) and p_["level"] >= v for m, v, _ in evo.get(p_["species"], []))]
+        return c[0] if len(c) == 1 else None
+
+    def _party_evolve(self, before, after):
+        """進化した: 記録の種類を直す（PP・HP の記録も引き継ぐ）。DRY_RUN では書かない"""
+        if not before or before == "UNKNOWN":
+            before = self._guess_evolver()
+        if not before:
+            self.log(f"  進化したのがどの手持ちか分からない（{after}）。記録は直さない")
+            return
+        if before in self.pp:
+            self.pp[after] = self.pp.pop(before)
+        if before in self.member_hp:
+            self.member_hp[after] = self.member_hp.pop(before)
+        if self.dry_run:
+            return
+        party = load_party()
+        for p_ in party:
+            if p_["species"] == before:
+                p_["species"] = after
+                p_["note"] = (p_.get("note", "") + f" / {time.strftime('%Y-%m-%d')} {before} から進化（文で確認）").strip(" /")
+                break
+        save_party(party)
+
+    def _party_update(self, species, level=None, move=None):
+        """手持ちの記録（party.json）を文に合わせて直す。DRY_RUN では書かない"""
+        if self.dry_run:
+            return
+        party = load_party()
+        for p_ in party:
+            if p_["species"] != species:
+                continue
+            if level:
+                p_["level"] = level
+            if move and move not in p_["moves"] and len(p_["moves"]) < 4:
+                p_["moves"].append(move)
+            save_party(party)
+            return
+
+    def wait_field(self, ctx: Ctx, prior=(), timeout_presses=200, expect=None, settle_s=0.0):
+        """フィールドに戻り、立ち止まった位置が2回続けて同じになるまで、会話などを処理する。
+        settle_s: フィールドがこの秒数続くまで待つ（イベント中は人が歩く間、会話枠が出ない時間がある）"""
+        last, unknown, since = None, 0, None
+        ui_start = ctx.ui
+        self._ctx = ctx
+        clock = getattr(self.src, "clock", time.monotonic)
+        for _ in range(timeout_presses * 4):
+            kind, x = self.observe(prior, expect=expect)
+            self._text_events(ctx)
+            if kind == "field":
+                self.text.reset_box()
+                if ctx.in_battle == "wild" and ctx.mon:
+                    guess = "fled" if ctx.fled else ("caught" if ctx.catching else "defeated")
+                    res = ctx.result or guess
+                    if ctx.result and ctx.result != guess:
+                        self.log(f"  文で確かめた結果 {ctx.result}（入力からの見込みは {guess}）")
+                    self.wild_log[-1]["result"] = res
+                    ctx.mon["seen"] = sorted(x for x in ctx.seen if x)
+                    if self.on_wild_result:
+                        self.on_wild_result(ctx.mon["species"], res, ctx.mon)
+                ctx.last_ui, ctx.in_battle, ctx.mon, ctx.fled, ctx.avoid = None, None, None, False, False
+                ctx.catching, ctx.throws, ctx.weaken, ctx.switched, ctx.training = False, 0, 0, False, False
+                ctx.train_turns = 0
+                ctx.seen = set()
+                if self.status_bad:
+                    self.log("  自分のポケモンが状態異常になった（文で確認）。回復が要る")
+                ctx.text_species, ctx.result, ctx.last_q, ctx.evo = None, None, None, None
+                key = (x.map_id, x.x, x.y)
+                # 予定の位置でマスに揃って止まっていれば、1回の確認で次へ進む（曲がり角で止まる時間を短くする）
+                fast = settle_s <= 0 and expect is not None and key == tuple(expect) and ctx.ui == ui_start and last is None
+                if fast or (key == last and (settle_s <= 0 or clock() - since >= settle_s)):
+                    self.pos = key
+                    return key
+                if key != last:
+                    last, since = key, clock()
+                self.sleep(0.12 if settle_s <= 0 else 0.25)
+                continue
+            last = None
+            if kind == "unknown" and ctx.in_battle:
+                unknown += 1
+                if unknown > 120:
+                    raise Stop("戦闘中に判定できない画面が続く")
+                self.handle_ui(kind, x, ctx)
+                continue
+            if kind == "unknown":
+                unknown += 1
+                if unknown > 25:
+                    raise Stop(f"画面が判定できない（位置推定 {x.map_id if x else '-'} {x.score if x else 0:.2f}）")
+                self.sleep(0.15)
+                continue
+            unknown = 0
+            if kind in ("battle", "battle_menu") and ctx.in_battle is None:
+                # 戦闘の始まり。直前が会話（トレーナーの「勝負だ」など）ならトレーナー戦、フィールドから直接なら野生
+                ctx.in_battle = "trainer" if (ctx.battle == "trainer" or ctx.last_ui == "dialog") else "wild"
+                if ctx.in_battle == "wild" and self.pos and not encounter_species(self.pos[0]):
+                    ctx.in_battle = "trainer"     # 野生が出ないマップの戦闘（トキワのおじいさんの捕獲の見本など）
+                self.log(f"  戦闘開始（{'トレーナー' if ctx.in_battle == 'trainer' else '野生'}）")
+            self.handle_ui(kind, x, ctx)
+            if kind != "black":
+                ctx.last_ui = kind
+        raise Stop("フィールドに戻らない")
+
+    def check_wild(self, ctx=None):
+        """野生の相手の種類と色違いを確かめる。色違い・判定できないときは止まる。
+        「やせいの 〜が とびだしてきた」が読めていれば、種類はその文に従い、画像では色違いだけを見る"""
+        # 位置がまだ分からない（戦闘中から始めた）ときは、指定されたマップ（--where）の出現表を使う
+        mid = self.pos[0] if self.pos else self.home_map
+        cands = encounter_species(mid) if mid else []
+        ts = ctx.text_species if ctx is not None else None
+        if ts:
+            if cands and ts not in cands:
+                self.log(f"  文の種類 {ts} はこのマップの出現表に無い（読み違いかもしれない）。文に従う")
+            cands = [ts]
+        r = self.mon.identify(self.last_gba, cands) if cands else {"species": "UNKNOWN", "shiny": None, "scores": {}}
+        r["gender"] = wild_gender(self.last_gba)
+        rec = {"map": mid, "species": r["species"], "shiny": r["shiny"], "gender": r["gender"],
+               "scores": {k: v for k, v in r["scores"].items() if max(v) > 0.4}}
+        self.wild_log.append(rec)
+        self.log(f"  野生: {r['species']} {({'M': '♂', 'F': '♀'}).get(r['gender'], '性別?')} 色違い={r['shiny']}")
+        if r["shiny"] is True:
+            raise Stop(f"色違いの {r['species']}！ 捕まえるため止まる（マスターボールは使わない）")
+        if r["species"] == "UNKNOWN" or r["shiny"] is None:
+            raise Stop(f"相手の種類か色違いかを判定できない（{rec}）。倒してしまわないよう止まる")
+        return r
+
+    # ---------- 移動 ----------
+    def plan(self, goal, gs, allow_coord=()):
+        mid, x, y = self.pos
+        m = self.w.maps[mid]
+        elev = int(m.elevation[y, x])
+        opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked))
+        r = find_route(self.w, State(mid, x, y, elev, False), goal[0], (goal[1], goal[2]), self.costs, self.caps, opts)
+        return r
+
+    def goto(self, goal, gs, ctx=None, allow_coord=(), stop_on_ui=False):
+        """goal=(map,x,y) まで1歩ずつ進む。着いたら True。
+        stop_on_ui=True なら、途中で会話・イベントが起きた時点で False を返す（踏むと起きるイベントが目的のとき）"""
+        ctx = ctx or Ctx()
+        stuck = 0
+        if self.pos is None:
+            # 最初の位置推定。ポケモンセンターのように同じ見た目のマップがあるので、目的地のマップを先に調べる
+            self.wait_field(ctx, prior=[goal[0]])
+        for _ in range(self.max_steps):
+            if tuple(self.pos) == tuple(goal):
+                return True
+            r = self.plan(goal, gs, allow_coord)
+            if not r.get("found"):
+                raise Stop(f"経路なし {self.pos} → {goal}: {r.get('reason')} {r.get('blocking_npc_candidates', '')}")
+            moves = [s for s in r["steps"] if s["dir"]]
+            d = moves[0]["dir"]
+            if self.chain_ok and self.facing == d:
+                res = self._walk_chain(moves, ctx, stop_on_ui)
+                if res == "ui_stop":
+                    return False
+                if res == "ok":
+                    stuck = 0
+                    continue
+                if res == "heal":
+                    self.heal(gs)
+                    continue
+                # single / stuck: 下の1歩ずつの処理（閉ループ）で進む・確かめる
+            # 同じ方向に続く普通の歩き（ワープ・段差は含めない）をまとめて長押しする
+            n = 0
+            for s_ in moves[:self.max_hold]:
+                if s_["dir"] != d or s_["action"] not in ("walk", "run", "connection"):
+                    break
+                n += 1
+            n = max(1, n) if moves[0]["action"] in ("walk", "run", "connection") else 1
+            step = moves[n - 1]
+            expect = (step["map_id"], step["x"], step["y"])
+            before = tuple(self.pos)
+            if n == 1:
+                ms = 80 if self.facing == d else 160     # 向きが違うときは長めに押す（向き変更＋1歩）
+            else:
+                # n マス分より少し短く押す（離した時点で歩き始めた1マスは最後まで進むので、行き過ぎない）
+                ms = n * STEP_MS - HOLD_EARLY_MS + (0 if self.facing == d else TURN_MS)
+            self.press(d, ms=ms)
+            ui0 = ctx.ui
+            now = self.wait_field(ctx, prior=[expect[0]], expect=expect)
+            self.facing = d
+            if now == expect:
+                stuck = 0
+            elif now != before:
+                stuck = 0
+                self.log(f"  予定 {expect} と違う位置 {now}。その場から探し直す")
+            elif ctx.ui > ui0:
+                stuck = 0          # 動かなかったが、会話・イベントが起きた（看板など）
+            if stop_on_ui and ctx.ui > ui0:
+                return False
+            if ctx.ui > ui0 and not self.healing and self.needs_heal():
+                self.log(f"  {self.heal_reason()}。回復しに行く")
+                self.heal(gs)
+            else:
+                stuck += 1
+                if stuck >= 2:
+                    # 2回押しても進めない: そのマスに何か（NPC など）がいるとみなし、避けて探し直す
+                    tgt = expect if expect[0] == before[0] else None
+                    if tgt is None or tgt in self.blocked or len(self.blocked) > 30:
+                        raise Stop(f"{before} から {d} へ進めない")
+                    self.blocked.add(tgt)
+                    self.log(f"  {tgt} に進めない。ふさがっているとみなして探し直す")
+                    stuck = 0
+            if now[0] != before[0]:
+                self.blocked = {b for b in self.blocked if b[0] == now[0]}
+        raise Stop("歩数の上限")
+
+    def _walk_chain(self, moves, ctx, stop_on_ui):
+        """経路の先頭から、普通の歩き・マップの接続だけが続く区間を、離さずに一続きの入力として予約して歩く。
+        曲がり角でも止まらない（方向の切り替えは最後の1マスの途中で行い、ゲームは歩きながら次の方向へ進む）。
+        歩いている間は画面の種類だけを見張り、戦闘・会話などが始まったら残りの入力を取り消す。
+        ドア・段差の手前で区切り、最後に位置を確かめる。戻り値 ok / stuck / ui_stop"""
+        segs, tiles = [], 0
+        for s_ in moves:
+            if s_["action"] not in ("walk", "run", "connection") or tiles >= MAX_CHAIN:
+                break
+            if segs and segs[-1][0] == s_["dir"]:
+                segs[-1][1] += 1
+            else:
+                segs.append([s_["dir"], 1])
+            tiles += 1
+        if tiles < 2:
+            return "single"
+        holds, k, t_prev = [], 0, 0.0
+        for i, (d, n) in enumerate(segs):
+            k += n
+            t_end = k * STEP_EXACT - SWITCH_EARLY
+            holds.append(((d,), round(t_end) - round(t_prev)))
+            t_prev = t_end
+        step = moves[tiles - 1]
+        expect = (step["map_id"], step["x"], step["y"])
+        before = tuple(self.pos)
+        ui0 = ctx.ui
+        self.trace.append("chain:" + ",".join(f"{d}{n}" for d, n in segs))
+        self.pad.queue_holds(holds)
+        # 歩いている間の見張り
+        while self.pad.busy():
+            gba = to_gba(self.src.frame())
+            st = self.cls.classify(gba)
+            if st.kind not in ("field_or_other",):
+                self.pad.cancel()
+                self.log(f"  歩く途中で {st.kind}。残りの入力を取り消す")
+                break
+            self.sleep(0.03)
+        now = self.wait_field(ctx, prior=[expect[0]], expect=expect)
+        self.facing = segs[-1][0] if now == expect else None
+        if now != expect:
+            self.log(f"  続けて歩いた結果 {now}（予定 {expect}）。その場から探し直す")
+        if now[0] != before[0]:
+            self.blocked = {b for b in self.blocked if b[0] == now[0]}
+        if stop_on_ui and ctx.ui > ui0:
+            return "ui_stop"
+        if ctx.ui > ui0 and not self.healing and self.needs_heal():
+            self.log(f"  {self.heal_reason()}。回復しに行く")
+            return "heal"
+        if now == before and ctx.ui == ui0:
+            return "stuck"
+        return "ok"
+
+    # ---------- HP・PP ----------
+    def _load_pp(self):
+        """手持ちの各ポケモンの技の残りPP（party.json の pp。無ければ分からない）"""
+        return {p_["species"]: list(p_["pp"]) for p_ in load_party() if p_.get("pp")}
+
+    def _save_pp(self):
+        if self.dry_run:
+            return
+        party = load_party()
+        for p_ in party:
+            if p_["species"] in self.pp:
+                p_["pp"] = self.pp[p_["species"]]
+        save_party(party)
+
+    def _use_pp(self, species, idx):
+        """技を選んだ分だけ残りPPを1減らす（実際に出なかったときも減らすので、記録は実際より少なめ＝早めに回復する側）"""
+        pp = self.pp.get(species)
+        if not pp or idx >= len(pp):
+            return None
+        pp[idx] = max(0, pp[idx] - 1)
+        self.move_use[(species, idx)] = self.move_use.get((species, idx), 0) + 1
+        self._save_pp()
+        return pp[idx]
+
+    def _healed(self):
+        """ポケモンセンターで回復した: HP とすべての技のPPを最大に戻す"""
+        self.last_hp = 1.0
+        self.status_bad = False
+        self.member_hp = {p_["species"]: 1.0 for p_ in load_party()}
+        self.move_use = {}
+        mv = moves_data()
+        self.pp = {p_["species"]: [mv.get(m, {}).get("pp") or 0 for m in p_["moves"]] for p_ in load_party()}
+        self._save_pp()
+
+    def main_pp(self):
+        """先頭のポケモンの主力の攻撃技の (技, 残りPP)。分からなければ (None, None)。
+        主力 = 回復してから実際に最も多く選んだ攻撃技。まだ使っていなければ 威力×タイプ一致 が最大の技。
+        （以前は威力だけで決めていて、メタルクロー（50）を主力とみなし、実際に使うひのこ（40、タイプ一致）のPPが0になっても回復しなかった）"""
+        party = load_party()
+        if not party:
+            return None, None
+        main = self._main()
+        lead = next((p_ for p_ in party if p_["species"] == main), party[0])
+        pp = self.pp.get(lead["species"])
+        if not pp:
+            return None, None
+        mv = moves_data()
+        from battle import data as bdata
+        types = bdata.species().get(lead["species"], {}).get("types", ())
+        dmg = []
+        for i, m in enumerate(lead["moves"]):
+            d = mv.get(m, {})
+            if i >= len(pp) or not d.get("power"):
+                continue
+            stab = 1.5 if d.get("type") in types else 1.0
+            dmg.append((self.move_use.get((lead["species"], i), 0), d["power"] * stab, i, m))
+        if not dmg:
+            return None, None
+        _, _, i, m = max(dmg)
+        return m, pp[i]
+
+    def needs_heal(self):
+        """HPが少ない、または主力の技のPPが残り少ない（相手を倒せなくなる前に回復する）"""
+        if self.last_hp is not None and self.last_hp < self.heal_hp:
+            return True
+        if any(v < self.heal_hp for v in self.member_hp.values()):
+            return True
+        if self.status_bad:
+            return True
+        _, left = self.main_pp()
+        return left is not None and left <= self.pp_low
+
+    def heal_reason(self):
+        if self.last_hp is not None and self.last_hp < self.heal_hp:
+            return f"HP {self.last_hp:.0%}"
+        low = {k: v for k, v in self.member_hp.items() if v < self.heal_hp}
+        if low:
+            return "HP " + "・".join(f"{k} {v:.0%}" for k, v in low.items())
+        if self.status_bad:
+            return "状態異常（まひ・どく など）"
+        m, left = self.main_pp()
+        return f"{m} の残りPP {left}"
+
+    def heal(self, gs):
+        """いちばん近いポケモンセンターで回復する（全滅しないことを最優先）"""
+        self.healing = True
+        try:
+            best = None
+            near = {self.pos[0]} | set(self.graph.get(self.pos[0], ()))
+            for _ in range(3):                       # マップグラフで3つ先まで広げて探す
+                near |= {n for m in list(near) for n in self.graph.get(m, ())}
+            for mid, (x, y) in self.nurses.items():
+                if mid not in near:
+                    continue
+                r = self.plan((mid, x, y), gs)
+                if r.get("found") and (best is None or r["cost"] < best[0]):
+                    best = (r["cost"], (mid, x, y))
+            if best is None:
+                raise Stop(f"HPが少ないが、近くに回復できるポケモンセンターが見つからない（{self.pos}）")
+            goal = best[1]
+            self.log(f"  回復: {goal[0]}")
+            self.goto(goal, gs, Ctx())
+            for attempt in range(3):
+                # 看護師の「あずかりますか？」に はい と答えたことを確かめる。
+                # 話しかけてから会話が出るまで間があるので、フィールドが続くのを待つ（以前はここで待たず、
+                # 回復したと見なしたまま、出てきた問いを次の移動の B（いいえ）で閉じていた）
+                ctx = Ctx(answers=[True])
+                if attempt:
+                    self.facing = None          # 向きが分からなくなっているとみなして、押し直す
+                self.face("UP")
+                self.press("A")
+                self.wait_field(ctx, settle_s=max(self.event_settle, 1.5) if not self.dry_run else 0.0)
+                if any(e.get("answer") == "はい" for e in ctx.log):
+                    self._healed()
+                    self.log("  回復した（HP・PP とも満タンとみなす）")
+                    return
+                self.log(f"  看護師に話しかけられなかった（{attempt + 1}回目）。やり直す")
+                self.goto(goal, gs, Ctx())
+            raise Stop("ポケモンセンターで回復できない（看護師に話しかけられない）")
+        finally:
+            self.healing = False
+
+    def face(self, d):
+        if self.facing != d:
+            self.press(d, ms=50)       # 短く押して向きだけ変える
+            self.facing = d
+
+    # ---------- 手順 ----------
+    def run_op(self, op, gs, allow_gift=False, allow_menu=False):
+        kind = op["op"]
+        if (op.get("gift_mon") or op.get("static_encounter")) and not allow_gift:
+            raise Stop(f"ポケモンを手に入れる手順（{op.get('script')}）。色違いの乱数調整のため止まる")
+        if op.get("menu") and not allow_menu:
+            self.log(f"  買い物の手順は飛ばす（{op.get('script')}）")
+            return "skipped"
+        ctx = Ctx(answers=[a["yes"] for a in op.get("answers", [])],
+                  battle="trainer" if kind == "trainer" or op.get("battle") else None)
+        goal = (op["map"], op["x"], op["y"])
+        need = self.trainer_hp if (kind == "trainer" or op.get("battle")) else self.heal_hp
+        low_hp = self.last_hp is not None and self.last_hp < need
+        if (low_hp or self.needs_heal()) and not (op.get("script") or "").endswith("_Nurse"):
+            self.log(f"  {f'HP {self.last_hp:.0%}' if low_hp else self.heal_reason()}。この手順の前に回復する")
+            if self.pos is None:
+                self.wait_field(Ctx())
+            self.heal(gs)
+        if kind == "talk":
+            self.goto(goal, gs, ctx)
+            self.face(op["face"])
+            self.press("A")
+            self.wait_field(ctx, settle_s=self.event_settle)
+            if (op.get("script") or "").endswith("_Nurse"):
+                self._healed()
+        elif kind == "step_on":
+            ui0 = ctx.ui
+            self.goto(goal, gs, ctx, allow_coord=[goal], stop_on_ui=True)
+            self.wait_field(ctx, settle_s=self.event_settle)
+            if ctx.ui == ui0:
+                # 実機の進行がストーリー再生と違い、イベントが済んでいる（例: メニューを既に開いた）ことがある
+                self.log(f"  {goal} を踏んだがイベントが起きない（{op.get('script')}）。済んでいるとみなして進む")
+                return "no_event"
+        elif kind == "trainer":
+            ctx.battle = "trainer"
+            ui0 = ctx.ui
+            self.goto(goal, gs, ctx, stop_on_ui=True)
+            if ctx.ui == ui0:
+                self.log(f"  トレーナー戦が起きなかった（{op.get('script')}）。撃破済みか、視線の判定違い")
+        elif kind in ("enter", "goto"):
+            self.goto(goal, gs, ctx)
+        return "done"
+
+    def collect_items(self, map_id, gs):
+        """そのマップの道具（落ちている・隠し・もらえる）を、取れるものから全部取る。取った道具の一覧を返す"""
+        done = load_collected()
+        got = []
+        if self.pos is None:
+            self.wait_field(Ctx(), prior=[map_id])
+        todo = [p for p in pickups(map_id, gs) if p["key"] not in done]
+        while todo:
+            best = None
+            for p in todo:          # いまの位置からいちばん近い道具から取る
+                for x, y, face in approaches(self.w, map_id, p):
+                    r = self.plan((map_id, x, y), gs)
+                    if r.get("found") and (best is None or r["cost"] < best[0]):
+                        best = (r["cost"], p, (map_id, x, y), face)
+            if best is None:
+                for p in todo:
+                    self.log(f"  道具 {p['item']} {map_id} {p['target']} へ行けない（後で取る）")
+                break
+            _, p, goal, face = best
+            todo.remove(p)
+            self.log(f"  道具を取る: {p['item']}（{p['kind']}）{map_id} {p['target']}")
+            if self.needs_heal():
+                self.heal(gs)
+            ctx = Ctx()
+            self.goto(goal, gs, ctx)
+            self.face(face)
+            ui0 = ctx.ui
+            self.press("A")
+            self.wait_field(ctx, settle_s=self.event_settle)
+            if ctx.ui > ui0:
+                mark_collected(p["key"], {"item": p["item"], "map": map_id, "xy": list(p["target"])})
+                if p["kind"] == "ball":
+                    gs.flags.add(p["key"])      # 取ったボールは消える（経路探索の障害物から外す）
+                got.append(p["item"])
+            else:
+                self.log(f"  {p['item']} に話しかけたが何も起きない（向き・位置のずれか、取得済み）")
+        return got
+
+    def grass_pair(self, map_id, gs):
+        """いまの位置からいちばん近い、横か縦に並んだ草むら2マス"""
+        m = self.w.maps[map_id]
+        g = m.encounter_type == 1
+        best = None
+        cands = []
+        for y in range(m.height):
+            for x in range(m.width):
+                if not g[y, x] or m.collision[y, x]:
+                    continue
+                for dx, dy in ((1, 0), (0, 1)):
+                    x2, y2 = x + dx, y + dy
+                    if x2 < m.width and y2 < m.height and g[y2, x2] and not m.collision[y2, x2]:
+                        cands.append(((x, y), (x2, y2)))
+        ref = None
+        if self.pos and self.pos[0] == map_id:
+            ref = (self.pos[1], self.pos[2])
+        elif cands:
+            # 別のマップにいるときは、そのマップに入る位置（経路で最初に map_id に入るマス）を基準にする
+            r0 = self.plan((map_id, *cands[0][0]), gs)
+            for st_ in r0.get("steps", []) if r0.get("found") else []:
+                if st_.get("map_id") == map_id:
+                    ref = (st_["x"], st_["y"])
+                    break
+        if ref:
+            cands.sort(key=lambda c: abs(c[0][0] - ref[0]) + abs(c[0][1] - ref[1]))
+        for a, b in cands[:40]:
+            r = self.plan((map_id, a[0], a[1]), gs)
+            if r.get("found") and (best is None or r["cost"] < best[0]):
+                best = (r["cost"], a, b)
+        if best is None:
+            raise Stop(f"{map_id} に行ける草むらが見つからない")
+        return (map_id, *best[1]), (map_id, *best[2])
+
+    def grind(self, map_id, gs, done, max_battles=500):
+        """map_id の草むらを行き来して野生戦を繰り返す。done() が True になったら終える。
+        戦う・逃げるは wild_policy、結果の記録は on_wild_result で決める。HPが減ったら goto の中で回復する"""
+        if self.pos is None:
+            self.wait_field(Ctx(), prior=[map_id])
+        a, b = self.grass_pair(map_id, gs)
+        n0 = len(self.wild_log)
+        if self.spin_grind:
+            # FRLG はマスの中心にいる瞬間ごとに野生の出現を判定する（歩いたかどうかは問わない。
+            # src/field_control_avatar.c: checkStandardWildEncounter は tileTransitionState == T_TILE_CENTER で立つ）。
+            # その場で向きを変えるだけで判定が起きるので、草むらの1マスに立ったまま左右に向きを変え続ける
+            m = self.w.maps[map_id]
+
+            def on_grass():
+                return (self.pos and self.pos[0] == map_id and m.encounter_type[self.pos[2], self.pos[1]] == 1
+                        and not m.collision[self.pos[2], self.pos[1]])
+            if on_grass():
+                a = tuple(self.pos)          # いま草むらにいるなら、そのマスで旋回する（戻る必要はない）
+            self.log(f"[稼ぎ] {map_id} の草むら {a[1:]} でその場で向きを変えて待つ")
+            while not done():
+                if len(self.wild_log) - n0 >= max_battles:
+                    raise Stop(f"野生戦の上限 {max_battles} 回")
+                if on_grass():
+                    if tuple(self.pos) != tuple(a):
+                        self.log(f"  位置が {self.pos[1:]} に変わった。草むらなのでここで旋回を続ける")
+                    a = tuple(self.pos)
+                else:
+                    self.goto(a, gs, Ctx())
+                ctx = Ctx()
+                self._spin_until_ui(ctx)
+                self.wait_field(ctx, prior=[map_id], expect=a)
+                # 戦闘のあとの向きは、直前に押した数回のどれかまでしか分からない（出現の判定のあと、画面が
+                # 戦闘に変わったと分かるまでに押した入力は無視される。撮影の遅れで1〜2回押してしまう）。
+                # その候補の集合を向きとして持ち、次の旋回の最初は候補のどれとも違う向きを押す（必ず回るだけになる）
+                self.facing = frozenset(self.spin_hist)
+                if ctx.ui and not self.healing and self.needs_heal():
+                    self.log(f"  {self.heal_reason()}。回復しに行く")
+                    self.heal(gs)
+            return len(self.wild_log) - n0
+        self.log(f"[稼ぎ] {map_id} の草むら {a[1:]} ⇔ {b[1:]}")
+        while not done():
+            if len(self.wild_log) - n0 >= max_battles:
+                raise Stop(f"野生戦の上限 {max_battles} 回")
+            for goal in (a, b):
+                self.goto(goal, gs, Ctx())
+                if done():
+                    break
+        return len(self.wild_log) - n0
+
+    def _spin_until_ui(self, ctx, max_turns=400):
+        """その場で向きを変え続け、画面がフィールドでなくなったら（戦闘の始まり）戻る"""
+        # 上→右→下→左 と4方向を順に押す（左右の往復だと、入力が1回無視されただけで次の入力が今の向きと同じになり、
+        # 1歩歩いてしまう。向き変更は8フレームかかり（event_object_movement.c InitMoveInPlace(..., 8)）、その間の短い入力は
+        # 無視される）。順に回せば、次に押す向きは直前の3回のどれとも違うので、2回続けて無視されても歩かない。
+        # 戦闘のあと（self.facing が直前の数回の集合）も、その集合に無い向きから続ける
+        f = self.facing
+        if isinstance(f, frozenset):
+            d = next(x for x in SPIN_ORDER if x not in f)
+            k = SPIN_ORDER.index(d)
+        elif f in SPIN_ORDER:
+            k = (SPIN_ORDER.index(f) + 1) % 4
+        else:
+            k = 0
+        for i in range(max_turns):
+            d = SPIN_ORDER[(k + i) % 4]
+            self.pad.press(d, ms=self.spin_ms, release_ms=self.spin_release_ms)
+            self.spin_dir = f = d
+            self.spin_hist.append(d)
+            self.trace.append(f"{d}:{self.spin_ms}")
+            # 毎回確かめる（出現のあとに次の入力を送ると、その入力が向きの記録だけを狂わせる）
+            st = self.cls.classify(to_gba(self.src.frame()))
+            if st.kind != "field_or_other":
+                return True
+            if i % 40 == 39 or i == 4:
+                # ときどき（と始めてすぐ）位置を確かめる（歩いてしまったときに直すため）。予定の位置に寄せない厳密な推定で。
+                # ただし、いまの位置とほとんど同じくらい一致するだけなら（似た模様が続く草むら）、位置は変えない
+                kind, x = self.observe(strict=True)
+                if kind == "field" and x is not None and (x.map_id, x.x, x.y) != tuple(self.pos):
+                    here = self.loc.score_at(self.last_gba, *self.pos) if self.pos[0] == x.map_id else -1.0
+                    if x.score - here >= 0.02:
+                        self.log(f"  旋回中に位置が {self.pos[1:]} → {(x.x, x.y)} に変わっていた（一致 {here:.3f} → {x.score:.3f}）")
+                        self.pos = (x.map_id, x.x, x.y)
+                        return False
+        return False
+
+    def run_stage(self, stage, snapshots, start_op=0, allow_gift=False, stop_after=None, collect=False):
+        """collect=True: 手順の合間に、いるマップの道具を集める（道具を集める方針。ストーリー再生が取らない物も取る）"""
+        results = []
+        ops = stage["ops"]
+        for i, op in enumerate(ops):
+            if i < start_op:
+                continue
+            gs = GameState.from_json(_dumps(snapshots[op["state_before"]]))
+            self.log(f"[{stage['stage']} {i}] {op['op']} {op['map']} ({op['x']},{op['y']}) {op.get('script') or ''}")
+            res = self.run_op(op, gs, allow_gift=allow_gift)
+            results.append({"op": i, "result": res, "pos": self.pos})
+            if collect and self.pos:
+                # 次の手順がこのマップを離れるときに、このマップの残りの道具を取る。
+                # 状態は次の手順の直前のもの（ストーリー再生で取った道具はフラグが立っていて取らない）
+                nxt = ops[i + 1] if i + 1 < len(ops) else None
+                if nxt is None or nxt["map"] != self.pos[0]:
+                    gs2 = GameState.from_json(_dumps(snapshots[nxt["state_before"] if nxt else op["state_before"]]))
+                    got = self.collect_items(self.pos[0], gs2)
+                    if got:
+                        results[-1]["items"] = got
+            if stop_after is not None and i >= stop_after:
+                break
+        return results
+
+
+def _nurse_tiles(world):
+    """ポケモンセンターで看護師に話しかける位置（カウンター越しに、看護師の2マス下）"""
+    import sqlite3
+    from common.paths import DB_PATH
+    con = sqlite3.connect(DB_PATH)
+    rows = con.execute("SELECT map_id, x, y FROM npcs WHERE script LIKE '%_EventScript_Nurse' "
+                       "AND map_id LIKE '%POKEMON_CENTER_1F'").fetchall()
+    con.close()
+    return {m: (x, y + 2) for m, x, y in rows if m in world.maps}
+
+
+def _dumps(d):
+    import json
+    return json.dumps({k: v for k, v in d.items() if k != "position"}, ensure_ascii=False)

@@ -1,0 +1,60 @@
+Salamence @ Salamencite  
+Ability: Intimidate  
+Level: 50  
+EVs: 2 HP / 32 Atk / 32 Spe  
+Jolly Nature  
+- Double-Edge  
+- Earthquake  
+- Dragon Claw  
+- Dragon Dance  
+
+Dragapult @ Choice Band  
+Ability: Infiltrator  
+Level: 50  
+EVs: 2 HP / 32 Atk / 32 Spe  
+Jolly Nature  
+- Dragon Darts  
+- Phantom Force  
+- U-turn  
+- Steel Wing  
+
+Gholdengo @ Choice Specs  
+Ability: Good as Gold  
+Level: 50  
+EVs: 2 HP / 32 SpA / 32 Spe  
+Modest Nature  
+- Make It Rain  
+- Shadow Ball  
+- Thunderbolt  
+- Power Gem  
+
+Primarina @ Assault Vest  
+Ability: Torrent  
+Level: 50  
+EVs: 32 HP / 32 SpA / 2 SpD  
+Modest Nature  
+- Moonblast  
+- Surf  
+- Ice Beam  
+- Energy Ball  
+
+Mimikyu @ Life Orb  
+Ability: Disguise  
+Level: 50  
+EVs: 2 HP / 32 Atk / 32 Spe  
+Jolly Nature  
+- Play Rough  
+- Shadow Claw  
+- Shadow Sneak  
+- Swords Dance  
+
+Lucario @ Focus Sash  
+Ability: Inner Focus  
+Level: 50  
+EVs: 2 HP / 32 Atk / 32 Spe  
+Jolly Nature  
+- Close Combat  
+- Bullet Punch  
+- Earthquake  
+- Swords Dance  
+

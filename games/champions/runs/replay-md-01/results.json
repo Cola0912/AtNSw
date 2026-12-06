@@ -1,0 +1,39 @@
+{
+  "formatid": "gen9championsbssregmd",
+  "downloaded": 101,
+  "gamesUsed": 77,
+  "skippedIllusionOrDitto": 19,
+  "uniqueStateActionsSummedPerReplay": 635,
+  "replayInitializedActionsVisitedInRL": 28,
+  "trainEpisodesPerArm": 4000,
+  "trainSeed": 40001,
+  "evaluationGamesPerArm": 500,
+  "evalSeed": 110000000,
+  "results": {
+    "replayPlusRL": {
+      "wins": 440,
+      "losses": 60,
+      "draws": 0
+    },
+    "sameBudgetRL": {
+      "wins": 439,
+      "losses": 61,
+      "draws": 0
+    },
+    "replayOnly": {
+      "wins": 259,
+      "losses": 241,
+      "draws": 0
+    },
+    "previous": {
+      "wins": 426,
+      "losses": 74,
+      "draws": 0
+    },
+    "random": {
+      "wins": 261,
+      "losses": 239,
+      "draws": 0
+    }
+  }
+}

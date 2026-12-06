@@ -1,0 +1,4 @@
+# ゲーム由来の素材・生成物は再配布不可のため含めない（sources/pokefirered はサブモジュール）
+data/
+logs/
+__pycache__/

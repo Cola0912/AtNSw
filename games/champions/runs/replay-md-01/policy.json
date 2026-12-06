@@ -1,0 +1,6843 @@
+{
+  "formatid": "gen9championsbssregmd",
+  "table": {
+    "garchomp/salamence/act": {
+      "switch:Gyarados": {
+        "q": 0.5,
+        "n": 1
+      },
+      "scaleshot": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gyarados/salamencemega/act": {
+      "avalanche": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gyarados/dondozo/act": {
+      "powerwhip": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/dondozo/act": {
+      "darkpulse": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/primarina/act": {
+      "flashcannon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/primarina/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 2
+      },
+      "switch:Corviknight": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "zangoose/salamence/act": {
+      "fakeout": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "zangoose/salamencemega/act": {
+      "switch:Samurott-Hisui": {
+        "q": 0.5,
+        "n": 1
+      },
+      "fakeout": {
+        "q": 0.5,
+        "n": 1
+      },
+      "quickattack": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gengar/dragapult/act": {
+      "nastyplot+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "dragonite/primarina/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "dragonite/salamence/act": {
+      "switch:Azumarill": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/salamencemega/act": {
+      "icebeam": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/dondozo/act": {
+      "darkpulse": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/primarina/act": {
+      "gunkshot+mega": {
+        "q": 0.5,
+        "n": 1
+      },
+      "sludgewave": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/samurotthisui/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "samurotthisui/garchomp/act": {
+      "ceaselessedge": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/heatran/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/gengar/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "bellibolt/primarina/act": {
+      "paraboliccharge": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "bellibolt/salamence/act": {
+      "soak": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/salamencemega/act": {
+      "leechlife+mega": {
+        "q": 0.5,
+        "n": 2
+      },
+      "swordsdance+mega": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "golisopodmega/salamencemega/act": {
+      "suckerpunch": {
+        "q": 0.5,
+        "n": 3
+      },
+      "ironhead": {
+        "q": 0.16666666666666666,
+        "n": 1
+      }
+    },
+    "golisopodmega/gholdengo/act": {
+      "drillrun": {
+        "q": 0.0625,
+        "n": 1
+      },
+      "switch:Baxcalibur": {
+        "q": 0.5,
+        "n": 4
+      },
+      "aquajet": {
+        "q": 0.0625,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0.0625,
+        "n": 1
+      }
+    },
+    "golisopod/ceruledge/act": {
+      "switch:Heatran": {
+        "q": 0.5,
+        "n": 1
+      },
+      "firstimpression+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ceruledge/golisopod/act": {
+      "poltergeist": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ceruledge/heatran/act": {
+      "endure": {
+        "q": 0.5,
+        "n": 1
+      },
+      "closecombat": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/ceruledge/act": {
+      "earthpower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ceruledge/latios/act": {
+      "shadowsneak": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "regidrago/golisopodmega/act": {
+      "dragonenergy": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/regidrago/act": {
+      "leechlife": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "charizard/golisopodmega/act": {
+      "weatherball+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/primarina/act": {
+      "calmmind": {
+        "q": 0.25,
+        "n": 2
+      },
+      "moonblast": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "primarina/gholdengo/act": {
+      "sparklingaria": {
+        "q": 0.5,
+        "n": 4
+      },
+      "calmmind": {
+        "q": 0.2,
+        "n": 2
+      },
+      "aquajet": {
+        "q": 0.1,
+        "n": 1
+      }
+    },
+    "primarina/dragapult/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "meowscarada/salamence/act": {
+      "uturn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "meowscarada/salamencemega/act": {
+      "tripleaxel": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "meowscarada/gholdengo/act": {
+      "switch:Golisopod": {
+        "q": 0.5,
+        "n": 1
+      },
+      "knockoff": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/gholdengo/act": {
+      "swordsdance+mega": {
+        "q": 0.16666666666666666,
+        "n": 1
+      },
+      "ironhead+mega": {
+        "q": 0.5,
+        "n": 3
+      },
+      "spikes": {
+        "q": 0.16666666666666666,
+        "n": 1
+      }
+    },
+    "golisopodmega/primarina/act": {
+      "ironhead": {
+        "q": 0.5,
+        "n": 4
+      },
+      "leechlife": {
+        "q": 0.2,
+        "n": 2
+      },
+      "aquajet": {
+        "q": 0.3,
+        "n": 3
+      },
+      "switch:Primarina": {
+        "q": 0.1,
+        "n": 1
+      }
+    },
+    "primarina/meowscarada/act": {
+      "switch:Golisopod": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Golisopod-Mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/gholdengo/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 4
+      },
+      "iciclecrash": {
+        "q": 0.05,
+        "n": 1
+      }
+    },
+    "baxcalibur/dondozo/act": {
+      "glaiverush": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/dondozo/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 2
+      },
+      "aquajet": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "golisopodmega/meowscarada/act": {
+      "firstimpression": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "kleavor/primarina/act": {
+      "stoneaxe": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "latias/primarina/act": {
+      "mistball+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "latiasmega/primarina/act": {
+      "mistball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "latiasmega/dondozo/act": {
+      "mistball": {
+        "q": 0.5,
+        "n": 1
+      },
+      "dracometeor": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "kingambit/salamencemega/act": {
+      "kowtowcleave": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grapploct/primarina/act": {
+      "switch:Bellibolt": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grapploct/salamencemega/act": {
+      "machpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/salamencemega/act": {
+      "glaiverush": {
+        "q": 0.25,
+        "n": 1
+      },
+      "iceshard": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "mimikyu/dondozo/act": {
+      "switch:Archaludon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "archaludon/dondozo/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      },
+      "thunderbolt": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "archaludon/gholdengo/act": {
+      "switch:Salamence": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Salamence-Mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamence/gholdengo/act": {
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 1
+      },
+      "dragondance+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamencemega/dondozo/act": {
+      "switch:Archaludon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamencemega/gholdengo/act": {
+      "roost": {
+        "q": 0.5,
+        "n": 2
+      },
+      "earthquake": {
+        "q": 0.5,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "archaludon/salamence/act": {
+      "dracometeor": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyu/salamence/act": {
+      "trickroom": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyubusted/salamencemega/act": {
+      "curse": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/dondozo/act": {
+      "leechlife": {
+        "q": 0.5,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/dondozo/act": {
+      "thunderfang": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/garchomp/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "corviknight/primarina/act": {
+      "ironhead": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/corviknight/act": {
+      "flipturn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "corviknight/garchomp/act": {
+      "switch:Garchomp": {
+        "q": 0.5,
+        "n": 1
+      },
+      "defog": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/corviknight/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/garchomp/act": {
+      "dragonclaw": {
+        "q": 0.5809455587392536,
+        "n": 698
+      },
+      "dragontail": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Gyarados": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "scaleshot": {
+        "q": 0.125,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.46195652173913043,
+        "n": 46
+      },
+      "switch:Corviknight": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "thunderfang": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "stealthrock": {
+        "q": 0.0625,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "poisonjab+mega": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.4779829545454545,
+        "n": 44
+      },
+      "switch:Gardevoir": {
+        "q": 0.5555555555555556,
+        "n": 9
+      },
+      "rockslide": {
+        "q": 0.2962962962962963,
+        "n": 54
+      },
+      "switch:Charizard": {
+        "q": 0.4,
+        "n": 20
+      },
+      "switch:Lucario": {
+        "q": 0.3,
+        "n": 20
+      },
+      "switch:Venusaur": {
+        "q": 0.05882352941176472,
+        "n": 17
+      },
+      "switch:Blastoise": {
+        "q": -6.938893903907228e-18,
+        "n": 26
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.5,
+        "n": 16
+      }
+    },
+    "gholdengo/garchomp/act": {
+      "shadowball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gholdengo/charizard/act": {
+      "switch:Garchomp": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "charizard/gholdengo/act": {
+      "heatwave+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gholdengo/charizardmegay/act": {
+      "powergem": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gholdengo/corviknight/act": {
+      "powergem": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 1
+      },
+      "shadowball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "corviknight/gholdengo/act": {
+      "roost": {
+        "q": 0.5,
+        "n": 1
+      },
+      "ironhead": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grimmsnarl/emboar/act": {
+      "reflect": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "emboar/grimmsnarl/act": {
+      "bulkup+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "emboarmega/grimmsnarl/act": {
+      "bulkup": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grimmsnarl/emboarmega/act": {
+      "spiritbreak": {
+        "q": 0.5,
+        "n": 1
+      },
+      "partingshot": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/emboarmega/act": {
+      "watershuriken": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "emboarmega/greninja/act": {
+      "drainpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "emboarmega/scovillain/act": {
+      "drainpunch": {
+        "q": 0.5,
+        "n": 1
+      },
+      "flareblitz": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillain/emboarmega/act": {
+      "leechseed": {
+        "q": 0.5,
+        "n": 1
+      },
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaur/scovillain/act": {
+      "sludgewave": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/heatran/act": {
+      "switcheroo": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Politoed": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/greninja/act": {
+      "powergem": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/politoed/act": {
+      "powergem": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "politoed/heatran/act": {
+      "whirlpool": {
+        "q": 0.5,
+        "n": 1
+      },
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "politoed/golisopod/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/politoed/act": {
+      "swordsdance+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "politoed/golisopodmega/act": {
+      "encore": {
+        "q": 0.5,
+        "n": 1
+      },
+      "whirlpool": {
+        "q": 0.5,
+        "n": 1
+      },
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Emboar": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/politoed/act": {
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      },
+      "suckerpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/emboar/act": {
+      "suckerpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "emboar/golisopodmega/act": {
+      "bulkup+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/emboarmega/act": {
+      "suckerpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "emboarmega/golisopodmega/act": {
+      "bulkup": {
+        "q": 0.5,
+        "n": 1
+      },
+      "flamecharge": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/emboarmega/act": {
+      "scaleshot": {
+        "q": 0.5,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "emboarmega/garchomp/act": {
+      "drainpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "forretress/cinderace/act": {
+      "switch:Gyarados": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/forretress/act": {
+      "pyroball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/gyarados/act": {
+      "uturn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gyarados/cinderace/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gyarados/ceruledge/act": {
+      "switch:Forretress": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ceruledge/gyarados/act": {
+      "poltergeist": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ceruledge/forretress/act": {
+      "poltergeist": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ceruledge/beedrill/act": {
+      "poltergeist": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "tatsugiri/golisopod/act": {
+      "switch:Cinderace": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/tatsugiri/act": {
+      "leechlife+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/cinderace/act": {
+      "suckerpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/golisopodmega/act": {
+      "pyroball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/torkoal/act": {
+      "highjumpkick": {
+        "q": 0.5,
+        "n": 1
+      },
+      "uturn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "torkoal/cinderace/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      },
+      "clearsmog": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "tatsugiri/torkoal/act": {
+      "rapidspin+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "torkoal/tatsugiri/act": {
+      "yawn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "tatsugiricurlymega/torkoal/act": {
+      "switch:Cinderace": {
+        "q": 0.5,
+        "n": 1
+      },
+      "rapidspin": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "torkoal/tatsugiricurlymega/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaur/tatsugiricurlymega/act": {
+      "solarbeam": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaur/cinderace/act": {
+      "switch:Torkoal": {
+        "q": 0.25,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0.5,
+        "n": 2
+      },
+      "sludgewave": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "cinderace/venusaur/act": {
+      "pyroball": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Gardevoir": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "palafin/venusaur/act": {
+      "jetpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaur/palafin/act": {
+      "solarbeam": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "whimsicott/bellibolt/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 1
+      },
+      "endeavor": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "bellibolt/whimsicott/act": {
+      "acidspray": {
+        "q": 0.5,
+        "n": 1
+      },
+      "paraboliccharge": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/bellibolt/act": {
+      "scaleshot": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/clefable/act": {
+      "poisonjab+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "clefable/garchomp/act": {
+      "cosmicpower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchompmega/clefable/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "clefable/garchompmega/act": {
+      "moonlight+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchompmega/clefablemega/act": {
+      "poisonjab": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Zangoose": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "clefablemega/garchompmega/act": {
+      "moonlight": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "zangoose/clefablemega/act": {
+      "fakeout": {
+        "q": 0.5,
+        "n": 1
+      },
+      "facade": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "zangoose/hydrapple/act": {
+      "facade": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/bellibolt/act": {
+      "darkpulse": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "bellibolt/greninja/act": {
+      "paraboliccharge": {
+        "q": 0.5,
+        "n": 1
+      },
+      "suckerpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "blaziken/bellibolt/act": {
+      "closecombat+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "bellibolt/blaziken/act": {
+      "paraboliccharge": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamence/hydrapple/act": {
+      "dragondance+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hydrapple/salamence/act": {
+      "ficklebeam": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hydrapple/gengar/act": {
+      "switch:Kingambit": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gengar/hydrapple/act": {
+      "sludgebomb": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gengar/kingambit/act": {
+      "thunderbolt": {
+        "q": 0.5,
+        "n": 1
+      },
+      "destinybond": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "kingambit/gengar/act": {
+      "kowtowcleave": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "aegislash/hydrapple/act": {
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      },
+      "kingsshield": {
+        "q": 0.5,
+        "n": 1
+      },
+      "shadowsneak": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hydrapple/aegislash/act": {
+      "earthpower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grimmsnarl/basculegion/act": {
+      "reflect": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "basculegion/grimmsnarl/act": {
+      "flipturn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grimmsnarl/gliscor/act": {
+      "partingshot": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gliscor/grimmsnarl/act": {
+      "toxic": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "metagross/gliscor/act": {
+      "icepunch+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "metagrossmega/basculegion/act": {
+      "psychicfangs": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "basculegion/metagrossmega/act": {
+      "lastrespects": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "latios/basculegion/act": {
+      "thunderbolt": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "latios/greninja/act": {
+      "thunderbolt": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rotomwash/salamence/act": {
+      "willowisp": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rotomwash/salamencemega/act": {
+      "painsplit": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rotomwash/primarina/act": {
+      "voltswitch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/tinkaton/act": {
+      "suckerpunch": {
+        "q": 0.25,
+        "n": 1
+      },
+      "ironhead": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "rotomwash/tinkaton/act": {
+      "willowisp": {
+        "q": 0.5,
+        "n": 1
+      },
+      "painsplit": {
+        "q": 0.5,
+        "n": 1
+      },
+      "hydropump": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/dragapult/act": {
+      "uturn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyu/dragapult/act": {
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyu/tinkaton/act": {
+      "shadowclaw": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamence/tinkaton/act": {
+      "dragondance": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamence/dragapult/act": {
+      "doubleedge+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamencemega/primarina/act": {
+      "doubleedge": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "salamencemega/tinkaton/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 2
+      },
+      "doubleedge": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "latias/salamence/act": {
+      "psychic": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "latias/tinkaton/act": {
+      "aurasphere": {
+        "q": 0.5,
+        "n": 1
+      },
+      "recover": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Hatterene": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "tatsugiri/tinkaton/act": {
+      "surf+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "tatsugiricurlymega/tinkaton/act": {
+      "surf": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "tatsugiricurlymega/primarina/act": {
+      "batonpass": {
+        "q": 0.5,
+        "n": 1
+      },
+      "surf": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucario/primarina/act": {
+      "steelbeam+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "latios/gengar/act": {
+      "flipturn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "gengar/latios/act": {
+      "icywind": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyubusted/gengar/act": {
+      "shadowsneak": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyubusted/scizor/act": {
+      "switch:Latios": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scizor/mimikyubusted/act": {
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scizor/latios/act": {
+      "bulletpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scizor/lucario/act": {
+      "bulletpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucario/scizor/act": {
+      "focusblast+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "blaziken/lucariomegaz/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "flareblitz+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucariomegaz/blaziken/act": {
+      "steelbeam": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "blazikenmega/mimikyubusted/act": {
+      "flareblitz": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/salamence/act": {
+      "uturn": {
+        "q": 0.5,
+        "n": 1
+      },
+      "gunkshot": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamence/salamencemega/act": {
+      "dragondance+mega": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "salamencemega/salamencemega/act": {
+      "doubleedge": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "primarina/mimikyu/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 3
+      }
+    },
+    "primarina/mimikyubusted/act": {
+      "aquajet": {
+        "q": 0.5,
+        "n": 3
+      }
+    },
+    "golisopod/mimikyubusted/act": {
+      "ironhead+mega": {
+        "q": 0.5,
+        "n": 3
+      }
+    },
+    "baxcalibur/mimikyubusted/act": {
+      "iceshard": {
+        "q": 0.5,
+        "n": 3
+      }
+    },
+    "golisopodmega/mimikyubusted/act": {
+      "aquajet": {
+        "q": 0.5,
+        "n": 3
+      }
+    },
+    "grimmsnarl/tinkaton/act": {
+      "reflect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "lightscreen": {
+        "q": 0.5,
+        "n": 1
+      },
+      "partingshot": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillain/tinkaton/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 2
+      },
+      "flamethrower": {
+        "q": 0.5,
+        "n": 2
+      },
+      "substitute": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "scovillain/salamence/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillain/salamencemega/act": {
+      "substitute": {
+        "q": 0.5,
+        "n": 2
+      },
+      "protect": {
+        "q": 0.5,
+        "n": 2
+      },
+      "leechseed": {
+        "q": 0.5,
+        "n": 2
+      },
+      "flamethrower": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "scovillain/primarina/act": {
+      "leechseed": {
+        "q": 0.5,
+        "n": 1
+      },
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/primarina/act": {
+      "gunkshot": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/garchomp/act": {
+      "icebeam": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/slowkinggalar/act": {
+      "switch:Torkoal": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switcheroo": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "slowkinggalar/greninja/act": {
+      "sludgebomb": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "slowkinggalar/torkoal/act": {
+      "sludgebomb": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "torkoal/slowkinggalar/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Greninja": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaur/slowkinggalar/act": {
+      "earthpower": {
+        "q": 0.5,
+        "n": 1
+      },
+      "weatherball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "slowkinggalar/venusaur/act": {
+      "sludgebomb": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaur/salamence/act": {
+      "sludgewave": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamence/venusaur/act": {
+      "doubleedge+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "tatsugiri/primarina/act": {
+      "switch:Grimmsnarl": {
+        "q": 0.5,
+        "n": 1
+      },
+      "nastyplot+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grimmsnarl/primarina/act": {
+      "lightscreen": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/tinkaton/act": {
+      "switch:Golisopod": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "golisopod/tinkaton/act": {
+      "ironhead+mega": {
+        "q": 0.5,
+        "n": 3
+      }
+    },
+    "baxcalibur/tinkaton/act": {
+      "switch:Golisopod-Mega": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Golisopod": {
+        "q": 0.5,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/salamence/act": {
+      "switch:Baxcalibur": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/salamence/act": {
+      "switch:Baxcalibur": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grimmsnarl/salamence/act": {
+      "reflect": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grimmsnarl/salamencemega/act": {
+      "lightscreen": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillain/mimikyu/act": {
+      "flamethrower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillain/mimikyubusted/act": {
+      "flamethrower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/dragapult/act": {
+      "iceshard": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/dragonite/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Latios": {
+        "q": 0.07142857142857142,
+        "n": 1
+      },
+      "aquajet": {
+        "q": 0.07142857142857142,
+        "n": 1
+      }
+    },
+    "golisopod/dragonite/act": {
+      "firstimpression+mega": {
+        "q": 0.5,
+        "n": 2
+      },
+      "ironhead+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Heatran": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "latios/clefable/act": {
+      "psychic": {
+        "q": 0.3333333333333333,
+        "n": 2
+      },
+      "switch:Golisopod": {
+        "q": 0.16666666666666666,
+        "n": 1
+      },
+      "icebeam": {
+        "q": 0.5,
+        "n": 3
+      }
+    },
+    "garchomp/dragonite/act": {
+      "scaleshot": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/kingambit/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyu/kingambit/act": {
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyubusted/kingambit/act": {
+      "playrough": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/kingambit/act": {
+      "magmastorm+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatranmega/clefable/act": {
+      "taunt": {
+        "q": 0.5,
+        "n": 1
+      },
+      "flashcannon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "latios/dragonite/act": {
+      "icebeam": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "latios/blastoise/act": {
+      "psychic": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "regirock/dragonite/act": {
+      "stoneedge": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "pawmot/dragonite/act": {
+      "icepunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "pawmot/clefable/act": {
+      "revivalblessing": {
+        "q": 0.5,
+        "n": 1
+      },
+      "icepunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "zangoose/clefable/act": {
+      "fakeout": {
+        "q": 0.25,
+        "n": 1
+      },
+      "facade": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "zangoose/blastoise/act": {
+      "facade": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "baxcalibur/clefable/act": {
+      "iciclecrash": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Heatran": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/blastoise/act": {
+      "glaiverush": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ninetalesalola/dragonite/act": {
+      "blizzard": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ninetalesalola/kingambit/act": {
+      "blizzard": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/clefable/act": {
+      "firstimpression+mega": {
+        "q": 0.5,
+        "n": 3
+      }
+    },
+    "golisopodmega/dragonite/act": {
+      "leechlife": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 1
+      },
+      "firstimpression": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "araquanid/clefable/act": {
+      "liquidation": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "araquanid/dragonite/act": {
+      "stickyweb": {
+        "q": 0.5,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "lucario/dragonite/act": {
+      "meteormash+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "zangoose/dragonite/act": {
+      "fakeout": {
+        "q": 0.5,
+        "n": 2
+      },
+      "facade": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "zangoose/skeledirge/act": {
+      "knockoff": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucario/kingambit/act": {
+      "closecombat+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/dragonite/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      },
+      "willowisp": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Baxcalibur": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/blastoise/act": {
+      "switch:Golisopod": {
+        "q": 0.5,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/blastoisemega/act": {
+      "firstimpression+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/blastoisemega/act": {
+      "aquajet": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/blastoisemega/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/clefable/act": {
+      "flashcannon": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "baxcalibur/dragonite/act": {
+      "iciclecrash": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/latias/act": {
+      "firstimpression+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/primarina/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "golisopodmega/latias/act": {
+      "leechlife": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scolipede/latias/act": {
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      },
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scolipede/latiasmega/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 2
+      },
+      "leechlife": {
+        "q": 0.25,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.25,
+        "n": 1
+      }
+    },
+    "scolipede/gholdengo/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "batonpass": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Golisopod": {
+        "q": 0.5,
+        "n": 1
+      },
+      "leechlife+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "regigigas/rotomwash/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "bodyslam": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "regigigas/gholdengo/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "regigigas/latiasmega/act": {
+      "thunderwave": {
+        "q": 0.5,
+        "n": 1
+      },
+      "bodyslam": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "espathra/latias/act": {
+      "calmmind": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "espathra/latiasmega/act": {
+      "calmmind": {
+        "q": 0.5,
+        "n": 1
+      },
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "batonpass": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/latiasmega/act": {
+      "flashcannon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/rotomwash/act": {
+      "powergem": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/gholdengo/act": {
+      "flamethrower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/zangoose/act": {
+      "leechlife+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/zangoose/act": {
+      "switch:Golisopod-Mega": {
+        "q": 0.5,
+        "n": 1
+      },
+      "iceshard": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/zangoose/act": {
+      "leechlife": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "golisopodmega/rotomwash/act": {
+      "leechlife": {
+        "q": 0.5,
+        "n": 2
+      },
+      "switch:Baxcalibur": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "primarina/rotomwash/act": {
+      "calmmind": {
+        "q": 0.25,
+        "n": 1
+      },
+      "moonblast": {
+        "q": 0.5,
+        "n": 2
+      }
+    },
+    "latios/hippowdon/act": {
+      "lusterpurge": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Salamence": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hippowdon/latios/act": {
+      "yawn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hippowdon/salamence/act": {
+      "switch:Primarina": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "salamence/hippowdon/act": {
+      "dragondance+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/salamencemega/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/greninja/act": {
+      "switch:Hippowdon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/hippowdon/act": {
+      "surf": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/greninja/act": {
+      "firstimpression+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "latios/golisopodmega/act": {
+      "lusterpurge": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/latios/act": {
+      "uturn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/latias/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/latiasmega/act": {
+      "switch:Golisopod-Mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/latiasmega/act": {
+      "leechlife": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/rotomwash/act": {
+      "firstimpression+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/rotomwash/act": {
+      "glaiverush": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "froslass/gholdengo/act": {
+      "auroraveil+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "froslassmega/gholdengo/act": {
+      "shadowball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "froslassmega/primarina/act": {
+      "switch:Rotom-Frost": {
+        "q": 0.5,
+        "n": 1
+      },
+      "blizzard": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rotomfrost/primarina/act": {
+      "discharge": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "weavile/primarina/act": {
+      "fakeout": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "weavile/zangoose/act": {
+      "iciclecrash": {
+        "q": 0.5,
+        "n": 1
+      },
+      "nightslash": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "weavile/gholdengo/act": {
+      "nightslash": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/mamoswine/act": {
+      "leechlife+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "primarina/mamoswine/act": {
+      "aquajet": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/mamoswine/act": {
+      "glaiverush": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/primarina/act": {
+      "ironhead+mega": {
+        "q": 0.5,
+        "n": 1
+      },
+      "spikes": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/latias/act": {
+      "heatwave+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatranmega/latiasmega/act": {
+      "switch:Sneasler": {
+        "q": 0.5,
+        "n": 1
+      },
+      "heatwave": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "sneasler/latiasmega/act": {
+      "fakeout": {
+        "q": 0.5,
+        "n": 1
+      },
+      "throatchop": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "greninja/latiasmega/act": {
+      "darkpulse": {
+        "q": 0.5,
+        "n": 1
+      },
+      "watershuriken": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "baxcalibur/golisopod/act": {
+      "glaiverush": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopod/baxcalibur/act": {
+      "ironhead+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/ninetalesalola/act": {
+      "switch:Tyranitar": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ninetalesalola/golisopodmega/act": {
+      "freezedry": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ninetalesalola/tyranitar/act": {
+      "freezedry": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "tyranitar/ninetalesalola/act": {
+      "stoneedge": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "tyranitar/samurotthisui/act": {
+      "switch:Golisopod-Mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "samurotthisui/tyranitar/act": {
+      "ceaselessedge": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "golisopodmega/samurotthisui/act": {
+      "firstimpression": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "vivillonfancy/primarina/act": {
+      "sleeppowder": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Scolipede": {
+        "q": 0.5,
+        "n": 1
+      },
+      "hurricane": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scolipede/primarina/act": {
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scolipedemega/gholdengo/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scolipedemega/rotomwash/act": {
+      "leechlife": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scolipedemega/primarina/act": {
+      "poisonjab": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rillaboom/gholdengo/act": {
+      "knockoff": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rillaboom/mamoswine/act": {
+      "drumbeating": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rillaboom/latias/act": {
+      "uturn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "raichu/latiasmega/act": {
+      "zapcannon+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "incineroar/mudsdale/act": {
+      "fakeout": {
+        "q": 0.5,
+        "n": 1
+      },
+      "partingshot": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mudsdale/incineroar/act": {
+      "stompingtantrum": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "staraptor/mudsdale/act": {
+      "closecombat+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mudsdale/staraptor/act": {
+      "bodypress": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillain/regieleki/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "leechseed+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "regieleki/scovillain/act": {
+      "electricterrain": {
+        "q": 0.5,
+        "n": 1
+      },
+      "voltswitch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillainmega/raichu/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "raichu/scovillainmega/act": {
+      "zapcannon+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "raichumegay/scovillainmega/act": {
+      "zapcannon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillainmega/raichumegay/act": {
+      "overheat": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillainmega/garchomp/act": {
+      "protect": {
+        "q": 0.5,
+        "n": 1
+      },
+      "leechseed": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/scovillainmega/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "zangoose/hippowdon/act": {
+      "fakeout": {
+        "q": 0.5,
+        "n": 1
+      },
+      "facade": {
+        "q": 0.5,
+        "n": 1
+      },
+      "knockoff": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hippowdon/zangoose/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "zangoose/lucario/act": {
+      "switch:Conkeldurr": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucario/zangoose/act": {
+      "vacuumwave+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucariomegaz/conkeldurr/act": {
+      "switch:Mimikyu": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "conkeldurr/lucariomegaz/act": {
+      "machpunch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "conkeldurr/mimikyu/act": {
+      "switch:Sylveon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyu/conkeldurr/act": {
+      "playrough": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyu/sylveon/act": {
+      "shadowsneak": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "zangoose/mimikyu/act": {
+      "knockoff": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyu/zangoose/act": {
+      "playrough": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyubusted/conkeldurr/act": {
+      "playrough": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "flygon/ninetalesalola/act": {
+      "switch:Volcarona": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ninetalesalola/flygon/act": {
+      "auroraveil": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ninetalesalola/volcarona/act": {
+      "switch:Heatran": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "volcarona/ninetalesalola/act": {
+      "quiverdance": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "volcarona/heatran/act": {
+      "switch:Flygon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatran/volcarona/act": {
+      "magmastorm+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "flygon/heatranmega/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "heatranmega/flygon/act": {
+      "flashcannon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "froslass/heatranmega/act": {
+      "shadowball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "froslass/ninetalesalola/act": {
+      "nastyplot+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ninetalesalola/froslass/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "froslassmega/ninetalesalola/act": {
+      "shadowball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "ninetalesalola/froslassmega/act": {
+      "moonblast": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "froslassmega/garchomp/act": {
+      "destinybond": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "garchomp/froslassmega/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaur/torkoal/act": {
+      "earthpower+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "torkoal/venusaur/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaurmega/torkoal/act": {
+      "sludgebomb": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaurmega/emboar/act": {
+      "earthpower": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "emboar/venusaurmega/act": {
+      "temperflare+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/emboarmega/act": {
+      "highjumpkick": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaur/gardevoir/act": {
+      "solarbeam": {
+        "q": 0.5,
+        "n": 1
+      },
+      "sludgewave": {
+        "q": 0.15,
+        "n": 1
+      },
+      "switch:Torkoal": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower": {
+        "q": 0.4011111111111111,
+        "n": 45
+      },
+      "weatherball": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower+mega": {
+        "q": 0.05,
+        "n": 1
+      },
+      "sleeppowder": {
+        "q": 0.46153846153846173,
+        "n": 104
+      },
+      "gigadrain": {
+        "q": 0.6201550387596902,
+        "n": 258
+      },
+      "switch:Lucario": {
+        "q": 0.3636363636363636,
+        "n": 88
+      },
+      "sludgebomb": {
+        "q": 0.46710526315789463,
+        "n": 304
+      },
+      "switch:Gardevoir": {
+        "q": 0.2,
+        "n": 15
+      },
+      "switch:Charizard": {
+        "q": -2.7755575615628914e-17,
+        "n": 12
+      },
+      "switch:Blastoise": {
+        "q": 0.4285714285714286,
+        "n": 21
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.4,
+        "n": 10
+      },
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 18
+      }
+    },
+    "rillaboom/hippowdon/act": {
+      "grassyglide": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hippowdon/rillaboom/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rillaboom/lucario/act": {
+      "switch:Grimmsnarl": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucario/rillaboom/act": {
+      "nastyplot+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "grimmsnarl/lucariomegaz/act": {
+      "lightscreen": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucariomegaz/grimmsnarl/act": {
+      "flashcannon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucariomegaz/rillaboom/act": {
+      "flashcannon": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucariomegaz/barbaracle/act": {
+      "vacuumwave": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "barbaracle/lucariomegaz/act": {
+      "closecombat+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "barbaraclemega/mimikyu/act": {
+      "rockslide": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "mimikyu/barbaraclemega/act": {
+      "playrough": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "espeon/hippowdon/act": {
+      "trick": {
+        "q": 0.5,
+        "n": 1
+      },
+      "yawn": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hippowdon/espeon/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": 0.5,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucario/espeon/act": {
+      "darkpulse+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "espeon/lucariomegaz/act": {
+      "psychic": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillain/hippowdon/act": {
+      "substitute": {
+        "q": 0.5,
+        "n": 1
+      },
+      "leechseed": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hippowdon/scovillain/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      },
+      "switch:Dragonite": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "dragonite/scovillain/act": {
+      "dragonpulse": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillain/dragonite/act": {
+      "substitute+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "dragonite/scovillainmega/act": {
+      "dragonpulse": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillainmega/dragonite/act": {
+      "gigadrain": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "scovillainmega/hippowdon/act": {
+      "leechseed": {
+        "q": 0.5,
+        "n": 1
+      },
+      "gigadrain": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hippowdon/scovillainmega/act": {
+      "earthquake": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rotomwash/hippowdon/act": {
+      "hydropump": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "hippowdon/rotomwash/act": {
+      "stealthrock": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "lucario/rotomwash/act": {
+      "nastyplot+mega": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "rotomwash/lucario/act": {
+      "voltswitch": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/lucariomegaz/act": {
+      "pyroball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "cinderace/aegislash/act": {
+      "pyroball": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "aegislash/cinderace/act": {
+      "swordsdance": {
+        "q": 0.5,
+        "n": 1
+      }
+    },
+    "venusaur/charizard/act": {
+      "sludgewave": {
+        "q": 0.15,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Torkoal": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower": {
+        "q": 0.13863636363636367,
+        "n": 22
+      },
+      "weatherball": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower+mega": {
+        "q": 0.05,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -0.1111111111111111,
+        "n": 9
+      },
+      "switch:Blastoise": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Gardevoir": {
+        "q": 0.43055555555555564,
+        "n": 144
+      },
+      "sleeppowder": {
+        "q": 0.09677419354838712,
+        "n": 31
+      },
+      "sludgebomb": {
+        "q": 0.28251121076233193,
+        "n": 223
+      },
+      "gigadrain": {
+        "q": -4.85722573273506e-17,
+        "n": 46
+      },
+      "switch:Garchomp": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Charizard": {
+        "q": 2.7755575615628914e-17,
+        "n": 16
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "venusaur/lucario/act": {
+      "sludgewave": {
+        "q": 0.15,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Torkoal": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower": {
+        "q": 0.5369266055045867,
+        "n": 218
+      },
+      "weatherball": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower+mega": {
+        "q": 0.05,
+        "n": 1
+      },
+      "sleeppowder": {
+        "q": 0.5121951219512195,
+        "n": 41
+      },
+      "switch:Lucario": {
+        "q": 0.4285714285714287,
+        "n": 21
+      },
+      "gigadrain": {
+        "q": 0.6207951070336389,
+        "n": 327
+      },
+      "switch:Blastoise": {
+        "q": 0.41666666666666674,
+        "n": 24
+      },
+      "switch:Charizard": {
+        "q": 0.7826086956521737,
+        "n": 46
+      },
+      "sludgebomb": {
+        "q": 0.4666666666666667,
+        "n": 60
+      },
+      "switch:Garchomp": {
+        "q": 0.4117647058823529,
+        "n": 17
+      },
+      "switch:Gardevoir": {
+        "q": 0.6,
+        "n": 15
+      }
+    },
+    "lucario/lucario/act": {
+      "steelbeam+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "focusblast+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "meteormash+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "closecombat+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "vacuumwave+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "nastyplot+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "darkpulse+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "switch:Blastoise": {
+        "q": 0.06666666666666671,
+        "n": 30
+      },
+      "bulletpunch": {
+        "q": 0.10000000000000005,
+        "n": 60
+      },
+      "closecombat": {
+        "q": 0.1,
+        "n": 40
+      },
+      "earthquake": {
+        "q": 0.27102803738317754,
+        "n": 107
+      },
+      "switch:Charizard": {
+        "q": 0.4576271186440678,
+        "n": 59
+      },
+      "swordsdance": {
+        "q": 0.1327433628318583,
+        "n": 113
+      },
+      "switch:Venusaur": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 0.5652173913043478,
+        "n": 23
+      },
+      "switch:Gardevoir": {
+        "q": 0.5666666666666667,
+        "n": 60
+      }
+    },
+    "lucario/charizard/act": {
+      "steelbeam+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "focusblast+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "meteormash+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "closecombat+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "vacuumwave+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "nastyplot+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "darkpulse+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "bulletpunch": {
+        "q": -0.2571428571428571,
+        "n": 35
+      },
+      "earthquake": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "swordsdance": {
+        "q": -0.3513513513513513,
+        "n": 37
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 6
+      },
+      "closecombat": {
+        "q": -0.18750000000000003,
+        "n": 96
+      },
+      "switch:Garchomp": {
+        "q": 0.5454545454545454,
+        "n": 44
+      },
+      "switch:Charizard": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Gardevoir": {
+        "q": 0.18032786885245902,
+        "n": 61
+      },
+      "switch:Blastoise": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "lucario/venusaur/act": {
+      "steelbeam+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "focusblast+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "meteormash+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "closecombat+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "vacuumwave+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "nastyplot+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "darkpulse+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.09999999999999992,
+        "n": 40
+      },
+      "bulletpunch": {
+        "q": 0.1764705882352941,
+        "n": 34
+      },
+      "switch:Garchomp": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "earthquake": {
+        "q": 0.2661290322580647,
+        "n": 248
+      },
+      "switch:Blastoise": {
+        "q": 0.25,
+        "n": 16
+      },
+      "switch:Venusaur": {
+        "q": 0.3831775700934577,
+        "n": 107
+      },
+      "closecombat": {
+        "q": 0.019607843137254888,
+        "n": 51
+      },
+      "switch:Gardevoir": {
+        "q": 0.5294117647058822,
+        "n": 34
+      },
+      "switch:Charizard": {
+        "q": 0.5,
+        "n": 36
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 4
+      }
+    },
+    "garchomp/lucario/act": {
+      "switch:Gyarados": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "scaleshot": {
+        "q": 0.125,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.7396265560165973,
+        "n": 241
+      },
+      "switch:Corviknight": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "thunderfang": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "stealthrock": {
+        "q": 0.0625,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 0.683108660130719,
+        "n": 306
+      },
+      "dragontail": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "poisonjab+mega": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.5496323529411765,
+        "n": 51
+      },
+      "switch:Blastoise": {
+        "q": 0.6,
+        "n": 30
+      },
+      "rockslide": {
+        "q": 0.707865168539326,
+        "n": 89
+      },
+      "switch:Lucario": {
+        "q": 0.44,
+        "n": 25
+      },
+      "switch:Venusaur": {
+        "q": 0.8064516129032258,
+        "n": 62
+      },
+      "switch:Charizard": {
+        "q": 0.4666666666666666,
+        "n": 15
+      },
+      "switch:Gardevoir": {
+        "q": 0.5,
+        "n": 16
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.6666666666666667,
+        "n": 6
+      }
+    },
+    "venusaur/blastoise/act": {
+      "sludgewave": {
+        "q": 0.15,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Torkoal": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower": {
+        "q": 0.3740000000000001,
+        "n": 75
+      },
+      "weatherball": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower+mega": {
+        "q": 0.05,
+        "n": 1
+      },
+      "gigadrain": {
+        "q": 0.6287425149700597,
+        "n": 167
+      },
+      "sleeppowder": {
+        "q": 0.5000000000000001,
+        "n": 72
+      },
+      "sludgebomb": {
+        "q": 0.644444444444444,
+        "n": 495
+      },
+      "switch:Lucario": {
+        "q": 0.33333333333333337,
+        "n": 27
+      },
+      "switch:Garchomp": {
+        "q": 0.6,
+        "n": 15
+      },
+      "switch:Gardevoir": {
+        "q": 0.5813953488372093,
+        "n": 43
+      },
+      "switch:Blastoise": {
+        "q": 0.5652173913043479,
+        "n": 23
+      },
+      "switch:Charizard": {
+        "q": 0.38461538461538464,
+        "n": 13
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "venusaur/venusaur/act": {
+      "sludgewave": {
+        "q": 0.15,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Torkoal": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower": {
+        "q": 0.361278195488722,
+        "n": 133
+      },
+      "weatherball": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower+mega": {
+        "q": 0.05,
+        "n": 1
+      },
+      "sludgebomb": {
+        "q": 0.48603351955307256,
+        "n": 358
+      },
+      "gigadrain": {
+        "q": 0.4186046511627906,
+        "n": 86
+      },
+      "switch:Garchomp": {
+        "q": 0.28571428571428575,
+        "n": 14
+      },
+      "switch:Blastoise": {
+        "q": 0.39534883720930225,
+        "n": 43
+      },
+      "sleeppowder": {
+        "q": 0.3589743589743591,
+        "n": 78
+      },
+      "switch:Charizard": {
+        "q": 0.33333333333333337,
+        "n": 18
+      },
+      "switch:Lucario": {
+        "q": 0.15384615384615385,
+        "n": 26
+      },
+      "switch:Gardevoir": {
+        "q": 0.4920634920634922,
+        "n": 126
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.8,
+        "n": 20
+      }
+    },
+    "garchomp/venusaur/act": {
+      "switch:Gyarados": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "scaleshot": {
+        "q": 0.125,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.751897533206831,
+        "n": 527
+      },
+      "switch:Corviknight": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "thunderfang": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "stealthrock": {
+        "q": 0.0625,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 0.6757305194805194,
+        "n": 77
+      },
+      "dragontail": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "poisonjab+mega": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.6354166666666665,
+        "n": 63
+      },
+      "rockslide": {
+        "q": 0.7142857142857144,
+        "n": 35
+      },
+      "switch:Blastoise": {
+        "q": 0.25,
+        "n": 16
+      },
+      "switch:Venusaur": {
+        "q": 0.6666666666666666,
+        "n": 24
+      },
+      "switch:Gardevoir": {
+        "q": 0.6052631578947365,
+        "n": 76
+      },
+      "switch:Lucario": {
+        "q": 0.5555555555555556,
+        "n": 18
+      },
+      "switch:Charizard": {
+        "q": 0.6444444444444445,
+        "n": 45
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizard/lucario/act": {
+      "weatherball+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "heatwave+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "airslash": {
+        "q": 0.4545454545454546,
+        "n": 11
+      },
+      "flamethrower+mega": {
+        "q": 0.5,
+        "n": 20
+      },
+      "flamethrower": {
+        "q": 0.7421874999999998,
+        "n": 256
+      },
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "dragonpulse": {
+        "q": 0.5555555555555555,
+        "n": 18
+      },
+      "solarbeam+mega": {
+        "q": 0.49999999999999994,
+        "n": 20
+      },
+      "switch:Lucario": {
+        "q": 0.3684210526315789,
+        "n": 19
+      },
+      "airslash+mega": {
+        "q": 0.5925925925925926,
+        "n": 54
+      },
+      "switch:Blastoise": {
+        "q": 0.5555555555555556,
+        "n": 9
+      },
+      "switch:Gardevoir": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "solarbeam": {
+        "q": 0.4782608695652174,
+        "n": 23
+      },
+      "switch:Venusaur": {
+        "q": 0.6216216216216217,
+        "n": 37
+      },
+      "dragonpulse+mega": {
+        "q": 0.6363636363636364,
+        "n": 11
+      }
+    },
+    "venusaur/garchomp/act": {
+      "sludgewave": {
+        "q": 0.15,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Torkoal": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower": {
+        "q": -0.1683098591549296,
+        "n": 71
+      },
+      "weatherball": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower+mega": {
+        "q": 0.05,
+        "n": 1
+      },
+      "gigadrain": {
+        "q": -0.004291845493562197,
+        "n": 233
+      },
+      "switch:Lucario": {
+        "q": 0.2439024390243903,
+        "n": 82
+      },
+      "switch:Gardevoir": {
+        "q": 0.5436241610738253,
+        "n": 149
+      },
+      "sludgebomb": {
+        "q": -0.088235294117647,
+        "n": 68
+      },
+      "switch:Blastoise": {
+        "q": -0.11111111111111113,
+        "n": 18
+      },
+      "sleeppowder": {
+        "q": -0.038461538461538464,
+        "n": 52
+      },
+      "switch:Garchomp": {
+        "q": 0.4244604316546763,
+        "n": 139
+      },
+      "switch:Charizard": {
+        "q": 0.14285714285714288,
+        "n": 42
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.391304347826087,
+        "n": 23
+      }
+    },
+    "garchomp/charizard/act": {
+      "switch:Gyarados": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "scaleshot": {
+        "q": 0.125,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.12142857142857141,
+        "n": 35
+      },
+      "switch:Corviknight": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "thunderfang": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "stealthrock": {
+        "q": 0.0625,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 0.43157327586206884,
+        "n": 58
+      },
+      "dragontail": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "poisonjab+mega": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.6332236842105263,
+        "n": 19
+      },
+      "rockslide": {
+        "q": 0.8699690402476772,
+        "n": 323
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": 0.5,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": 0.09090909090909087,
+        "n": 11
+      },
+      "switch:Gardevoir": {
+        "q": 0.7142857142857143,
+        "n": 7
+      },
+      "switch:Blastoise": {
+        "q": 0.4,
+        "n": 10
+      },
+      "switch:Charizard": {
+        "q": 0.6,
+        "n": 15
+      }
+    },
+    "garchomp/blastoise/act": {
+      "switch:Gyarados": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "scaleshot": {
+        "q": 0.125,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.6008771929824561,
+        "n": 57
+      },
+      "switch:Corviknight": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "thunderfang": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "stealthrock": {
+        "q": 0.0625,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 0.5786897590361447,
+        "n": 83
+      },
+      "dragontail": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "poisonjab+mega": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.6672794117647058,
+        "n": 51
+      },
+      "switch:Charizard": {
+        "q": 0.33333333333333326,
+        "n": 18
+      },
+      "switch:Blastoise": {
+        "q": 0.5333333333333333,
+        "n": 30
+      },
+      "switch:Gardevoir": {
+        "q": 0.6,
+        "n": 20
+      },
+      "switch:Venusaur": {
+        "q": 0.6181818181818177,
+        "n": 110
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "rockslide": {
+        "q": 0.6972281449893389,
+        "n": 469
+      },
+      "switch:Lucario": {
+        "q": 0.5333333333333332,
+        "n": 30
+      }
+    },
+    "lucario/garchomp/act": {
+      "steelbeam+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "focusblast+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "meteormash+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "closecombat+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "vacuumwave+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "nastyplot+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "darkpulse+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "closecombat": {
+        "q": 0.1678832116788321,
+        "n": 137
+      },
+      "earthquake": {
+        "q": 0.049429657794676764,
+        "n": 263
+      },
+      "switch:Gardevoir": {
+        "q": 0.42307692307692313,
+        "n": 52
+      },
+      "bulletpunch": {
+        "q": -0.04545454545454547,
+        "n": 44
+      },
+      "switch:Charizard": {
+        "q": 0.08571428571428569,
+        "n": 35
+      },
+      "switch:Venusaur": {
+        "q": -0.04347826086956526,
+        "n": 23
+      },
+      "swordsdance": {
+        "q": -0.05405405405405405,
+        "n": 74
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Blastoise": {
+        "q": 0,
+        "n": 20
+      },
+      "switch:Garchomp": {
+        "q": 0.20000000000000004,
+        "n": 60
+      }
+    },
+    "charizard/gardevoir/act": {
+      "weatherball+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "heatwave+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "airslash": {
+        "q": 0.27272727272727276,
+        "n": 11
+      },
+      "switch:Lucario": {
+        "q": 0.6,
+        "n": 5
+      },
+      "flamethrower+mega": {
+        "q": 0.42857142857142855,
+        "n": 14
+      },
+      "dragonpulse+mega": {
+        "q": 0.11111111111111113,
+        "n": 9
+      },
+      "airslash+mega": {
+        "q": 0.6277602523659304,
+        "n": 317
+      },
+      "solarbeam+mega": {
+        "q": 0.368421052631579,
+        "n": 19
+      },
+      "solarbeam": {
+        "q": 0.5454545454545455,
+        "n": 22
+      },
+      "dragonpulse": {
+        "q": -2.7755575615628914e-17,
+        "n": 12
+      },
+      "flamethrower": {
+        "q": 0.5714285714285715,
+        "n": 14
+      },
+      "switch:Gardevoir": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Blastoise": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "lucario/blastoise/act": {
+      "steelbeam+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "focusblast+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "meteormash+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "closecombat+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "vacuumwave+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "nastyplot+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "darkpulse+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "bulletpunch": {
+        "q": 0.2244897959183674,
+        "n": 49
+      },
+      "swordsdance": {
+        "q": 0.07317073170731705,
+        "n": 41
+      },
+      "closecombat": {
+        "q": 0.5267175572519082,
+        "n": 262
+      },
+      "switch:Gardevoir": {
+        "q": 0.6279069767441859,
+        "n": 129
+      },
+      "earthquake": {
+        "q": 0.17647058823529407,
+        "n": 51
+      },
+      "switch:Blastoise": {
+        "q": 0.1724137931034483,
+        "n": 29
+      },
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 18
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.46153846153846145,
+        "n": 26
+      },
+      "switch:Garchomp": {
+        "q": 0.5161290322580645,
+        "n": 62
+      },
+      "switch:Charizard": {
+        "q": 0.35000000000000003,
+        "n": 40
+      }
+    },
+    "garchomp/gardevoir/act": {
+      "switch:Gyarados": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "scaleshot": {
+        "q": 0.125,
+        "n": 1
+      },
+      "earthquake": {
+        "q": 0.5908037094281299,
+        "n": 647
+      },
+      "switch:Corviknight": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "thunderfang": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "stealthrock": {
+        "q": 0.0625,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 0.5090042372881356,
+        "n": 59
+      },
+      "dragontail": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "poisonjab+mega": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.5268640350877192,
+        "n": 57
+      },
+      "switch:Lucario": {
+        "q": 0.10344827586206898,
+        "n": 29
+      },
+      "rockslide": {
+        "q": 0.568627450980392,
+        "n": 51
+      },
+      "switch:Gardevoir": {
+        "q": 0.5,
+        "n": 52
+      },
+      "switch:Venusaur": {
+        "q": 0.23076923076923075,
+        "n": 13
+      },
+      "switch:Blastoise": {
+        "q": 0.2857142857142857,
+        "n": 14
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 2.7755575615628914e-17,
+        "n": 8
+      },
+      "switch:Charizard": {
+        "q": 0.14285714285714285,
+        "n": 14
+      }
+    },
+    "charizard/venusaur/act": {
+      "weatherball+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "heatwave+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": -0.2,
+        "n": 5
+      },
+      "dragonpulse": {
+        "q": 0.49999999999999994,
+        "n": 28
+      },
+      "switch:Gardevoir": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "flamethrower": {
+        "q": 0.0769230769230769,
+        "n": 13
+      },
+      "dragonpulse+mega": {
+        "q": 0.6,
+        "n": 10
+      },
+      "solarbeam+mega": {
+        "q": 0.6501901140684406,
+        "n": 263
+      },
+      "solarbeam": {
+        "q": 0.4,
+        "n": 20
+      },
+      "switch:Lucario": {
+        "q": 0.5,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": 0.27272727272727276,
+        "n": 11
+      },
+      "flamethrower+mega": {
+        "q": 0.11111111111111108,
+        "n": 9
+      },
+      "airslash+mega": {
+        "q": 0.5555555555555556,
+        "n": 9
+      },
+      "airslash": {
+        "q": 0.49999999999999994,
+        "n": 16
+      },
+      "switch:Blastoise": {
+        "q": 0.19999999999999998,
+        "n": 10
+      }
+    },
+    "venusaur/charizardmegay/act": {
+      "sludgewave": {
+        "q": 0.15,
+        "n": 1
+      },
+      "solarbeam": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Torkoal": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower": {
+        "q": -0.4865853658536586,
+        "n": 41
+      },
+      "weatherball": {
+        "q": 0.05,
+        "n": 1
+      },
+      "earthpower+mega": {
+        "q": 0.05,
+        "n": 1
+      },
+      "sludgebomb": {
+        "q": -0.16,
+        "n": 50
+      },
+      "sleeppowder": {
+        "q": -0.3,
+        "n": 40
+      },
+      "gigadrain": {
+        "q": -0.25000000000000006,
+        "n": 112
+      },
+      "switch:Lucario": {
+        "q": 0.09090909090909093,
+        "n": 11
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 0.5483870967741935,
+        "n": 31
+      },
+      "switch:Blastoise": {
+        "q": -0.27999999999999997,
+        "n": 25
+      },
+      "switch:Gardevoir": {
+        "q": 0.17647058823529413,
+        "n": 34
+      },
+      "switch:Charizard": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "lucario/charizardmegay/act": {
+      "steelbeam+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "focusblast+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "meteormash+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "closecombat+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "vacuumwave+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "nastyplot+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "darkpulse+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -0.7142857142857142,
+        "n": 28
+      },
+      "switch:Gardevoir": {
+        "q": 0.041666666666666685,
+        "n": 48
+      },
+      "closecombat": {
+        "q": -0.7500000000000001,
+        "n": 16
+      },
+      "swordsdance": {
+        "q": -0.3999999999999999,
+        "n": 40
+      },
+      "switch:Blastoise": {
+        "q": -1,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 20
+      },
+      "bulletpunch": {
+        "q": -0.2959183673469385,
+        "n": 196
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "lucario/gardevoir/act": {
+      "steelbeam+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "focusblast+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "meteormash+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "closecombat+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "vacuumwave+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "nastyplot+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "darkpulse+mega": {
+        "q": 0.125,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 0.39805825242718446,
+        "n": 103
+      },
+      "earthquake": {
+        "q": 0.15624999999999997,
+        "n": 64
+      },
+      "bulletpunch": {
+        "q": 0.41573033707865176,
+        "n": 445
+      },
+      "swordsdance": {
+        "q": 0.09677419354838712,
+        "n": 31
+      },
+      "closecombat": {
+        "q": 0.27999999999999997,
+        "n": 50
+      },
+      "switch:Venusaur": {
+        "q": 0.36363636363636365,
+        "n": 22
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.09090909090909087,
+        "n": 11
+      },
+      "switch:Blastoise": {
+        "q": -0.0909090909090909,
+        "n": 11
+      },
+      "switch:Gardevoir": {
+        "q": 0.28205128205128205,
+        "n": 39
+      },
+      "switch:Charizard": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "garchomp/charizardmegay/act": {
+      "switch:Gyarados": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "scaleshot": {
+        "q": 0.125,
+        "n": 1
+      },
+      "earthquake": {
+        "q": -0.11666666666666664,
+        "n": 15
+      },
+      "switch:Corviknight": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "thunderfang": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "stealthrock": {
+        "q": 0.0625,
+        "n": 1
+      },
+      "flamethrower": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "dragonclaw": {
+        "q": 0.38244047619047616,
+        "n": 21
+      },
+      "dragontail": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "switch:Gholdengo": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "poisonjab+mega": {
+        "q": 0.03125,
+        "n": 1
+      },
+      "swordsdance": {
+        "q": 0.4192708333333333,
+        "n": 12
+      },
+      "switch:Charizard": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "rockslide": {
+        "q": 0.6561085972850678,
+        "n": 221
+      },
+      "switch:Lucario": {
+        "q": -0.16666666666666663,
+        "n": 12
+      },
+      "switch:Gardevoir": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Venusaur": {
+        "q": 0.11111111111111108,
+        "n": 9
+      },
+      "switch:Blastoise": {
+        "q": -0.16666666666666663,
+        "n": 12
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/charizardmegay/act": {
+      "weatherball+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "heatwave+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "solarbeam+mega": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "airslash+mega": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 2
+      },
+      "airslash": {
+        "q": 0.2,
+        "n": 5
+      },
+      "flamethrower+mega": {
+        "q": 0.2,
+        "n": 5
+      },
+      "dragonpulse+mega": {
+        "q": 0.2597402597402597,
+        "n": 154
+      },
+      "solarbeam": {
+        "q": 0.2,
+        "n": 5
+      },
+      "flamethrower": {
+        "q": 0.12499999999999996,
+        "n": 16
+      },
+      "switch:Blastoise": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizard/garchomp/act": {
+      "weatherball+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "heatwave+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "airslash": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "flamethrower": {
+        "q": 0.26315789473684215,
+        "n": 19
+      },
+      "dragonpulse+mega": {
+        "q": 0.31666666666666665,
+        "n": 240
+      },
+      "dragonpulse": {
+        "q": 0.2758620689655173,
+        "n": 58
+      },
+      "solarbeam+mega": {
+        "q": -0.05263157894736841,
+        "n": 19
+      },
+      "flamethrower+mega": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "solarbeam": {
+        "q": -0.18181818181818182,
+        "n": 22
+      },
+      "switch:Venusaur": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Gardevoir": {
+        "q": 0.45,
+        "n": 40
+      },
+      "airslash+mega": {
+        "q": 2.7755575615628914e-17,
+        "n": 14
+      },
+      "switch:Blastoise": {
+        "q": 0.25,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Garchomp": {
+        "q": 0.2857142857142857,
+        "n": 14
+      }
+    },
+    "charizard/blastoise/act": {
+      "weatherball+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "heatwave+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Blastoise": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "flamethrower": {
+        "q": 0.5409836065573772,
+        "n": 61
+      },
+      "dragonpulse+mega": {
+        "q": 0.7209302325581395,
+        "n": 86
+      },
+      "dragonpulse": {
+        "q": 0.49999999999999994,
+        "n": 12
+      },
+      "flamethrower+mega": {
+        "q": 0.5368421052631577,
+        "n": 95
+      },
+      "airslash+mega": {
+        "q": 0.375,
+        "n": 16
+      },
+      "solarbeam": {
+        "q": 0.5111111111111112,
+        "n": 45
+      },
+      "solarbeam+mega": {
+        "q": 0.6,
+        "n": 15
+      },
+      "airslash": {
+        "q": 0.5588235294117646,
+        "n": 68
+      },
+      "switch:Gardevoir": {
+        "q": 0.5,
+        "n": 20
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 3
+      }
+    },
+    "charizard/charizard/act": {
+      "weatherball+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "heatwave+mega": {
+        "q": 0.25,
+        "n": 1
+      },
+      "switch:Garchomp": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "solarbeam": {
+        "q": 0.33333333333333326,
+        "n": 21
+      },
+      "dragonpulse+mega": {
+        "q": 0.30434782608695654,
+        "n": 23
+      },
+      "solarbeam+mega": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "dragonpulse": {
+        "q": 0.4857142857142856,
+        "n": 35
+      },
+      "flamethrower": {
+        "q": 0.3571428571428571,
+        "n": 28
+      },
+      "switch:Gardevoir": {
+        "q": -2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Lucario": {
+        "q": 0.5,
+        "n": 4
+      },
+      "airslash": {
+        "q": 0.5,
+        "n": 4
+      },
+      "flamethrower+mega": {
+        "q": 0.5652173913043477,
+        "n": 69
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Blastoise": {
+        "q": 0,
+        "n": 2
+      },
+      "airslash+mega": {
+        "q": 0.7113402061855666,
+        "n": 97
+      }
+    },
+    "garchomp/charizardmegay/replace": {
+      "switch:Charizard": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Blastoise": {
+        "q": -0.37500000000000006,
+        "n": 16
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": -0.75,
+        "n": 8
+      },
+      "switch:Gardevoir": {
+        "q": 0.4285714285714286,
+        "n": 7
+      },
+      "switch:Lucario": {
+        "q": -0.5,
+        "n": 8
+      }
+    },
+    "charizardmegay/charizardmegay/act": {
+      "airslash": {
+        "q": 0.33333333333333337,
+        "n": 24
+      },
+      "dragonpulse": {
+        "q": 0.3793103448275863,
+        "n": 290
+      },
+      "solarbeam": {
+        "q": 0.3333333333333333,
+        "n": 24
+      },
+      "flamethrower": {
+        "q": 0.35135135135135126,
+        "n": 37
+      },
+      "switch:Lucario": {
+        "q": 0.0909090909090909,
+        "n": 11
+      },
+      "switch:Blastoise": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": 0.13043478260869565,
+        "n": 23
+      },
+      "switch:Garchomp": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Gardevoir": {
+        "q": -0.33333333333333337,
+        "n": 3
+      }
+    },
+    "charizardmegay/gardevoir/act": {
+      "switch:Venusaur": {
+        "q": 0.07692307692307693,
+        "n": 13
+      },
+      "solarbeam": {
+        "q": 0.282051282051282,
+        "n": 39
+      },
+      "flamethrower": {
+        "q": 0.37931034482758624,
+        "n": 58
+      },
+      "airslash": {
+        "q": 0.4742268041237115,
+        "n": 388
+      },
+      "switch:Blastoise": {
+        "q": 0.13043478260869562,
+        "n": 23
+      },
+      "dragonpulse": {
+        "q": 0.19999999999999993,
+        "n": 40
+      },
+      "switch:Garchomp": {
+        "q": 0.559322033898305,
+        "n": 59
+      },
+      "switch:Gardevoir": {
+        "q": 0.6117647058823532,
+        "n": 170
+      },
+      "switch:Lucario": {
+        "q": 0.1578947368421053,
+        "n": 19
+      }
+    },
+    "venusaur/charizardmegay/replace": {
+      "switch:Charizard-Mega-Y": {
+        "q": 4.163336342344337e-17,
+        "n": 18
+      },
+      "switch:Blastoise": {
+        "q": -0.5121951219512194,
+        "n": 41
+      },
+      "switch:Lucario": {
+        "q": -0.64,
+        "n": 50
+      },
+      "switch:Garchomp": {
+        "q": 0.5897435897435898,
+        "n": 39
+      },
+      "switch:Gardevoir": {
+        "q": 0.027027027027027,
+        "n": 37
+      },
+      "switch:Charizard": {
+        "q": 0.19999999999999998,
+        "n": 25
+      }
+    },
+    "charizardmegay/venusaur/act": {
+      "solarbeam": {
+        "q": 0.6216216216216217,
+        "n": 37
+      },
+      "flamethrower": {
+        "q": 0.5609756097560975,
+        "n": 41
+      },
+      "dragonpulse": {
+        "q": 0.5698924731182793,
+        "n": 186
+      },
+      "airslash": {
+        "q": 0.7371428571428568,
+        "n": 175
+      },
+      "switch:Lucario": {
+        "q": 0.27272727272727276,
+        "n": 11
+      },
+      "switch:Gardevoir": {
+        "q": 0.7111111111111109,
+        "n": 90
+      },
+      "switch:Venusaur": {
+        "q": 0.42857142857142855,
+        "n": 14
+      },
+      "switch:Blastoise": {
+        "q": 0.23076923076923078,
+        "n": 13
+      },
+      "switch:Garchomp": {
+        "q": 0.6000000000000001,
+        "n": 10
+      }
+    },
+    "charizardmegay/gardevoir/replace": {
+      "switch:Garchomp": {
+        "q": 0.31034482758620696,
+        "n": 29
+      },
+      "switch:Blastoise": {
+        "q": 0.19999999999999993,
+        "n": 55
+      },
+      "switch:Lucario": {
+        "q": 0.4920634920634922,
+        "n": 63
+      },
+      "switch:Venusaur": {
+        "q": 0.3846153846153846,
+        "n": 39
+      },
+      "switch:Gardevoir": {
+        "q": 0.14285714285714285,
+        "n": 14
+      }
+    },
+    "blastoise/charizardmegay/act": {
+      "surf": {
+        "q": -0.3658536585365854,
+        "n": 82
+      },
+      "aquajet": {
+        "q": -0.4166666666666667,
+        "n": 48
+      },
+      "switch:Garchomp": {
+        "q": 0.16666666666666666,
+        "n": 36
+      },
+      "switch:Venusaur": {
+        "q": -0.3,
+        "n": 20
+      },
+      "icebeam": {
+        "q": -0.47368421052631576,
+        "n": 19
+      },
+      "darkpulse": {
+        "q": -0.1999999999999999,
+        "n": 140
+      },
+      "switch:Charizard": {
+        "q": -0.4285714285714286,
+        "n": 7
+      },
+      "switch:Lucario": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Gardevoir": {
+        "q": -0.33333333333333337,
+        "n": 6
+      }
+    },
+    "blastoise/blastoise/act": {
+      "aquajet": {
+        "q": 0.3703703703703704,
+        "n": 324
+      },
+      "surf": {
+        "q": 0.3055555555555557,
+        "n": 72
+      },
+      "darkpulse": {
+        "q": 0.30666666666666664,
+        "n": 75
+      },
+      "switch:Lucario": {
+        "q": 0.3076923076923077,
+        "n": 26
+      },
+      "icebeam": {
+        "q": 0.2753623188405797,
+        "n": 69
+      },
+      "switch:Gardevoir": {
+        "q": 0.33333333333333337,
+        "n": 18
+      },
+      "switch:Garchomp": {
+        "q": 0.5789473684210525,
+        "n": 19
+      },
+      "switch:Venusaur": {
+        "q": 0.5588235294117646,
+        "n": 68
+      },
+      "switch:Charizard": {
+        "q": 0.3584905660377359,
+        "n": 53
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.3333333333333333,
+        "n": 6
+      }
+    },
+    "blastoise/lucario/act": {
+      "darkpulse": {
+        "q": 0.3888888888888888,
+        "n": 36
+      },
+      "switch:Lucario": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "icebeam": {
+        "q": 0.3181818181818183,
+        "n": 44
+      },
+      "aquajet": {
+        "q": 0.2941176470588235,
+        "n": 34
+      },
+      "surf": {
+        "q": 0.3310810810810808,
+        "n": 296
+      },
+      "switch:Venusaur": {
+        "q": -0.23076923076923078,
+        "n": 13
+      },
+      "switch:Gardevoir": {
+        "q": 0.30000000000000004,
+        "n": 20
+      },
+      "switch:Charizard": {
+        "q": 0.6799999999999997,
+        "n": 75
+      },
+      "switch:Garchomp": {
+        "q": 0.5764705882352942,
+        "n": 85
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 12
+      }
+    },
+    "blastoise/lucario/replace": {
+      "switch:Charizard": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Venusaur": {
+        "q": 0.2592592592592592,
+        "n": 27
+      },
+      "switch:Gardevoir": {
+        "q": 0.2,
+        "n": 15
+      },
+      "switch:Garchomp": {
+        "q": 0.6923076923076923,
+        "n": 13
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.75,
+        "n": 16
+      }
+    },
+    "lucario/garchomp/replace": {
+      "switch:Charizard": {
+        "q": 0.5384615384615384,
+        "n": 26
+      },
+      "switch:Gardevoir": {
+        "q": 0.17241379310344818,
+        "n": 29
+      },
+      "switch:Garchomp": {
+        "q": 0.25,
+        "n": 8
+      },
+      "switch:Venusaur": {
+        "q": 0.01886792452830188,
+        "n": 53
+      },
+      "switch:Blastoise": {
+        "q": -0.18367346938775514,
+        "n": 49
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -0.4285714285714286,
+        "n": 14
+      }
+    },
+    "gardevoir/gardevoir/act": {
+      "thunderbolt": {
+        "q": -0.17948717948717954,
+        "n": 39
+      },
+      "switch:Blastoise": {
+        "q": 0.2857142857142858,
+        "n": 42
+      },
+      "switch:Garchomp": {
+        "q": 0.2666666666666666,
+        "n": 30
+      },
+      "moonblast": {
+        "q": 0.49664429530201315,
+        "n": 298
+      },
+      "psychic": {
+        "q": 0.5376344086021507,
+        "n": 372
+      },
+      "switch:Lucario": {
+        "q": 0.2888888888888889,
+        "n": 45
+      },
+      "shadowball": {
+        "q": 0.04347826086956518,
+        "n": 23
+      },
+      "switch:Venusaur": {
+        "q": 0.5584415584415581,
+        "n": 154
+      },
+      "switch:Charizard": {
+        "q": 0.36363636363636365,
+        "n": 22
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.45945945945945954,
+        "n": 37
+      }
+    },
+    "gardevoir/charizard/act": {
+      "switch:Garchomp": {
+        "q": 0.45945945945945965,
+        "n": 37
+      },
+      "moonblast": {
+        "q": -0.05882352941176473,
+        "n": 17
+      },
+      "switch:Blastoise": {
+        "q": 0.0666666666666667,
+        "n": 30
+      },
+      "psychic": {
+        "q": 0.6257668711656449,
+        "n": 326
+      },
+      "shadowball": {
+        "q": 0.14285714285714285,
+        "n": 14
+      },
+      "switch:Lucario": {
+        "q": 0.24999999999999997,
+        "n": 24
+      },
+      "switch:Charizard": {
+        "q": 0.4666666666666668,
+        "n": 45
+      },
+      "switch:Venusaur": {
+        "q": 0.3548387096774194,
+        "n": 31
+      },
+      "thunderbolt": {
+        "q": 0.59375,
+        "n": 64
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.5714285714285714,
+        "n": 14
+      }
+    },
+    "garchomp/garchomp/replace": {
+      "switch:Lucario": {
+        "q": 0.05263157894736843,
+        "n": 76
+      },
+      "switch:Gardevoir": {
+        "q": 0.53125,
+        "n": 64
+      },
+      "switch:Blastoise": {
+        "q": -0.1071428571428571,
+        "n": 56
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.409090909090909,
+        "n": 44
+      },
+      "switch:Venusaur": {
+        "q": -0.33333333333333337,
+        "n": 27
+      },
+      "switch:Charizard": {
+        "q": 0.2608695652173913,
+        "n": 46
+      }
+    },
+    "gardevoir/garchomp/act": {
+      "thunderbolt": {
+        "q": -0.1851851851851852,
+        "n": 27
+      },
+      "switch:Lucario": {
+        "q": 0.411764705882353,
+        "n": 51
+      },
+      "psychic": {
+        "q": 0.6490630323679718,
+        "n": 587
+      },
+      "switch:Blastoise": {
+        "q": 0.2727272727272727,
+        "n": 33
+      },
+      "shadowball": {
+        "q": 0.1333333333333333,
+        "n": 30
+      },
+      "moonblast": {
+        "q": 0.5333333333333334,
+        "n": 90
+      },
+      "switch:Garchomp": {
+        "q": 0.37931034482758624,
+        "n": 29
+      },
+      "switch:Venusaur": {
+        "q": 0.21212121212121215,
+        "n": 33
+      },
+      "switch:Charizard": {
+        "q": 0.5510204081632654,
+        "n": 49
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.33333333333333337,
+        "n": 12
+      }
+    },
+    "charizard/garchomp/replace": {
+      "switch:Venusaur": {
+        "q": -0.4,
+        "n": 10
+      },
+      "switch:Garchomp": {
+        "q": 0.0909090909090909,
+        "n": 11
+      },
+      "switch:Blastoise": {
+        "q": -0.27272727272727276,
+        "n": 11
+      },
+      "switch:Lucario": {
+        "q": -0.7142857142857143,
+        "n": 7
+      },
+      "switch:Gardevoir": {
+        "q": 0.46666666666666656,
+        "n": 15
+      }
+    },
+    "venusaur/venusaur/replace": {
+      "switch:Lucario": {
+        "q": -0.11111111111111115,
+        "n": 18
+      },
+      "switch:Garchomp": {
+        "q": 0.818181818181818,
+        "n": 22
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Blastoise": {
+        "q": -0.11999999999999998,
+        "n": 25
+      },
+      "switch:Gardevoir": {
+        "q": 1,
+        "n": 9
+      },
+      "switch:Charizard": {
+        "q": 0.4285714285714286,
+        "n": 7
+      }
+    },
+    "gardevoir/blastoise/act": {
+      "psychic": {
+        "q": 0.7245080500894465,
+        "n": 559
+      },
+      "switch:Garchomp": {
+        "q": 0.5918367346938774,
+        "n": 49
+      },
+      "shadowball": {
+        "q": 0.4,
+        "n": 30
+      },
+      "switch:Lucario": {
+        "q": 0.6296296296296297,
+        "n": 54
+      },
+      "switch:Blastoise": {
+        "q": 0.4222222222222222,
+        "n": 45
+      },
+      "thunderbolt": {
+        "q": 0.49999999999999983,
+        "n": 32
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.23076923076923078,
+        "n": 13
+      },
+      "moonblast": {
+        "q": 0.31707317073170727,
+        "n": 41
+      },
+      "switch:Venusaur": {
+        "q": 0.5925925925925927,
+        "n": 108
+      },
+      "switch:Charizard": {
+        "q": 0.47058823529411753,
+        "n": 34
+      }
+    },
+    "lucario/charizardmegay/replace": {
+      "switch:Gardevoir": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 21
+      },
+      "switch:Blastoise": {
+        "q": -0.5555555555555557,
+        "n": 45
+      },
+      "switch:Charizard": {
+        "q": 0.2727272727272727,
+        "n": 11
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Venusaur": {
+        "q": -0.7391304347826085,
+        "n": 23
+      }
+    },
+    "gardevoir/charizardmegay/act": {
+      "shadowball": {
+        "q": -0.11111111111111109,
+        "n": 18
+      },
+      "moonblast": {
+        "q": -0.11111111111111112,
+        "n": 27
+      },
+      "psychic": {
+        "q": 0.34634146341463423,
+        "n": 205
+      },
+      "thunderbolt": {
+        "q": 0.34736842105263166,
+        "n": 95
+      },
+      "switch:Blastoise": {
+        "q": 0.2222222222222222,
+        "n": 18
+      },
+      "switch:Garchomp": {
+        "q": 0.24999999999999997,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": 0.23076923076923073,
+        "n": 26
+      },
+      "switch:Venusaur": {
+        "q": 0.17647058823529416,
+        "n": 34
+      },
+      "switch:Charizard": {
+        "q": 0.19999999999999998,
+        "n": 10
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.33333333333333337,
+        "n": 24
+      }
+    },
+    "blastoise/garchomp/act": {
+      "switch:Gardevoir": {
+        "q": 0.3504273504273504,
+        "n": 117
+      },
+      "aquajet": {
+        "q": -0.17500000000000007,
+        "n": 160
+      },
+      "darkpulse": {
+        "q": -0.1485148514851485,
+        "n": 101
+      },
+      "switch:Garchomp": {
+        "q": 0.2658227848101266,
+        "n": 79
+      },
+      "switch:Charizard": {
+        "q": -0.33333333333333337,
+        "n": 12
+      },
+      "icebeam": {
+        "q": 0.16666666666666666,
+        "n": 156
+      },
+      "surf": {
+        "q": -0.09523809523809526,
+        "n": 42
+      },
+      "switch:Lucario": {
+        "q": -0.21212121212121213,
+        "n": 33
+      },
+      "switch:Venusaur": {
+        "q": -0.2222222222222222,
+        "n": 18
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -0.04347826086956522,
+        "n": 23
+      }
+    },
+    "gardevoir/lucario/act": {
+      "moonblast": {
+        "q": 0.28205128205128205,
+        "n": 39
+      },
+      "switch:Charizard": {
+        "q": 0.7634408602150534,
+        "n": 93
+      },
+      "switch:Garchomp": {
+        "q": 0.5652173913043478,
+        "n": 23
+      },
+      "switch:Lucario": {
+        "q": 0.23076923076923073,
+        "n": 26
+      },
+      "shadowball": {
+        "q": 0.23809523809523808,
+        "n": 21
+      },
+      "psychic": {
+        "q": 0.7254901960784315,
+        "n": 408
+      },
+      "switch:Venusaur": {
+        "q": 0.6543209876543208,
+        "n": 81
+      },
+      "thunderbolt": {
+        "q": 0.4285714285714285,
+        "n": 21
+      },
+      "switch:Blastoise": {
+        "q": 0.6666666666666667,
+        "n": 48
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.5,
+        "n": 12
+      }
+    },
+    "gardevoir/lucario/replace": {
+      "switch:Blastoise": {
+        "q": 0.23529411764705882,
+        "n": 34
+      },
+      "switch:Lucario": {
+        "q": 0.06666666666666668,
+        "n": 15
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "switch:Charizard": {
+        "q": 0.6,
+        "n": 10
+      },
+      "switch:Garchomp": {
+        "q": 0.5833333333333333,
+        "n": 24
+      },
+      "switch:Venusaur": {
+        "q": 0.29411764705882354,
+        "n": 17
+      }
+    },
+    "blastoise/gardevoir/act": {
+      "surf": {
+        "q": -0.07407407407407408,
+        "n": 54
+      },
+      "darkpulse": {
+        "q": 0.19999999999999996,
+        "n": 65
+      },
+      "switch:Garchomp": {
+        "q": 0.4375,
+        "n": 32
+      },
+      "aquajet": {
+        "q": 0.2710706150341687,
+        "n": 439
+      },
+      "switch:Venusaur": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.25,
+        "n": 16
+      },
+      "icebeam": {
+        "q": -0.2195121951219513,
+        "n": 41
+      },
+      "switch:Gardevoir": {
+        "q": -0.052631578947368404,
+        "n": 19
+      },
+      "switch:Charizard": {
+        "q": 0.2,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": 0.2666666666666667,
+        "n": 30
+      }
+    },
+    "blastoise/venusaur/act": {
+      "darkpulse": {
+        "q": -0.2820512820512821,
+        "n": 39
+      },
+      "icebeam": {
+        "q": -0.00961538461538464,
+        "n": 208
+      },
+      "switch:Gardevoir": {
+        "q": 0.4499999999999999,
+        "n": 80
+      },
+      "aquajet": {
+        "q": -0.11627906976744183,
+        "n": 43
+      },
+      "surf": {
+        "q": -0.1219512195121951,
+        "n": 41
+      },
+      "switch:Garchomp": {
+        "q": 0.4358974358974359,
+        "n": 39
+      },
+      "switch:Venusaur": {
+        "q": 0.2673267326732673,
+        "n": 101
+      },
+      "switch:Charizard": {
+        "q": 0.33333333333333337,
+        "n": 12
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.4545454545454546,
+        "n": 22
+      },
+      "switch:Lucario": {
+        "q": 0.19999999999999998,
+        "n": 30
+      }
+    },
+    "blastoise/venusaur/replace": {
+      "switch:Lucario": {
+        "q": 0.07692307692307693,
+        "n": 26
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": 0.4545454545454546,
+        "n": 11
+      },
+      "switch:Gardevoir": {
+        "q": 0.6,
+        "n": 20
+      },
+      "switch:Venusaur": {
+        "q": -0.1111111111111111,
+        "n": 9
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "garchomp/gardevoir/replace": {
+      "switch:Lucario": {
+        "q": 0.17647058823529413,
+        "n": 85
+      },
+      "switch:Venusaur": {
+        "q": 0.4333333333333334,
+        "n": 60
+      },
+      "switch:Blastoise": {
+        "q": -0.028571428571428605,
+        "n": 35
+      },
+      "switch:Charizard": {
+        "q": 0.619047619047619,
+        "n": 42
+      },
+      "switch:Gardevoir": {
+        "q": 0.06976744186046513,
+        "n": 43
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.19999999999999996,
+        "n": 35
+      }
+    },
+    "charizardmegay/blastoise/act": {
+      "switch:Garchomp": {
+        "q": 0.4545454545454545,
+        "n": 11
+      },
+      "flamethrower": {
+        "q": 0.5471698113207547,
+        "n": 53
+      },
+      "dragonpulse": {
+        "q": 0.4814814814814815,
+        "n": 27
+      },
+      "solarbeam": {
+        "q": 0.6190476190476188,
+        "n": 147
+      },
+      "switch:Lucario": {
+        "q": 0.4117647058823529,
+        "n": 17
+      },
+      "airslash": {
+        "q": 0.7118644067796615,
+        "n": 236
+      },
+      "switch:Venusaur": {
+        "q": 0.5000000000000001,
+        "n": 20
+      },
+      "switch:Blastoise": {
+        "q": 0.625,
+        "n": 16
+      },
+      "switch:Gardevoir": {
+        "q": 0.6,
+        "n": 10
+      }
+    },
+    "gardevoir/venusaur/act": {
+      "switch:Venusaur": {
+        "q": 0.3333333333333333,
+        "n": 36
+      },
+      "moonblast": {
+        "q": 0.2121212121212121,
+        "n": 33
+      },
+      "switch:Garchomp": {
+        "q": 0.84,
+        "n": 100
+      },
+      "psychic": {
+        "q": 0.7462365591397849,
+        "n": 465
+      },
+      "shadowball": {
+        "q": 0.25000000000000006,
+        "n": 24
+      },
+      "switch:Blastoise": {
+        "q": 0.2727272727272727,
+        "n": 33
+      },
+      "switch:Lucario": {
+        "q": 0.16666666666666666,
+        "n": 24
+      },
+      "thunderbolt": {
+        "q": 0.07317073170731714,
+        "n": 41
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.4,
+        "n": 20
+      },
+      "switch:Charizard": {
+        "q": 0.6250000000000001,
+        "n": 32
+      }
+    },
+    "blastoise/garchomp/replace": {
+      "switch:Gardevoir": {
+        "q": 0.33333333333333337,
+        "n": 12
+      },
+      "switch:Lucario": {
+        "q": -0.4615384615384615,
+        "n": 26
+      },
+      "switch:Garchomp": {
+        "q": -0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "switch:Venusaur": {
+        "q": -0.1851851851851852,
+        "n": 54
+      },
+      "switch:Charizard": {
+        "q": -0.16666666666666663,
+        "n": 12
+      }
+    },
+    "venusaur/garchomp/replace": {
+      "switch:Gardevoir": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": -0.6363636363636362,
+        "n": 22
+      },
+      "switch:Blastoise": {
+        "q": -0.3888888888888888,
+        "n": 36
+      },
+      "switch:Charizard": {
+        "q": -0.09090909090909091,
+        "n": 22
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 0.5,
+        "n": 4
+      }
+    },
+    "lucario/venusaur/replace": {
+      "switch:Charizard": {
+        "q": 0.4545454545454546,
+        "n": 11
+      },
+      "switch:Gardevoir": {
+        "q": 0.1764705882352941,
+        "n": 17
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 6
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.75,
+        "n": 8
+      },
+      "switch:Blastoise": {
+        "q": -0.28571428571428575,
+        "n": 28
+      },
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 12
+      }
+    },
+    "charizard/venusaur/replace": {
+      "switch:Venusaur": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Gardevoir": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "gardevoir/venusaur/replace": {
+      "switch:Charizard": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "switch:Blastoise": {
+        "q": -0.13043478260869565,
+        "n": 23
+      },
+      "switch:Garchomp": {
+        "q": 0.45454545454545453,
+        "n": 33
+      },
+      "switch:Lucario": {
+        "q": -2.7755575615628914e-17,
+        "n": 16
+      },
+      "switch:Venusaur": {
+        "q": 0.5102040816326531,
+        "n": 49
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.2,
+        "n": 15
+      }
+    },
+    "garchomp/blastoise/replace": {
+      "switch:Blastoise": {
+        "q": 0.4375,
+        "n": 32
+      },
+      "switch:Gardevoir": {
+        "q": 0.6756756756756757,
+        "n": 37
+      },
+      "switch:Lucario": {
+        "q": 0.7812500000000002,
+        "n": 64
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Charizard": {
+        "q": 0.7142857142857143,
+        "n": 21
+      },
+      "switch:Venusaur": {
+        "q": 0.6296296296296298,
+        "n": 27
+      }
+    },
+    "lucario/blastoise/replace": {
+      "switch:Gardevoir": {
+        "q": 0.6666666666666666,
+        "n": 6
+      },
+      "switch:Venusaur": {
+        "q": 0.7142857142857143,
+        "n": 14
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Blastoise": {
+        "q": -0.14285714285714288,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": 0.3333333333333333,
+        "n": 3
+      }
+    },
+    "blastoise/blastoise/replace": {
+      "switch:Gardevoir": {
+        "q": 0.5789473684210525,
+        "n": 19
+      },
+      "switch:Garchomp": {
+        "q": 0.24999999999999997,
+        "n": 8
+      },
+      "switch:Lucario": {
+        "q": 0.49999999999999983,
+        "n": 36
+      },
+      "switch:Venusaur": {
+        "q": 0.7999999999999999,
+        "n": 20
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "switch:Charizard": {
+        "q": 0.2,
+        "n": 5
+      }
+    },
+    "blastoise/charizard/act": {
+      "surf": {
+        "q": 0.23651452282157667,
+        "n": 241
+      },
+      "switch:Venusaur": {
+        "q": -0.6666666666666666,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": 2.7755575615628914e-17,
+        "n": 6
+      },
+      "darkpulse": {
+        "q": -0.23809523809523814,
+        "n": 21
+      },
+      "switch:Lucario": {
+        "q": -0.33333333333333337,
+        "n": 6
+      },
+      "icebeam": {
+        "q": 1.3877787807814457e-17,
+        "n": 10
+      },
+      "aquajet": {
+        "q": -0.05263157894736836,
+        "n": 19
+      },
+      "switch:Gardevoir": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.33333333333333337,
+        "n": 12
+      },
+      "switch:Charizard": {
+        "q": 0.16666666666666663,
+        "n": 12
+      }
+    },
+    "garchomp/venusaur/replace": {
+      "switch:Lucario": {
+        "q": 0.7333333333333333,
+        "n": 30
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 13
+      },
+      "switch:Venusaur": {
+        "q": 0.7777777777777778,
+        "n": 18
+      },
+      "switch:Blastoise": {
+        "q": 0.368421052631579,
+        "n": 19
+      },
+      "switch:Gardevoir": {
+        "q": 0.25,
+        "n": 8
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/charizardmegay/replace": {
+      "switch:Garchomp": {
+        "q": 0.666666666666667,
+        "n": 36
+      },
+      "switch:Lucario": {
+        "q": -0.23809523809523814,
+        "n": 21
+      },
+      "switch:Blastoise": {
+        "q": -0.2,
+        "n": 30
+      },
+      "switch:Gardevoir": {
+        "q": 0.20930232558139542,
+        "n": 43
+      },
+      "switch:Venusaur": {
+        "q": -0.36363636363636365,
+        "n": 22
+      }
+    },
+    "venusaur/gardevoir/replace": {
+      "switch:Blastoise": {
+        "q": -0.03448275862068967,
+        "n": 29
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Garchomp": {
+        "q": 0.09999999999999995,
+        "n": 20
+      },
+      "switch:Gardevoir": {
+        "q": 0.44000000000000006,
+        "n": 75
+      },
+      "switch:Lucario": {
+        "q": -0.09090909090909091,
+        "n": 22
+      },
+      "switch:Charizard": {
+        "q": 0.25,
+        "n": 16
+      }
+    },
+    "charizardmegay/garchomp/act": {
+      "switch:Blastoise": {
+        "q": 0.2222222222222222,
+        "n": 18
+      },
+      "flamethrower": {
+        "q": 0.2333333333333334,
+        "n": 60
+      },
+      "airslash": {
+        "q": 0.49411764705882344,
+        "n": 170
+      },
+      "switch:Gardevoir": {
+        "q": 0.5588235294117647,
+        "n": 68
+      },
+      "dragonpulse": {
+        "q": 0.26666666666666666,
+        "n": 30
+      },
+      "solarbeam": {
+        "q": 0.2884615384615384,
+        "n": 104
+      },
+      "switch:Garchomp": {
+        "q": 0.5151515151515152,
+        "n": 99
+      },
+      "switch:Lucario": {
+        "q": 0.11999999999999997,
+        "n": 25
+      },
+      "switch:Venusaur": {
+        "q": 0.2,
+        "n": 5
+      }
+    },
+    "lucario/lucario/replace": {
+      "switch:Blastoise": {
+        "q": -0.05882352941176472,
+        "n": 17
+      },
+      "switch:Venusaur": {
+        "q": 0.37142857142857133,
+        "n": 35
+      },
+      "switch:Gardevoir": {
+        "q": 0.23076923076923078,
+        "n": 13
+      },
+      "switch:Garchomp": {
+        "q": 0.09090909090909093,
+        "n": 11
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.6,
+        "n": 10
+      },
+      "switch:Charizard": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/garchomp/replace": {
+      "switch:Blastoise": {
+        "q": -0.06493506493506504,
+        "n": 77
+      },
+      "switch:Lucario": {
+        "q": 0.02040816326530611,
+        "n": 49
+      },
+      "switch:Gardevoir": {
+        "q": 0.4,
+        "n": 30
+      },
+      "switch:Venusaur": {
+        "q": -0.23333333333333334,
+        "n": 60
+      },
+      "switch:Garchomp": {
+        "q": 0.125,
+        "n": 16
+      }
+    },
+    "charizardmegay/charizard/act": {
+      "dragonpulse": {
+        "q": 0.5,
+        "n": 20
+      },
+      "airslash": {
+        "q": 0.5333333333333334,
+        "n": 30
+      },
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 6
+      },
+      "flamethrower": {
+        "q": 0.6653061224489796,
+        "n": 245
+      },
+      "solarbeam": {
+        "q": 0.44,
+        "n": 25
+      },
+      "switch:Lucario": {
+        "q": 0.4,
+        "n": 10
+      },
+      "switch:Gardevoir": {
+        "q": 0.5714285714285714,
+        "n": 14
+      },
+      "switch:Venusaur": {
+        "q": 0.6,
+        "n": 5
+      },
+      "switch:Blastoise": {
+        "q": 0.4285714285714286,
+        "n": 7
+      }
+    },
+    "charizardmegay/charizard/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      },
+      "switch:Blastoise": {
+        "q": 0.3333333333333333,
+        "n": 6
+      },
+      "switch:Gardevoir": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 3
+      }
+    },
+    "gardevoir/blastoise/replace": {
+      "switch:Garchomp": {
+        "q": 0.25,
+        "n": 8
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": -1.3877787807814457e-17,
+        "n": 10
+      },
+      "switch:Lucario": {
+        "q": 0.6499999999999999,
+        "n": 40
+      },
+      "switch:Blastoise": {
+        "q": 0.7777777777777777,
+        "n": 18
+      },
+      "switch:Venusaur": {
+        "q": 0.6969696969696969,
+        "n": 33
+      }
+    },
+    "blastoise/charizard/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gardevoir": {
+        "q": 0.5,
+        "n": 8
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "lucario/gardevoir/replace": {
+      "switch:Charizard": {
+        "q": 0.6666666666666667,
+        "n": 12
+      },
+      "switch:Blastoise": {
+        "q": 0.16666666666666663,
+        "n": 24
+      },
+      "switch:Gardevoir": {
+        "q": -0.0909090909090909,
+        "n": 11
+      },
+      "switch:Venusaur": {
+        "q": 0.12820512820512828,
+        "n": 39
+      },
+      "switch:Garchomp": {
+        "q": -0.5,
+        "n": 4
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -0.3333333333333333,
+        "n": 3
+      }
+    },
+    "charizardmegay/lucario/act": {
+      "flamethrower": {
+        "q": 0.6226415094339621,
+        "n": 53
+      },
+      "dragonpulse": {
+        "q": 0.6129032258064516,
+        "n": 31
+      },
+      "airslash": {
+        "q": 0.8439716312056736,
+        "n": 282
+      },
+      "solarbeam": {
+        "q": 0.6486486486486485,
+        "n": 74
+      },
+      "switch:Lucario": {
+        "q": 0.5294117647058824,
+        "n": 17
+      },
+      "switch:Blastoise": {
+        "q": 0.5,
+        "n": 20
+      },
+      "switch:Gardevoir": {
+        "q": 0.4545454545454546,
+        "n": 11
+      },
+      "switch:Venusaur": {
+        "q": 0.24999999999999997,
+        "n": 8
+      },
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 6
+      }
+    },
+    "blastoise/gardevoir/replace": {
+      "switch:Venusaur": {
+        "q": 0.37142857142857133,
+        "n": 35
+      },
+      "switch:Lucario": {
+        "q": 0.12000000000000004,
+        "n": 25
+      },
+      "switch:Gardevoir": {
+        "q": 0.5609756097560976,
+        "n": 41
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -0.14285714285714282,
+        "n": 7
+      },
+      "switch:Charizard": {
+        "q": 0.49999999999999994,
+        "n": 16
+      },
+      "switch:Garchomp": {
+        "q": 0.5,
+        "n": 8
+      }
+    },
+    "gardevoir/garchomp/replace": {
+      "switch:Venusaur": {
+        "q": 0.12195121951219512,
+        "n": 41
+      },
+      "switch:Blastoise": {
+        "q": 0.04999999999999996,
+        "n": 40
+      },
+      "switch:Charizard": {
+        "q": 2.7755575615628914e-17,
+        "n": 16
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.3333333333333333,
+        "n": 27
+      },
+      "switch:Lucario": {
+        "q": -0.33333333333333337,
+        "n": 12
+      },
+      "switch:Garchomp": {
+        "q": 0.6923076923076922,
+        "n": 26
+      }
+    },
+    "gardevoir/charizardmegay/replace": {
+      "switch:Venusaur": {
+        "q": -0.5652173913043478,
+        "n": 23
+      },
+      "switch:Lucario": {
+        "q": -0.2727272727272727,
+        "n": 55
+      },
+      "switch:Garchomp": {
+        "q": 0.7714285714285714,
+        "n": 35
+      },
+      "switch:Charizard": {
+        "q": 0.3333333333333333,
+        "n": 21
+      },
+      "switch:Blastoise": {
+        "q": -0.3076923076923077,
+        "n": 26
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": -0.42857142857142855,
+        "n": 7
+      }
+    },
+    "gardevoir/gardevoir/replace": {
+      "switch:Blastoise": {
+        "q": 0.21739130434782608,
+        "n": 46
+      },
+      "switch:Lucario": {
+        "q": 0.589041095890411,
+        "n": 73
+      },
+      "switch:Garchomp": {
+        "q": 0.6333333333333332,
+        "n": 60
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.3846153846153846,
+        "n": 65
+      },
+      "switch:Charizard": {
+        "q": 0.6666666666666667,
+        "n": 30
+      },
+      "switch:Venusaur": {
+        "q": 0.35294117647058815,
+        "n": 34
+      }
+    },
+    "blastoise/charizardmegay/replace": {
+      "switch:Lucario": {
+        "q": -0.5172413793103448,
+        "n": 29
+      },
+      "switch:Gardevoir": {
+        "q": -0.027027027027027035,
+        "n": 37
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -0.2777777777777777,
+        "n": 36
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0.5,
+        "n": 8
+      },
+      "switch:Charizard": {
+        "q": 0.0526315789473684,
+        "n": 19
+      }
+    },
+    "charizardmegay/blastoise/replace": {
+      "switch:Venusaur": {
+        "q": 0.9090909090909091,
+        "n": 22
+      },
+      "switch:Blastoise": {
+        "q": -0.25,
+        "n": 8
+      },
+      "switch:Garchomp": {
+        "q": 0.14285714285714288,
+        "n": 7
+      },
+      "switch:Lucario": {
+        "q": 0.7500000000000001,
+        "n": 24
+      },
+      "switch:Gardevoir": {
+        "q": 0.7000000000000001,
+        "n": 20
+      }
+    },
+    "venusaur/charizard/replace": {
+      "switch:Lucario": {
+        "q": -1,
+        "n": 4
+      },
+      "switch:Blastoise": {
+        "q": -0.7142857142857143,
+        "n": 14
+      },
+      "switch:Charizard": {
+        "q": 0.75,
+        "n": 8
+      },
+      "switch:Garchomp": {
+        "q": 0.8181818181818181,
+        "n": 11
+      },
+      "switch:Gardevoir": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/blastoise/replace": {
+      "switch:Garchomp": {
+        "q": 0.625,
+        "n": 16
+      },
+      "switch:Venusaur": {
+        "q": 0.16666666666666669,
+        "n": 12
+      },
+      "switch:Lucario": {
+        "q": 0.20000000000000004,
+        "n": 20
+      },
+      "switch:Gardevoir": {
+        "q": 0.09090909090909087,
+        "n": 11
+      },
+      "switch:Blastoise": {
+        "q": 0,
+        "n": 8
+      }
+    },
+    "charizard/charizardmegay/replace": {
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Blastoise": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Gardevoir": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "lucario/charizard/replace": {
+      "switch:Gardevoir": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -0.3333333333333333,
+        "n": 15
+      },
+      "switch:Charizard": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Blastoise": {
+        "q": -0.5,
+        "n": 8
+      },
+      "switch:Garchomp": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 2
+      }
+    },
+    "venusaur/lucario/replace": {
+      "switch:Gardevoir": {
+        "q": 0.30434782608695654,
+        "n": 23
+      },
+      "switch:Blastoise": {
+        "q": 0.3846153846153846,
+        "n": 13
+      },
+      "switch:Lucario": {
+        "q": -0.3333333333333333,
+        "n": 6
+      },
+      "switch:Garchomp": {
+        "q": 0.68,
+        "n": 25
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Charizard": {
+        "q": 0.2,
+        "n": 10
+      }
+    },
+    "garchomp/lucario/replace": {
+      "switch:Charizard": {
+        "q": 0.41176470588235287,
+        "n": 17
+      },
+      "switch:Lucario": {
+        "q": -0.24999999999999997,
+        "n": 8
+      },
+      "switch:Blastoise": {
+        "q": 0.4444444444444444,
+        "n": 36
+      },
+      "switch:Gardevoir": {
+        "q": 0.35714285714285726,
+        "n": 28
+      },
+      "switch:Venusaur": {
+        "q": 0.19999999999999996,
+        "n": 10
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "gardevoir/charizard/replace": {
+      "switch:Charizard": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": 0.7777777777777778,
+        "n": 9
+      },
+      "switch:Blastoise": {
+        "q": 0.5,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -0.33333333333333337,
+        "n": 3
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      }
+    },
+    "charizard/lucario/replace": {
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      },
+      "switch:Gardevoir": {
+        "q": 0.3333333333333333,
+        "n": 3
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Blastoise": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "garchomp/charizard/replace": {
+      "switch:Blastoise": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Gardevoir": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 1,
+        "n": 2
+      },
+      "switch:Venusaur": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 2
+      }
+    },
+    "venusaur/blastoise/replace": {
+      "switch:Garchomp": {
+        "q": -0.2,
+        "n": 5
+      },
+      "switch:Lucario": {
+        "q": 0.16666666666666663,
+        "n": 12
+      },
+      "switch:Gardevoir": {
+        "q": 0.6842105263157895,
+        "n": 19
+      },
+      "switch:Blastoise": {
+        "q": 0.5384615384615384,
+        "n": 13
+      },
+      "switch:Charizard-Mega-Y": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Charizard": {
+        "q": 0.6000000000000001,
+        "n": 10
+      }
+    },
+    "charizardmegay/venusaur/replace": {
+      "switch:Venusaur": {
+        "q": 0.5,
+        "n": 12
+      },
+      "switch:Gardevoir": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Blastoise": {
+        "q": -0.2727272727272727,
+        "n": 11
+      },
+      "switch:Garchomp": {
+        "q": 0.6666666666666666,
+        "n": 12
+      },
+      "switch:Lucario": {
+        "q": 0.6923076923076924,
+        "n": 13
+      }
+    },
+    "charizard/gardevoir/replace": {
+      "switch:Venusaur": {
+        "q": 0,
+        "n": 4
+      },
+      "switch:Garchomp": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Gardevoir": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Blastoise": {
+        "q": 1,
+        "n": 3
+      },
+      "switch:Lucario": {
+        "q": 0,
+        "n": 2
+      }
+    },
+    "charizard/charizard/replace": {
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 1
+      },
+      "switch:Gardevoir": {
+        "q": -1,
+        "n": 1
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 1
+      }
+    },
+    "charizardmegay/lucario/replace": {
+      "switch:Garchomp": {
+        "q": 0.33333333333333337,
+        "n": 3
+      },
+      "switch:Blastoise": {
+        "q": 1,
+        "n": 8
+      },
+      "switch:Gardevoir": {
+        "q": 1,
+        "n": 4
+      },
+      "switch:Lucario": {
+        "q": -1,
+        "n": 5
+      },
+      "switch:Venusaur": {
+        "q": 1,
+        "n": 7
+      }
+    }
+  }
+}

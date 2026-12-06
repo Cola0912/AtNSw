@@ -1,0 +1,20 @@
+{
+  "formatid": "gen9championsbssregmd",
+  "episodes": 2000,
+  "trainingSeedStart": 1,
+  "evaluationSeedStart": 100000000,
+  "evaluationEpisodes": 300,
+  "states": 98,
+  "results": {
+    "random": {
+      "wins": 136,
+      "losses": 164,
+      "draws": 0
+    },
+    "eval": {
+      "wins": 253,
+      "losses": 47,
+      "draws": 0
+    }
+  }
+}

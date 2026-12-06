@@ -1,0 +1,252 @@
+"""努力値回収（草むらを行き来して、目的の努力値をくれる野生ポケモンだけ倒す）。既定は DRY_RUN。
+
+  python scripts/ev_train.py --map MAP_ROUTE1 --state story3:2 --start MAP_ROUTE1,11,30,UP     # 仮想ゲーム
+  python scripts/ev_train.py --map MAP_ROUTE1 --state story3:2 --real --allow-real               # 実機
+
+- 倒すのは、努力値が --wanted（既定 すばやさ・とくこう）にだけ入る種類。それ以外は逃げる
+- --catch を付けると、その種類は捕まえる（捕獲と努力値上げを並行する。両方そろうまで続ける）
+- 先頭に育てる途中のポケモン（キャタピーなど）を置くと、努力値の相手では最初のターンに --main（ヒトカゲ）へ入れ替える
+  （入れ替えは相手の行動より先なので攻撃を受けない。両方が場に出るので経験値を分ける）。--train-on の相手とは自分で戦う
+  （トランセル・コクーンは かたくなる しか持たず、ダメージを受けない）。努力値は --main が場に出た戦闘だけ数える
+- --catch-many の種類は出るたびに捕まえる（あとで個体値などで選ぶ）。SPECIES_PIKACHU:M のように性別を付けると、その性別だけ捕まえる。ボールは --ball-reserve 個（色違い用）残す。
+  ボールの残りは --balls で与え、投げるたびに減らして ev_tally.json の balls に記録する。捕まえた性別は caught_log に記録する
+- 倒した数から努力値を数え、data/story_replay/ev_tally.json に記録する（--target に届いたら終える）
+- 色違い・種類が判定できない相手・戦闘中の判断が要る はい/いいえ（技を覚えるなど）では止まる
+- 進化の画面は B でキャンセルする（ユーザーの方針）
+- HPが減ったら、または先頭のポケモンの主力の攻撃技のPPが 2 以下になったら、近くのポケモンセンターで回復する。レポートは書かない
+"""
+import argparse
+import datetime
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common.paths import DATA, LOGS  # noqa: E402
+from controller.pad import DryRunPad, RealPad  # noqa: E402
+from controller.runner import Runner, Stop  # noqa: E402
+from collect_items import state_at  # noqa: E402
+from navigation.gamestate import GameState  # noqa: E402
+from navigation.world import World  # noqa: E402
+from parsers.species import STATS, load_ev_yields, wanted_only  # noqa: E402
+from recognition.localize import Localizer  # noqa: E402
+from recognition.screen import ScreenClassifier  # noqa: E402
+
+TALLY = DATA / "story_replay" / "ev_tally.json"
+EV_MAX_STAT, EV_MAX_TOTAL = 255, 510
+
+
+def load_tally(path):
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {"mon": "SPECIES_CHARMANDER", "ev": {s: 0 for s in STATS}, "defeated": [], "note": ""}
+
+
+def add_ev(tally, yields):
+    ev = tally["ev"]
+    for s, v in yields.items():
+        room = min(EV_MAX_STAT - ev[s], EV_MAX_TOTAL - sum(ev.values()))
+        ev[s] += max(0, min(v, room))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--map", default="MAP_ROUTE1")
+    ap.add_argument("--state", default="story3:2")
+    ap.add_argument("--target", default="Speed=252", help="例 Speed=252,SpAttack=252")
+    ap.add_argument("--wanted", default="Speed,SpAttack")
+    ap.add_argument("--max-battles", type=int, default=400)
+    ap.add_argument("--mode", choices=("ev", "level", "catch"), default="ev",
+                    help="ev: 努力値の目標まで / level: 全部と戦う（先頭のポケモンを育てる、--battles 回）/ catch: --catch の相手を待つ")
+    ap.add_argument("--catch", default="", help="出たら止まる（捕まえる）種類。例 SPECIES_PIKACHU,SPECIES_CATERPIE")
+    ap.add_argument("--catch-many", default="", help="出るたびに捕まえる種類（あとで個体を選ぶ）。:M / :F を付けるとその性別だけ。例 SPECIES_PIKACHU:M")
+    ap.add_argument("--balls", type=int, help="いまのモンスターボールの数（記録を上書き）。無ければ記録の値")
+    ap.add_argument("--ball-reserve", type=int, default=5, help="--catch-many で投げずに残すボールの数（色違い用）")
+    ap.add_argument("--main", default="SPECIES_CHARMANDER", help="努力値を入れる・主に戦うポケモン")
+    ap.add_argument("--train-on", default="", help="先頭の育てるポケモン（キャタピーなど）が自分で戦う相手。例 SPECIES_KAKUNA,SPECIES_METAPOD")
+    ap.add_argument("--flee", default="", help="必ず逃げる種類（例 毒を受けたくない SPECIES_WEEDLE）")
+    ap.add_argument("--battles", type=int, default=10, help="level モードの戦闘回数")
+    ap.add_argument("--heal-first", action="store_true", help="始める前にポケモンセンターで回復する")
+    ap.add_argument("--allow-evolve", action="store_true", help="戦闘後の進化を許す（A で送る）。既定は B でキャンセル")
+    ap.add_argument("--start", help="仮想ゲームの開始位置 MAP,x,y,向き")
+    ap.add_argument("--where", help="いまいるマップ（最初の位置推定で先に調べる。ポケモンセンターは見た目が同じなので必要）")
+    ap.add_argument("--wild-rate", type=float, default=0.15, help="仮想ゲームの遭遇率")
+    ap.add_argument("--real", action="store_true")
+    ap.add_argument("--allow-real", action="store_true")
+    ap.add_argument("--cam", type=int, default=int(os.environ.get("AUTONSW_CAM", 3)))
+    ap.add_argument("--port", default="COM4")
+    a = ap.parse_args(argv)
+    target = {k: int(v) for k, v in (t.split("=") for t in a.target.split(","))}
+    wanted = set(a.wanted.split(","))
+    proc = json.loads((DATA / "story_replay" / "procedure.json").read_text(encoding="utf-8"))
+    gs = state_at(proc, a.state)
+    yields = load_ev_yields()
+    w, loc, cls = World(), Localizer(), ScreenClassifier()
+    LOGS.mkdir(exist_ok=True)
+    mode = "real" if a.real else "dry"
+    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    tally_path = TALLY if a.real else LOGS / "ev_tally_dry.json"
+    if not a.real:
+        tally_path.unlink(missing_ok=True)
+    tally = load_tally(tally_path)
+    lines = []
+
+    def log(msg):
+        print(msg, flush=True)
+        lines.append(msg)
+
+    catch = [c for c in a.catch.split(",") if c]
+    # 種類 -> 捕まえる性別（None は問わない）。例 SPECIES_PIKACHU:M → {"SPECIES_PIKACHU": "M"}
+    catch_many = {c.split(":")[0]: (c.split(":")[1] if ":" in c else None) for c in a.catch_many.split(",") if c}
+    if a.balls is not None:
+        tally["balls"] = a.balls
+    balls = tally.get("balls")
+    flee = {c for c in a.flee.split(",") if c}
+    train_on = {c for c in a.train_on.split(",") if c}
+    caught = set(tally.get("caught", []))
+    n_start = {"n": None}
+
+    def done():
+        if a.mode == "catch":
+            return all(c in caught for c in catch)
+        if a.mode == "level":
+            return n_start["n"] is not None and len(runner.wild_log) - n_start["n"] >= a.battles
+        # ev モードで --catch があれば、捕獲と努力値上げを並行して行い、両方そろったら終える
+        return all(tally["ev"].get(k, 0) >= v for k, v in target.items()) and all(c in caught for c in catch)
+
+    def policy(species, mon=None):
+        if species in catch and species not in caught:
+            return "catch"
+        if species in catch_many:
+            want_g, g = catch_many[species], (mon or {}).get("gender")
+            left = runner.balls
+            if want_g and g != want_g:
+                # 性別が違う・読めないときは捕まえない（ボールを使わない）。下の努力値の判断で戦うか逃げるかを決める
+                log(f"  {species} の性別 {g or '不明'}。捕まえるのは {want_g} だけ")
+            elif left is not None and left > a.ball_reserve:
+                return "catch"
+            else:
+                log(f"  {species} は捕まえる種類だが、ボールの残り {left}（予備 {a.ball_reserve} 個は残す）。捕まえない")
+        if species in flee:
+            return "run"
+        if species in train_on:
+            return "train"
+        if a.mode in ("level", "catch"):
+            return "fight" if a.mode == "level" else "run"
+        ev = yields.get(species, {})
+        if not wanted_only(ev, wanted):
+            return "run"
+        # 目的の努力値が既に満ちている能力にしか入らない相手からも逃げる
+        if not any(ev.get(s, 0) and tally["ev"][s] < target.get(s, 252) for s in wanted):
+            return "run"
+        return "fight"
+
+    def save_tally():
+        tally_path.write_text(json.dumps(tally, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    def on_throw(left):
+        tally["balls"] = left
+        save_tally()
+
+    def on_result(species, res, mon=None):
+        if res == "caught":
+            caught.add(species)
+            tally.setdefault("caught", []).append(species)
+            g = (mon or {}).get("gender")
+            tally.setdefault("caught_log", []).append({"species": species, "gender": g, "map": runner.pos[0] if runner.pos else where,
+                                                       "t": time.strftime("%Y-%m-%d %H:%M:%S")})
+            save_tally()
+            add_to_party(species, g)
+            log(f"  捕まえた: {species} {({'M': '♂', 'F': '♀'}).get(g, '性別?')}（ボール残り {runner.balls}）")
+            return
+        if res != "defeated" or a.mode != "ev":
+            return              # 努力値は、ヒトカゲが戦ったとき（ev モード）だけ数える
+        seen = (mon or {}).get("seen")
+        if seen and a.main not in seen:
+            log(f"  倒した: {species}（{a.main} は場に出ていないので努力値は入らない。場に出たのは {seen}）")
+            return
+        add_ev(tally, yields.get(species, {}))
+        tally["defeated"].append({"species": species, "t": time.strftime("%Y-%m-%d %H:%M:%S")})
+        tally_path.write_text(json.dumps(tally, ensure_ascii=False, indent=1), encoding="utf-8")
+        log(f"  倒した: {species}  努力値 " + " ".join(f"{k}={v}" for k, v in tally["ev"].items() if v))
+
+    def add_to_party(species, gender):
+        """捕まえたポケモンを手持ちの記録に足す（6匹までは手持ち、それより後はパソコンへ送られる）。DRY_RUN では書かない"""
+        if not a.real:
+            return
+        from battle.brain import load_party, save_party, wild_level
+        from battle import data as bdata
+        party = load_party()
+        if len(party) >= 6:
+            return
+        lv = wild_level(species, runner.pos[0] if runner.pos else where) or 1
+        party.append({"species": species, "level": lv, "gender": gender, "moves": bdata.wild_moves(species, lv),
+                      "note": f"{time.strftime('%Y-%m-%d')} 自動で捕獲。レベルは出現表の中央の見込み（未確認）"})
+        save_party(party)
+
+    game = None
+    if a.real:
+        if not a.allow_real:
+            sys.exit("実機は --allow-real を付けたときだけ動かす")
+        from autoplay import RealSource
+        src = RealSource(a.cam)
+        pad = RealPad(a.port, allow_real=True)
+        runner = Runner(w, pad, src, loc, cls, log=log, dry_run=False)
+    else:
+        from controller.virtual import VirtualGame
+        m, x, y, face = a.start.split(",")
+        game = VirtualGame(w, GameState.from_json(gs.to_json()), [m, int(x), int(y)], facing=face, localizer=loc,
+                           wild_rate=a.wild_rate)
+        pad = DryRunPad(game, log_path=LOGS / f"ev_{mode}_{stamp}.jsonl")
+        src = game
+        runner = Runner(w, pad, src, loc, cls, log=log, sleep=lambda t: None, settle=0.0, dry_run=True)
+    runner.wild_policy = policy
+    runner.main_species = a.main
+    runner.balls = balls
+    runner.ball_floor = a.ball_reserve
+    runner.on_throw = on_throw
+    runner.evolve_ok = a.allow_evolve
+    n_start["n"] = 0
+    runner.on_wild_result = on_result
+    if catch_many:
+        log(f"出るたびに捕まえる: {catch_many}（ボール {balls} 個、予備 {a.ball_reserve} 個は残す）")
+    log(f"{a.mode} {a.map} 目標 {target if a.mode == 'ev' else (catch or a.battles)} 進化{'可' if a.allow_evolve else 'キャンセル'} 努力値 "
+        + json.dumps(tally["ev"]))
+    t0, stopped, n = time.monotonic(), None, 0
+    where = a.where or (a.start.split(",")[0] if a.start else None)
+    runner.home_map = where
+    try:
+        if where:
+            from controller.runner import Ctx
+            runner.wait_field(Ctx(), prior=[where])
+        if a.heal_first:
+            log("最初に回復する（HPが分からないため）")
+            runner.heal(gs)
+        n = runner.grind(a.map, gs, done, max_battles=a.max_battles)
+    except Stop as e:
+        stopped = str(e)
+        log(f"停止: {e}")
+        if runner.text.history:
+            log("最近の画面の文: " + " / ".join(runner.text.recent(8)))
+    finally:
+        pad.close()
+        if a.real:
+            src.close()
+    summary = {"mode": mode, "battles": len(runner.wild_log), "ev": tally["ev"], "done": done(), "stopped": stopped,
+               "seconds": round(time.monotonic() - t0, 1), "presses": len(runner.trace),
+               "wild": [{k: r.get(k) for k in ("species", "shiny", "result")} for r in runner.wild_log],
+               "texts": runner.text.recent(12)}
+    if game is not None:
+        summary["virtual_errors"] = game.errors
+        summary["virtual_wild_events"] = [e for e in game.events if e["kind"].startswith("wild")][-20:]
+    (LOGS / f"ev_{mode}_{stamp}_summary.json").write_text(
+        json.dumps({**summary, "log": lines}, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    print(json.dumps({k: v for k, v in summary.items() if k not in ("wild", "virtual_wild_events")},
+                     ensure_ascii=False, indent=1, default=str))
+
+
+if __name__ == "__main__":
+    main()

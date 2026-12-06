@@ -1,0 +1,13 @@
+{
+  "name": "champions_rl",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test checks.test.js",
+    "train": "node train.js train",
+    "dex": "node dex.js",
+    "damage": "node damage.js",
+    "battle:adopted": "node runs/preview-md-01/adopted.js"
+  },
+  "description": "",
+  "private": true
+}

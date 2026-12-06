@@ -1,0 +1,53 @@
+{
+  "stats": {
+    "random": {
+      "wins": 506,
+      "draws": 0,
+      "winsPerOpponent": [
+        118,
+        156,
+        128,
+        104
+      ]
+    },
+    "type": {
+      "wins": 606,
+      "draws": 0,
+      "winsPerOpponent": [
+        135,
+        134,
+        169,
+        168
+      ]
+    },
+    "learned": {
+      "wins": 720,
+      "draws": 0,
+      "winsPerOpponent": [
+        166,
+        198,
+        172,
+        184
+      ]
+    }
+  },
+  "comparisons": {
+    "random": {
+      "difference": 0.2675,
+      "lower95": 0.22946132805677913,
+      "halves": [
+        112,
+        102
+      ]
+    },
+    "type": {
+      "difference": 0.1425,
+      "lower95": 0.10819999999999985,
+      "halves": [
+        65,
+        49
+      ]
+    }
+  },
+  "passed": true
+}

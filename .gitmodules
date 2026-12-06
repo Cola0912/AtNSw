@@ -1,0 +1,12 @@
+[submodule "games/frlg/sources/pokefirered"]
+	path = games/frlg/sources/pokefirered
+	url = https://github.com/pret/pokefirered
+[submodule "games/champions/vendor/damage-calc"]
+	path = games/champions/vendor/damage-calc
+	url = https://github.com/smogon/damage-calc
+[submodule "games/champions/vendor/pokeapi"]
+	path = games/champions/vendor/pokeapi
+	url = https://github.com/PokeAPI/pokeapi
+[submodule "games/champions/vendor/pokemon-showdown"]
+	path = games/champions/vendor/pokemon-showdown
+	url = https://github.com/smogon/pokemon-showdown

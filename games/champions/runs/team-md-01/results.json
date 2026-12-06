@@ -1,0 +1,190 @@
+{
+  "episodesPerCandidate": 1600,
+  "selection": {
+    "original": {
+      "wins": 175,
+      "draws": 0,
+      "games": 320,
+      "winsPerOpponent": [
+        39,
+        30,
+        31,
+        27,
+        48
+      ]
+    },
+    "steelFairy": {
+      "wins": 212,
+      "draws": 0,
+      "games": 320,
+      "winsPerOpponent": [
+        48,
+        38,
+        46,
+        33,
+        47
+      ]
+    },
+    "sun": {
+      "wins": 224,
+      "draws": 0,
+      "games": 320,
+      "winsPerOpponent": [
+        48,
+        36,
+        46,
+        44,
+        50
+      ]
+    },
+    "priority": {
+      "wins": 217,
+      "draws": 0,
+      "games": 320,
+      "winsPerOpponent": [
+        56,
+        39,
+        36,
+        40,
+        46
+      ]
+    },
+    "latios": {
+      "wins": 217,
+      "draws": 0,
+      "games": 320,
+      "winsPerOpponent": [
+        50,
+        39,
+        42,
+        35,
+        51
+      ]
+    },
+    "rush": {
+      "wins": 223,
+      "draws": 0,
+      "games": 320,
+      "winsPerOpponent": [
+        43,
+        36,
+        53,
+        37,
+        54
+      ]
+    }
+  },
+  "selected": "sun",
+  "final": {
+    "candidate": {
+      "wins": 429,
+      "draws": 0,
+      "games": 640,
+      "winsPerOpponent": [
+        100,
+        138,
+        89,
+        102
+      ]
+    },
+    "retrainedOriginal": {
+      "wins": 328,
+      "draws": 0,
+      "games": 640,
+      "winsPerOpponent": [
+        67,
+        119,
+        62,
+        80
+      ]
+    },
+    "previous": {
+      "wins": 126,
+      "draws": 0,
+      "games": 640,
+      "winsPerOpponent": [
+        19,
+        43,
+        27,
+        37
+      ]
+    }
+  },
+  "adopt": "sun",
+  "practice": [
+    [
+      "Charizard",
+      "Blastoise",
+      "Venusaur",
+      "Garchomp",
+      "Gardevoir",
+      "Lucario"
+    ],
+    [
+      "Heatran",
+      "Primarina",
+      "Mimikyu",
+      "Garchomp",
+      "Salamence",
+      "Gholdengo"
+    ],
+    [
+      "Latios",
+      "Baxcalibur",
+      "Heatran",
+      "Primarina",
+      "Golisopod",
+      "Mimikyu"
+    ],
+    [
+      "Dragapult",
+      "Gholdengo",
+      "Mimikyu",
+      "Primarina",
+      "Salamence",
+      "Rotom-Wash"
+    ],
+    [
+      "Baxcalibur",
+      "Blastoise",
+      "Dragonite",
+      "Kingambit",
+      "Heatran",
+      "Gardevoir"
+    ]
+  ],
+  "unseen": [
+    [
+      "Latios",
+      "Heatran",
+      "Kingambit",
+      "Rotom-Wash",
+      "Primarina",
+      "Garchomp"
+    ],
+    [
+      "Dragonite",
+      "Gholdengo",
+      "Mimikyu",
+      "Baxcalibur",
+      "Lucario",
+      "Blastoise"
+    ],
+    [
+      "Salamence",
+      "Golisopod",
+      "Venusaur",
+      "Gardevoir",
+      "Dragapult",
+      "Heatran"
+    ],
+    [
+      "Charizard",
+      "Primarina",
+      "Kingambit",
+      "Garchomp",
+      "Mimikyu",
+      "Rotom-Wash"
+    ]
+  ]
+}
