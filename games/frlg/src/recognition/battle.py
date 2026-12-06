@@ -146,3 +146,30 @@ def wild_gender(gba, box=NAME_BOX):
     if max(male, fem) < 6 or min(male, fem) * 3 > max(male, fem):
         return None
     return "M" if male > fem else "F"
+
+
+# 捕まえたことのある（図鑑に「捕まえた」と登録された）野生には、相手の HP 枠の「HP」の左にボールの印が出る
+# （pokefirered battle_interface.c TryAddPokeballIconToHealthbox。トレーナー戦では出ない）。GBA 座標
+CAUGHT_MARK = (20, 32, 28, 40)
+CAUGHT_BG = (30, 33, 34, 39)          # 印の右の、枠の地の色（ベージュ）
+
+
+def caught_mark(gba, box=CAUGHT_MARK):
+    """相手が図鑑に「捕まえた」と登録済みか。True / False / None（HP 枠が見えない）。
+    実機の撮影（2026-12-06 トキワの森）: 印あり（キャタピー・ピカチュウ・トランセル）は 8x8 の中の暗い画素（明るさ<120）が 21 個、
+    印なし（ビードル）は 0 個。枠の地の明るさは 170〜210"""
+    if gba is None:
+        return None
+    g = gba.astype(int).mean(axis=2) if gba.ndim == 3 else gba.astype(int)
+    if g[26:40, 13:15].mean() > 110:      # HP 枠の左の縁（濃い線）が無い = 枠が出ていない（倒した後など）
+        return None
+    x0, y0, x1, y1 = CAUGHT_BG
+    if g[y0:y1, x0:x1].mean() < 150 or g[y0:y1, x0:x1].std() > 20:
+        return None
+    x0, y0, x1, y1 = box
+    dark = int((g[y0:y1, x0:x1] < 120).sum())
+    if dark >= 12:
+        return True
+    if dark <= 3:
+        return False
+    return None

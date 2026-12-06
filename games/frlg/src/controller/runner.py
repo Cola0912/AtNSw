@@ -21,7 +21,7 @@ from battle.brain import load_party, move_cursor_presses, pick_move, save_party,
 from battle.data import moves as moves_data
 from navigation.items import approaches, load_collected, mark_collected, pickups
 from navigation.pathfind import Caps, Costs, Options, State, find_route, map_graph
-from recognition.battle import MonRecognizer, encounter_species, hp_fraction, opp_hp_fraction, wild_gender
+from recognition.battle import MonRecognizer, caught_mark, encounter_species, hp_fraction, opp_hp_fraction, wild_gender
 from recognition.localize import to_gba
 from recognition.screen import sign_box, text_waiting
 from recognition.textwatch import STREAM, TextWatcher
@@ -74,6 +74,7 @@ class Ctx:
     result: str | None = None                       # 文で確かめた戦闘の結果 fled / caught / defeated
     last_q: str | None = None                       # 直前の問いの種類 nickname_q / forget_q / want_learn
     evo: str | None = None                          # 進化しかけている種類（「〜の ようすが」）
+    evo_done: str | None = None                     # 「おめでとう」で進化の記録を直した後の種類（二重に直さない）
     active: str | None = None                       # 「〜は どうする?」の種類（場に出ている自分のポケモン）
 
 
@@ -129,10 +130,11 @@ class Runner:
         self.spin_release_ms = 160      # 向き変更（8フレーム=134ms）より十分長く空ける（実機の入力の揺れを見込む）
         # 画面の文字の見張り。実機は logs/ocr_stream.jsonl、DRY_RUN は logs/ocr_stream_dry.jsonl に書く
         self.text = TextWatcher(path=STREAM if not dry_run else STREAM.with_name("ocr_stream_dry.jsonl"))
-        # 進化は既定で許す。キャンセルするのはヒトカゲだけ（ユーザーの方針。ヒトカゲは早く技を覚えるため）
-        self.cancel_evolution = {"SPECIES_CHARMANDER"}   # 進化は既定で許す（ユーザーの指示 2026-12-06）。ここにある種類だけ B でキャンセル
+        # 進化は既定で許す（ユーザーの方針 2026-12-06。ヒトカゲのキャンセルも解禁した）
+        self.cancel_evolution = set()   # 進化は既定で許す。ここにある種類だけ B でキャンセル（2026-12-06 ヒトカゲの進化も解禁）
         # 主に戦うポケモン（努力値を入れる。PP・回復の判断の基準）。None なら手持ちの先頭
         self.main_species = None
+        self.on_evolve = None            # 進化したときに呼ぶ (前, 後)。ev_train が努力値の記録の種類を直す
         # 育てる途中のポケモン（先頭に置き、努力値の相手ではヒトカゲに入れ替えて経験値を分ける。無害な相手とは自分で戦う）
         self.trainees = {"SPECIES_CATERPIE", "SPECIES_METAPOD", "SPECIES_BUTTERFREE"}
         self.home_map = None             # 位置がまだ分からないときに使うマップ（--where）
@@ -853,7 +855,14 @@ class Runner:
                 ctx.last_q = t
             elif t == "evolved" and e.get("species"):
                 self.log(f"  文: {e.get('name')} に進化した")
-                self._party_evolve(ctx.evo, e["species"])
+                if ctx.evo_done != e["species"]:
+                    self._party_evolve(ctx.evo, e["species"])
+            elif t == "congrats" and ctx.evo and ctx.evo != "UNKNOWN" and ctx.evo not in self.cancel_evolution and not ctx.evo_done:
+                after = self._level_evo_target(ctx.evo)
+                if after:
+                    self.log(f"  文: おめでとう（{ctx.evo} の進化が最後まで進んだ）→ 記録を {after} に直す")
+                    self._party_evolve(ctx.evo, after)
+                    ctx.evo_done = after
             elif t == "evolving":
                 if e.get("species"):
                     ctx.evo = e["species"]            # 対象外の種類（ヒトカゲ）と読めたら、決めていても B に戻す
@@ -875,6 +884,13 @@ class Runner:
         return any(m == "EVO_LEVEL" and isinstance(v, int) and level >= v
                    for m, v, _ in bdata.evolutions().get(species, []))
 
+    @staticmethod
+    def _level_evo_target(species):
+        """レベルで進化する種類の進化先（evolution.h）。無ければ None"""
+        from battle import data as bdata
+        t = [to for m, v, to in bdata.evolutions().get(species, []) if m == "EVO_LEVEL"]
+        return t[0] if len(t) == 1 else None
+
     def _guess_evolver(self):
         """「〜の ようすが」の名前が読めなかったとき、記録のレベルから進化しうる手持ちを推す。1匹に絞れなければ None"""
         from battle import data as bdata
@@ -890,6 +906,10 @@ class Runner:
         if not before:
             self.log(f"  進化したのがどの手持ちか分からない（{after}）。記録は直さない")
             return
+        if getattr(self, "main_species", None) == before:
+            self.main_species = after                 # 育てている主力が進化した（ヒトカゲ → リザード）
+        if getattr(self, "on_evolve", None):
+            self.on_evolve(before, after)
         if before in self.pp:
             self.pp[after] = self.pp.pop(before)
         if before in self.member_hp:
@@ -903,6 +923,9 @@ class Runner:
                 p_["note"] = (p_.get("note", "") + f" / {time.strftime('%Y-%m-%d')} {before} から進化（文で確認）").strip(" /")
                 break
         save_party(party)
+        from state import dex
+        if dex.add(after, f"進化（{before}）"):
+            self.log(f"  図鑑: {after} を登録（捕まえた数 {dex.count()}）")
 
     def _party_update(self, species, level=None, move=None):
         """手持ちの記録（party.json）を文に合わせて直す。DRY_RUN では書かない"""
@@ -995,10 +1018,12 @@ class Runner:
             cands = [ts]
         r = self.mon.identify(self.last_gba, cands) if cands else {"species": "UNKNOWN", "shiny": None, "scores": {}}
         r["gender"] = wild_gender(self.last_gba)
+        r["caught_mark"] = caught_mark(self.last_gba)           # 図鑑に「捕まえた」と登録済みの印
         rec = {"map": mid, "species": r["species"], "shiny": r["shiny"], "gender": r["gender"],
                "scores": {k: v for k, v in r["scores"].items() if max(v) > 0.4}}
         self.wild_log.append(rec)
-        self.log(f"  野生: {r['species']} {({'M': '♂', 'F': '♀'}).get(r['gender'], '性別?')} 色違い={r['shiny']}")
+        self.log(f"  野生: {r['species']} {({'M': '♂', 'F': '♀'}).get(r['gender'], '性別?')} 色違い={r['shiny']}"
+                 f" 図鑑の印={({True: 'あり', False: 'なし'}).get(r['caught_mark'], '読めない')}")
         if r["shiny"] is True:
             raise Stop(f"色違いの {r['species']}！ 捕まえるため止まる（マスターボールは使わない）")
         if r["species"] == "UNKNOWN" or r["shiny"] is None:

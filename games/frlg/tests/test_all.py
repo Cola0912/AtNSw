@@ -799,6 +799,37 @@ class TestTrainee(unittest.TestCase):
         self.assertEqual(r.pp, {"SPECIES_METAPOD": [30]})
         self.assertEqual(r.member_hp, {"SPECIES_METAPOD": 0.8})
 
+    def test_evolution_default_allowed(self):
+        # 進化は既定で許す。cancel_evolution の種類と、だれか分からないときだけ B
+        r, R = self._runner([{"species": "SPECIES_CHARMANDER", "level": 15, "moves": ["MOVE_EMBER"]}])
+        from controller.runner import Ctx
+        r.evolve_ok, r.cancel_evolution = False, set()
+        ctx = Ctx()
+        self.assertEqual(r._battle_key(ctx), "B")                          # 進化の話が無いときは B で送る
+        ctx.evo = "SPECIES_CHARMANDER"
+        self.assertEqual(r._battle_key(ctx), "A")
+        ctx.evo = "UNKNOWN"
+        self.assertEqual(r._battle_key(ctx), "B")
+        r.cancel_evolution = {"SPECIES_CHARMANDER"}
+        ctx.evo = "SPECIES_CHARMANDER"
+        self.assertEqual(r._battle_key(ctx), "B")
+        self.assertEqual(r._level_evo_target("SPECIES_CHARMANDER"), "SPECIES_CHARMELEON")
+        self.assertIsNone(r._level_evo_target("SPECIES_PIKACHU"))         # かみなりのいし
+
+    def test_caught_mark(self):
+        import numpy as np
+        from recognition.battle import caught_mark
+        g = np.full((160, 240, 3), 200, np.uint8)
+        self.assertIsNone(caught_mark(g))                                   # HP 枠が無い
+        g[26:40, 13:15] = 50                                                # 枠の左の縁
+        self.assertFalse(caught_mark(g))
+        g[33:39, 21:27] = 60                                                # ボールの印
+        self.assertTrue(caught_mark(g))
+
+    def test_congrats_event(self):
+        from recognition.text_events import parse
+        self.assertIn("congrats", [e["type"] for e in parse("おめでとう! トランセルは\nバタフ")])
+
     def test_heal_when_any_member_low(self):
         party = [{"species": "SPECIES_CATERPIE", "level": 5, "moves": ["MOVE_TACKLE"]},
                  {"species": "SPECIES_CHARMANDER", "level": 14, "moves": ["MOVE_EMBER"]}]

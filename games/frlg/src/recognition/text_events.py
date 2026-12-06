@@ -45,6 +45,9 @@ PATTERNS = [
     ("not_learned", r"おぼえずに", ()),
     ("evolving", rf"(?:{NAME}の{_SP})?ようすが", ("species",)),
     ("evolved", rf"(?:{NAME}に{_SP})?しんかした", ("species",)),
+    # 進化の「おめでとう! 〜は 〜に しんかした」は、名前まで読む前に送ってしまうことがある（実機で2回）。
+    # 「おめでとう」だけでも、進化が最後まで進んだ印として使う
+    ("congrats", r"おめでとう", ()),
     ("evo_stopped", r"へんかが とまった|しんかが とまった", ()),
     ("super_effective", r"ばつぐん", ()),
     ("not_very_effective", r"いまひとつ", ()),

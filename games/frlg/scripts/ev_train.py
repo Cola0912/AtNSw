@@ -62,6 +62,8 @@ def main(argv=None):
     ap.add_argument("--mode", choices=("ev", "level", "catch"), default="ev",
                     help="ev: 努力値の目標まで / level: 全部と戦う（先頭のポケモンを育てる、--battles 回）/ catch: --catch の相手を待つ")
     ap.add_argument("--catch", default="", help="出たら止まる（捕まえる）種類。例 SPECIES_PIKACHU,SPECIES_CATERPIE")
+    ap.add_argument("--no-catch-new", action="store_true",
+                    help="図鑑に登録されていない（捕まえたことのない）種類も捕まえない。既定は捕まえる（ユーザーの方針 2026-12-06）")
     ap.add_argument("--catch-many", default="", help="出るたびに捕まえる種類（あとで個体を選ぶ）。:M / :F を付けるとその性別だけ。例 SPECIES_PIKACHU:M")
     ap.add_argument("--balls", type=int, help="いまのモンスターボールの数（記録を上書き）。無ければ記録の値")
     ap.add_argument("--ball-reserve", type=int, default=5, help="--catch-many で投げずに残すボールの数（色違い用）")
@@ -121,9 +123,24 @@ def main(argv=None):
         # ev モードで --catch があれば、捕獲と努力値上げを並行して行い、両方そろったら終える
         return all(tally["ev"].get(k, 0) >= v for k, v in target.items()) and all(c in caught for c in catch)
 
+    from state import dex
+
     def policy(species, mon=None):
         if species in catch and species not in caught:
             return "catch"
+        mark = (mon or {}).get("caught_mark")
+        if mark is True and not dex.has(species) and a.real:
+            dex.add(species, "戦闘中の図鑑の印で確認")
+            log(f"  図鑑: {species} は登録済み（戦闘中の印）。記録に足した（{dex.count()} 匹）")
+        elif mark is False and dex.has(species):
+            log(f"  図鑑: {species} は記録では登録済みだが、戦闘中の印が無い → ゲームの印に従って捕まえる")
+        if not a.no_catch_new and (mark is False or (mark is None and not dex.has(species))):
+            # 図鑑に未登録の種類は捕まえる（捕まえた数で博士の助手から道具がもらえる）
+            left = runner.balls
+            if left is not None and left > a.ball_reserve:
+                log(f"  {species} は図鑑に未登録 → 捕まえる（いま {dex.count()} 匹）")
+                return "catch"
+            log(f"  {species} は図鑑に未登録だが、ボールの残り {left}（予備 {a.ball_reserve} 個は残す）。捕まえない")
         if species in catch_many:
             want_g, g = catch_many[species], (mon or {}).get("gender")
             left = runner.balls
@@ -163,14 +180,17 @@ def main(argv=None):
             tally.setdefault("caught_log", []).append({"species": species, "gender": g, "map": runner.pos[0] if runner.pos else where,
                                                        "t": time.strftime("%Y-%m-%d %H:%M:%S")})
             save_tally()
+            if a.real and dex.add(species, f"捕獲（{runner.pos[0] if runner.pos else where}）"):
+                log(f"  図鑑: {species} を登録（捕まえた数 {dex.count()}）")
             add_to_party(species, g)
             log(f"  捕まえた: {species} {({'M': '♂', 'F': '♀'}).get(g, '性別?')}（ボール残り {runner.balls}）")
             return
         if res != "defeated" or a.mode != "ev":
             return              # 努力値は、ヒトカゲが戦ったとき（ev モード）だけ数える
         seen = (mon or {}).get("seen")
-        if seen and a.main not in seen:
-            log(f"  倒した: {species}（{a.main} は場に出ていないので努力値は入らない。場に出たのは {seen}）")
+        main = runner.main_species or a.main          # 進化したら種類が変わる（ヒトカゲ → リザード）
+        if seen and main not in seen:
+            log(f"  倒した: {species}（{main} は場に出ていないので努力値は入らない。場に出たのは {seen}）")
             return
         add_ev(tally, yields.get(species, {}))
         tally["defeated"].append({"species": species, "t": time.strftime("%Y-%m-%d %H:%M:%S")})
@@ -185,6 +205,16 @@ def main(argv=None):
         from battle import data as bdata
         party = load_party()
         if len(party) >= 6:
+            # 手持ちが 6 匹なら、捕まえたポケモンはパソコンのボックスへ送られる
+            box_path = DATA / "story_replay" / "box.json"
+            try:
+                box = json.loads(box_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                box = []
+            box.append({"species": species, "gender": gender, "map": runner.pos[0] if runner.pos else where,
+                        "t": time.strftime("%Y-%m-%d %H:%M:%S"), "note": "手持ちが満杯でボックスへ送られた（見込み）"})
+            box_path.write_text(json.dumps(box, ensure_ascii=False, indent=1), encoding="utf-8")
+            log(f"  {species} はボックスへ送られた（手持ちが 6 匹）")
             return
         lv = wild_level(species, runner.pos[0] if runner.pos else where) or 1
         party.append({"species": species, "level": lv, "gender": gender, "moves": bdata.wild_moves(species, lv),
@@ -220,6 +250,14 @@ def main(argv=None):
         runner.dataset = Collector()
     runner.wild_policy = policy
     runner.main_species = a.main
+
+    def on_evolve(before, after):
+        # 努力値の記録・訓練の相手の一覧などで使う種類を、進化後に合わせる
+        if tally.get("mon") == before:
+            tally["mon"] = after
+            save_tally()
+        log(f"  進化: {before} → {after}（努力値の記録などを引き継ぐ）")
+    runner.on_evolve = on_evolve
     runner.balls = balls
     runner.ball_floor = a.ball_reserve
     runner.on_throw = on_throw
