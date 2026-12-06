@@ -39,7 +39,12 @@ PATTERNS = [
     ("exp", rf"{NAME}は{_SP}(\d+){_SP}けいけんちを{_SP}もらった", ("species", "num")),
     # 「レベル」の ベ・ル は1字読み違えることがある（数字は欧文の字形）
     ("level_up", rf"{NAME}は{_SP}レ..?{_SP}(\d+){_SP}に{_SP}あがった", ("species", "num")),
-    ("learned", rf"{NAME}は{_SP}あたらしく{_SP}{NAME}を{_SP}おぼえた", ("species", "move")),
+    # 実機の文は「バタフリーは ねんりきを おぼえ…」（2行目が「ねんりきを」）で「あたらしく」が無い（2026-12-06 記録の「〜を おぼえ」2件。
+    # それまでは「あたらしく」を必須にしていて一度も当たらなかった）。表示の途中（「〜を おぼえ」で文が終わる）でも当てる:
+    # 記録の2件はどちらも「おぼえ」で切れていて、続きは送りで消えて読めていない。
+    # 「おぼえたい」（want_learn）・「おぼえずに」（not_learned）には当てない。記録の更新は同じ技を二重に足さないので、
+    # 途中と最後の2回当たっても害は無い
+    ("learned", rf"{NAME}は{_SP}(?:あたらしく{_SP})?{NAME}を{_SP}おぼえ(?:た(?!い)|$)", ("species", "move")),
     # 技が4つあるとき: 「〜は あたらしく 〜を おぼえたい……」→「〜の かわりに ほかの わざを わすれさせますか?」（はい/いいえ）
     # → いいえ なら「それでは …… 〜を おぼえるのを あきらめますか?」（はい/いいえ）→「〜は 〜を おぼえずに おわった!」
     # （言い回しは実機で未確認。キーワードだけで当てる）
@@ -121,10 +126,30 @@ def _cond_events(t):
     return []
 
 
+# 能力の段階が変わった文（2026-12-06 追加。戦闘AIのダメージ計算に使う）。実機で読めたもの:
+#   「やせいの トランセルの ぼうぎょりょくが あがった!」「リザードの すばやさが さがった!」「リザードの こうげきりょくが さがった!」
+# とくこう・とくぼう・めいちゅうりつ・かいひりつ の名前と、2段の「ぐーんと」「がくっと」は実機で未確認（言い回しが違えば当たらないだけ）
+STAGE_STATS = {"こうげきりょく": "Attack", "ぼうぎょりょく": "Defense", "すばやさ": "Speed", "とくこう": "SpAttack",
+               "とくぼう": "SpDefense", "めいちゅうりつ": "Accuracy", "かいひりつ": "Evasion"}
+_STAGE = re.compile(rf"(?:(あいての|やせいの){_SP})?{NAME}の{_SP}({'|'.join(STAGE_STATS)}){_SP}が{_SP}"
+                    rf"(ぐーんと{_SP}|がくっと{_SP})?(あがった|さがった)")
+
+
+def _stage_events(t):
+    """能力の段階の文 → [{"type": "stage", "side": "me" | "opp", "stat", "delta", "name", "species"}]"""
+    out = []
+    for m in _STAGE.finditer(t):
+        n = 2 if m.group(4) else 1
+        out.append({"type": "stage", "side": "opp" if m.group(1) else "me", "stat": STAGE_STATS[m.group(3)],
+                    "delta": n if m.group(5) == "あがった" else -n, "name": m.group(2),
+                    "species": names.species_id(m.group(2))})
+    return out
+
+
 def parse(text):
     """文 → [{"type": ..., ...}]。何にも当たらなければ []"""
     t = normalize(text)
-    out = _cond_events(t)
+    out = _cond_events(t) + _stage_events(t)
     for kind, pat, roles in PATTERNS:
         m = re.search(pat, t)
         if not m:

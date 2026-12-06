@@ -1011,6 +1011,20 @@ class TestTrainee(unittest.TestCase):
         g[33:39, 21:27] = 60                                                # ボールの印
         self.assertTrue(caught_mark(g))
 
+    def test_learned_event(self):
+        """技を覚えた文（実機は「あたらしく」が無い）。表示途中の「おぼえ」でも当て、おぼえたい・おぼえずに には当てない"""
+        from recognition.text_events import parse
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表（Pokemon Automation のリソース）が無い")
+        for t in ("バタフリーは\nねんりきを おぼえた!", "バタフリーは\nねんりきを おぼえ", "バタフリーは あたらしく\nねんりきを おぼえた!",
+                  "1 2の ポカン! バタフリーは いとをはくを きれいに わすれた! そして バタフリーは ねんりきを おぼえた!"):
+            e = [x for x in parse(t) if x["type"] == "learned"]
+            self.assertEqual(len(e), 1, t)
+            self.assertEqual((e[0]["species"], e[0]["move"]), ("SPECIES_BUTTERFREE", "MOVE_CONFUSION"), t)
+        for t in ("バタフリーは あたらしく\nどくのこなを おぼえたい……", "バタフリーは どくのこなを\nおぼえずに おわった!"):
+            self.assertNotIn("learned", [x["type"] for x in parse(t)], t)
+        self.assertIn("want_learn", [x["type"] for x in parse("バタフリーは あたらしく\nどくのこなを おぼえたい……")])
+
     def test_congrats_event(self):
         from recognition.text_events import parse
         self.assertIn("congrats", [e["type"] for e in parse("おめでとう! トランセルは\nバタフ")])
