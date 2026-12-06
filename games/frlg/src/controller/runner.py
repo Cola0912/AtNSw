@@ -992,7 +992,8 @@ class Runner:
                 ctx.catching, ctx.throws, ctx.weaken, ctx.switched, ctx.training = False, 0, 0, False, False
                 ctx.train_turns = 0
                 ctx.seen = set()
-                if self.status_bad:
+                if self.status_bad and not getattr(self, "_status_logged", False):
+                    self._status_logged = True          # 回復するまで1回だけ出す（フィールドに戻るたびに出ていた）
                     self.log("  自分のポケモンが状態異常になった（文で確認）。回復が要る")
                 ctx.text_species, ctx.result, ctx.last_q, ctx.evo = None, None, None, None
                 key = (x.map_id, x.x, x.y)
@@ -1216,6 +1217,7 @@ class Runner:
         """ポケモンセンターで回復した: HP とすべての技のPPを最大に戻す"""
         self.last_hp = 1.0
         self.status_bad = False
+        self._status_logged = False
         self.member_hp = {p_["species"]: 1.0 for p_ in load_party()}
         self.move_use = {}
         mv = moves_data()
