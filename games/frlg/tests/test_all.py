@@ -597,6 +597,29 @@ class TestOCR(unittest.TestCase):
         rec = w3.update(fr4, "yesno", gba=h4, frame_id=2)
         self.assertEqual((rec["ready"], rec["events"][0]["type"]), ("choice", "giveup_q"))
 
+    def test_watcher_rereads_when_one_char_added(self):
+        """1文字増えただけでも読み直す（2026-12-06 育成21: 見た目の差の平均で比べていたので「や」のまま ▼ で確定し、
+        「やせいの ビードルは たおれた!」が記録されなかった）"""
+        from recognition.textwatch import TextWatcher
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表が無い")
+        w = TextWatcher(write=False, stable_s=0.0)
+        fid = 0
+        for t in ("や", "やせ", "やせい"):
+            fr, h = self._battle_frame(t)
+            fid += 1
+            w.update(fr, "battle", gba=h, frame_id=fid)
+            self.assertEqual(w._cur, t)
+        fr, h = self._battle_frame("やせいの ビードルは たおれた!", arrow=True)
+        recs = []
+        for _ in range(3):
+            fid += 1
+            r = w.update(fr, "battle", gba=h, frame_id=fid)
+            if r:
+                recs.append(r)
+        self.assertEqual([r["text"] for r in recs], ["やせいの ビードルは たおれた!"])
+        self.assertEqual(recs[0]["events"][0]["type"], "opp_fainted")
+
     def test_watcher_alerts_and_restart(self):
         """表示途中でも安全に関わる文は警戒（alerts）に出す・再起動の直後に同じ文を確定しても出来事を二重に出さない"""
         import tempfile

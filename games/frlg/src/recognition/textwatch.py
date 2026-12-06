@@ -46,6 +46,10 @@ from recognition.textfix import correct
 
 STREAM = LOGS / "ocr_stream.jsonl"
 SAMPLES = LOGS / "ocr_samples"
+# 読み直さない条件: 文の枠を 60x12 に縮めた見た目で、どの区画の差もこれ未満（2026-12-06 育成21）。
+# 以前は差の平均 1.5 未満だったが、1文字増えても平均は 1.2 ほどしか変わらず、表示途中の古い文を使い続けた
+# （「や」のまま ▼ で確定し、「やせいの 〜は たおれた!」が記録されなかった）。字の線が1画素でも区画に入ると差は 10 前後になる
+SIG_MAX_DIFF = 6
 LEDGER = LOGS / "event_ledger.jsonl"
 TEXT_STATE = LOGS / "text_state.json"
 
@@ -172,7 +176,7 @@ class TextWatcher:
 
     def _read(self, frame, gba, box, in_battle):
         sig = self._signature(gba)
-        if self._sig is not None and self._last_read is not None and float(np.abs(sig - self._sig).mean()) < 1.5:
+        if self._sig is not None and self._last_read is not None and int(np.abs(sig - self._sig).max()) < SIG_MAX_DIFF:
             text, score, lines = self._last_read[:3]
         else:
             if self._off is None or self.reads % 50 == 0:
