@@ -396,6 +396,11 @@ def read_text(frame, kind="dialog", off=None):
     if off is None and frame.shape[1] != GBA_W:
         off = calibrate_offset(frame)
     g = sample_gba(frame, off=off or (0, 0))
+    return read_gba(g, kind)
+
+
+def read_gba(g, kind="dialog"):
+    """GBA画像（240x160）からメッセージ枠の文字を読む。(文, スコア, 行)。評価（scripts/ocr_eval.py）も同じ入口を使う"""
     lines = read_box(g, kind)
     text = "\n".join(l["text"] for l in lines if l["text"])
     sc = [l["score"] for l in lines if l["text"]]

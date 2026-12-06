@@ -45,6 +45,7 @@ from recognition.text_events import parse
 from recognition.textfix import correct
 
 STREAM = LOGS / "ocr_stream.jsonl"
+SAMPLES = LOGS / "ocr_samples"
 LEDGER = LOGS / "event_ledger.jsonl"
 TEXT_STATE = LOGS / "text_state.json"
 
@@ -72,7 +73,7 @@ def red_arrow(gba, min_px=8):
 
 class TextWatcher:
     def __init__(self, path=STREAM, min_score=0.8, keep=50, write=True, stable_s=0.2, low_dir=LOGS / "ocr_low", low_keep=60,
-                 ledger=LEDGER, state_path=TEXT_STATE, session_id=None, on_state=None):
+                 ledger=LEDGER, state_path=TEXT_STATE, session_id=None, on_state=None, sample_dir=SAMPLES, sample_keep=400):
         self.path = path
         self.min_score = min_score
         self.write = write
@@ -82,6 +83,8 @@ class TextWatcher:
         self.stable_s = stable_s              # 同じ文がこの秒数以上続いたら STABLE
         self.low_dir, self.low_keep, self._low_n = low_dir, low_keep, 0   # 読みにくかった画面を後で調べるために残す
         self.ledger_path, self.state_path = ledger, state_path
+        # 確定した文のGBA画像（240x160）と読んだ結果を残す（正解を付けて評価に使う: scripts/ocr_eval.py）
+        self.sample_dir, self.sample_keep, self._sample_n = sample_dir, sample_keep, 0
         self.session_id = session_id or f"{datetime.datetime.now():%Y%m%d%H%M%S}-{os.getpid()}"
         self.on_state = on_state              # 状態が変わったら呼ぶ（デバッグ表示へ送る）。引数は snapshot()
         self.battle_id = None                 # runner が戦闘ごとに設定する
@@ -127,6 +130,7 @@ class TextWatcher:
         self._committed_msg = False
         self._msg_kind = None
         self._msg_box = None
+        self._g_by_text = {}                  # 文 → (読んだGBA画像, 使った枠)
 
     @staticmethod
     def _signature(gba):
@@ -169,16 +173,20 @@ class TextWatcher:
     def _read(self, frame, gba, box, in_battle):
         sig = self._signature(gba)
         if self._sig is not None and self._last_read is not None and float(np.abs(sig - self._sig).mean()) < 1.5:
-            text, score, lines = self._last_read
+            text, score, lines = self._last_read[:3]
         else:
             if self._off is None or self.reads % 50 == 0:
                 self._off = ocr.calibrate_offset(frame) if frame.shape[1] != ocr.GBA_W else (0, 0)
-            text, score, lines = ocr.read_text(frame, box, off=self._off)
+            g = ocr.sample_gba(frame, off=self._off or (0, 0))
+            used = box
+            text, score, lines = ocr.read_gba(g, box)
             if box == "dialog" and in_battle and score < self.min_score:
-                text, score, lines = ocr.read_text(frame, "battle", off=self._off)
+                used = "battle"
+                text, score, lines = ocr.read_gba(g, "battle")
             self.reads += 1
-            self._last_read = (text, score, lines)
+            self._last_read = (text, score, lines, g, used)
         self._sig = sig
+        self._last_g = self._last_read[3:5]
         return text, score, lines
 
     def _update(self, frame, kind, gba=None, in_battle=None, frame_id=None):
@@ -231,6 +239,7 @@ class TextWatcher:
             self._msg_kind = kind
         if arrow:
             self._arrow_reads.append((text, score, lines))
+        self._g_by_text[text] = getattr(self, "_last_g", None)     # この文を読んだGBA画像（評価用に残す）
         self._alerts(text)
         if self._committed_msg:
             return out
@@ -341,7 +350,26 @@ class TextWatcher:
                               "move": e.get("move"), "num": e.get("num"), "battle_id": self.battle_id,
                               "message_id": self.message_id, "partial": partial, "processed": False})
             self._save_state(rec)
+            self._save_sample(rec)
         return rec
+
+    def _save_sample(self, rec):
+        """確定した文のGBA画像と読んだ結果を残す（正解はまだ無い。scripts/ocr_eval.py で付ける）"""
+        got = self._g_by_text.get(rec["raw"])
+        if self.sample_dir is None or got is None or self._sample_n >= self.sample_keep:
+            return
+        g, used = got
+        try:
+            self.sample_dir.mkdir(parents=True, exist_ok=True)
+            name = f"{self.session_id}_{self.message_id:05d}_{self._rev}.png"
+            cv2.imwrite(str(self.sample_dir / name), g)
+            with (self.sample_dir / "index.jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps({"file": name, "box": used, "t": rec["t"], "raw": rec["raw"], "text": rec["text"],
+                                    "score": rec["score"], "ready": rec["ready"], "partial": rec["partial"],
+                                    "events": [e["type"] for e in rec["events"]]}, ensure_ascii=False) + "\n")
+            self._sample_n += 1
+        except Exception:
+            pass
 
     def _close(self, reason):
         """文の枠が閉じた。確定していない文は next として確定する"""

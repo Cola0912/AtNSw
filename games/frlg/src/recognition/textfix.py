@@ -12,6 +12,7 @@ from functools import lru_cache
 from recognition import names
 
 KATA = r"ァ-ヶー"
+MARGIN_FIX = 0.1        # 言い回しの補正で直してよい字: 第1候補と第2候補の一致度の差がこれ未満
 _TOKEN = re.compile(rf"[{KATA}]{{2,}}")
 # 名前の後ろに来る字（「〜は」「〜の」「〜を」「〜が」「〜に」「〜!」、行末）
 _AFTER = ("は", "の", "を", "が", "に", "!", " ", "\n", "")
@@ -36,10 +37,59 @@ def _near(word):
     return hits[0] if len(hits) == 1 else None
 
 
+# 実機の文に決まって出る言い回し（scripts/ocr_eval.py の調整用の画像で、読み違いが多かったもの）
+PHRASES = ("けいけんちを", "もらった", "やせいの", "たおれた", "あがった", "さがった", "レベル", "こうかは",
+           "ばつぐんだ", "とびだしてきた", "もういい", "もどれ", "ゆけっ", "ダメージを", "うけている",
+           "すばやさが", "ぼうぎょりょくが", "こうげきが", "おぼえた", "わすれた")
+
+
+@lru_cache(None)
+def _phrases():
+    out = set(PHRASES)
+    for n in names.moves_by_jp():        # ひらがなの技の名前（いとをはく・たいあたり など）
+        if len(n) >= 4 and re.fullmatch(r"[ぁ-ゖー]+", n):
+            out.add(n)
+    return sorted(out, key=len, reverse=True)
+
+
+def _fix_phrases(raw, chars):
+    """言い回しの辞書: 同じ長さで、違う字が1つ（7字以上なら2つ）まで、違う字は「?」か照合の候補に辞書の字が
+    入っているときだけ直す。候補に無い字には手を付けない（推測で直さない）"""
+    if chars is None or len(chars) != len(raw):
+        return raw, []
+    text = list(raw)
+    fixes = []
+    known = set(_phrases()) | set(names.moves_by_jp()) | set(names.species_by_jp())
+
+    def unsure(c, want):
+        # 「?」（一致度が足りない字）か、第1候補と第2候補の差が小さく、辞書の字が候補に入っている字
+        return c is not None and (c.get("ch") == "?" or (c.get("margin") is not None and c["margin"] < MARGIN_FIX)) \
+            and (c.get("ch") == "?" or want in [x for x, _ in c.get("cands", [])])
+
+    for p in _phrases():
+        L = len(p)
+        lim = 2 if L >= 7 else 1
+        i = 0
+        while i + L <= len(text):
+            w = text[i:i + L]
+            if "".join(w) in known:
+                i += L            # 別の言い回し・名前として正しく読めている（さがった を あがった にしない）
+                continue
+            diff = [k for k in range(L) if w[k] != p[k]]
+            if 0 < len(diff) <= lim and all(unsure(chars[i + k], p[k]) for k in diff):
+                fixes.append({"kind": "phrase", "from": "".join(w), "to": p, "at": i, "in_cands": True})
+                text[i:i + L] = list(p)
+                i += L
+                continue
+            i += 1
+    return "".join(text), fixes
+
+
 def correct(raw, chars=None):
     """(補正後の文, [補正 {"kind", "from", "to", "at", "in_cands"}])。chars は ocr.line_chars の結果（無くてもよい）"""
-    text = raw
-    fixes = []
+    # 言い回しの補正は字の位置が読み取りと揃っているうち（ほかの補正の前）に行う
+    text, fixes = _fix_phrases(raw, chars)
+    chars = chars if text == raw else None
 
     def sub(pat, rep, kind):
         nonlocal text

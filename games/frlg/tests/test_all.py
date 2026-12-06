@@ -612,7 +612,7 @@ class TestOCR(unittest.TestCase):
         self.assertTrue(al and al[0]["provisional"])
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            kw = dict(path=d / "s.jsonl", ledger=d / "l.jsonl", state_path=d / "st.json", low_dir=d / "low", stable_s=0.0)
+            kw = dict(path=d / "s.jsonl", ledger=d / "l.jsonl", state_path=d / "st.json", low_dir=d / "low", sample_dir=d / "smp", stable_s=0.0)
             fr, h = self._battle_frame("バタフリーは\n30 けいけんちを もらった!")
             a = TextWatcher(session_id="A", **kw)
             a.update(fr, "battle", gba=h, frame_id=1)
@@ -989,6 +989,36 @@ class TestTrainee(unittest.TestCase):
         ctx.active = None
         self.assertEqual(r._resolve("SPECIES_BUTTERFREE", ctx, level=17), "SPECIES_BUTTERFREE")
         self.assertEqual(r._battle_order(R.Ctx()), ["SPECIES_BUTTERFREE#2", "SPECIES_CHARMELEON", "SPECIES_BUTTERFREE"])
+
+    def test_textfix_phrases(self):
+        """言い回しの補正: 自信の無い字（差が小さい・?）で、辞書の字が候補に入っているときだけ直す（実機の「けいけんちモ」）"""
+        from recognition.textfix import correct
+        if not __import__("recognition.names", fromlist=["x"]).moves_by_jp():
+            self.skipTest("日本語の名前の表が無い")
+
+        def chars(text, unsure=None):
+            out = []
+            for i, ch in enumerate(text):
+                if ch == "\n":
+                    out.append(None)
+                elif unsure and i in unsure:
+                    out.append({"ch": ch, "s": 0.68, "margin": 0.03, "cands": [[ch, 0.68], [unsure[i], 0.65]]})
+                else:
+                    out.append({"ch": ch, "s": 1.0, "margin": 0.4, "cands": [[ch, 1.0]]})
+            return out
+        raw = "ヒトカゲは\n14 けいけんちモ もらった!"
+        text, fixes = correct(raw, chars(raw, {raw.index("モ"): "を"}))
+        self.assertEqual(text, "ヒトカゲは\n14 けいけんちを もらった!")
+        self.assertEqual(fixes[0]["kind"], "phrase")
+        # 候補に無ければ直さない
+        self.assertEqual(correct(raw, chars(raw, {raw.index("モ"): "ぢ"}))[0], raw)
+        # 自信のある字は直さない（さがった を あがった にしない。どちらも辞書にある言い回し）
+        raw2 = "リザードの\nすばやさが さがった!"
+        c2 = chars(raw2)
+        c2[raw2.index("さが")]["cands"].append(["あ", 0.6])
+        self.assertEqual(correct(raw2, c2)[0], raw2)
+        # 字の詳細が無ければ言い回しの補正はしない
+        self.assertEqual(correct(raw)[0], raw)
 
     def test_learn_question_and_forget(self):
         """はい/いいえ の問いは画面の文を読み直して決める（2026-12-06「あきらめますか」に「わすれさせますか」の答えを押し続けた）。
