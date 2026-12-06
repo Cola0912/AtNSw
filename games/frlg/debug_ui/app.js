@@ -485,7 +485,7 @@ function drawDetail() {
   const c = $("gbaCanvas"), g = c.getContext("2d");
   g.fillStyle = "#000"; g.fillRect(0, 0, c.width, c.height);
   if (gbaImg.complete && gbaImg.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(gbaImg, 0, 0, 480, 320); }
-  $("gbaAge").textContent = gbaT ? `画像 ${((Date.now() - gbaT) / 1000).toFixed(1)} 秒前（2Hz、JPEG）` : "画像なし";
+  $("gbaAge").textContent = gbaT ? `画像 ${((Date.now() - gbaT) / 1000).toFixed(1)} 秒前（最大5Hz、JPEG）` : "画像なし";
   const f = S.frame; if (!f) return;
   const dets = (f.detections || []).filter((d) => d.space === "gba");
   for (const d of dets) {
@@ -538,7 +538,7 @@ function loop(ts) {
       lastPanel = ts; dirty = false;
     }
   }
-  if ((WEB || mode === "detail" || mode === "ocr" || mode === "battle") && ts - lastGba > 500) { refreshGba(); lastGba = ts; }
+  if ((WEB || mode === "detail" || mode === "ocr" || mode === "battle") && ts - lastGba > 180) { refreshGba(); lastGba = ts; }
   if (mode === "detail" || mode === "ocr" || mode === "battle") drawDetail();
   requestAnimationFrame(loop);
 }

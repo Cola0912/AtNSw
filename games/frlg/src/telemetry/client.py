@@ -19,7 +19,7 @@ from collections import deque
 
 PORT = 47811
 STATE_HZ = 10.0
-IMAGE_HZ = 2.0
+IMAGE_HZ = 5.0
 MAX_DGRAM = 60000
 
 
