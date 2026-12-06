@@ -92,18 +92,31 @@ class PartyTool:
 
     def close_party(self):
         """手持ち画面 → START メニュー → フィールド"""
-        for _ in range(4):
+        # 手持ち画面から START メニューへ戻る途中の画面（どちらにも見えない）で「閉じた」としないよう、
+        # 何も開いていない画面が 0.35 秒あけて2回続いたら閉じたとする（2026-12-06 実機で START メニューが残って止まった）
+        clear = 0
+        for _ in range(24):
             g = self.gba()
             if menus.party_submenu(g):
                 self.press("B")
+                clear = 0
                 continue
             if self.party_open():
                 self.press("B", settle=1.0)
+                clear = 0
                 continue
             if menus.start_menu(g):
                 self.press("B", settle=0.6)
+                clear = 0
                 continue
-            return True
+            if float(g.mean()) < 60:
+                clear = 0             # 画面の切り替え（暗転）の途中。閉じたかはまだ分からない
+                time.sleep(0.25)
+                continue
+            clear += 1
+            if clear >= 3:
+                return True
+            time.sleep(0.35)
         raise Stop("メニューを閉じられない")
 
     # ---------- 読む ----------

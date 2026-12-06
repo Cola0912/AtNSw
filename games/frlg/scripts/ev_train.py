@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common.paths import DATA, LOGS  # noqa: E402
 from controller.pad import DryRunPad, RealPad  # noqa: E402
 from controller.runner import Runner, Stop  # noqa: E402
-from battle.brain import species_of, uid_of  # noqa: E402
+from battle.brain import load_party, species_of, uid_of  # noqa: E402
 from collect_items import state_at  # noqa: E402
 from navigation.gamestate import GameState  # noqa: E402
 from navigation.world import World  # noqa: E402
@@ -83,6 +83,11 @@ def main(argv=None):
                     help="始める前に手持ち画面を読み、順番・レベル・HP を確かめる（実機のみ。party.json も画面に合わせる）")
     ap.add_argument("--allow-evolve", action="store_true", help="戦闘後の進化を許す（A で送る）。既定は B でキャンセル")
     ap.add_argument("--no-pc", action="store_true", help="手持ちが満杯になっても PC へあずけに行かず、止まる")
+    ap.add_argument("--until-move", action="append", default=[],
+                    help="SPECIES_X:MOVE_Y。手持ちの X が技 Y を覚えたら（記録で確かめる）終える。何度でも指定できる"
+                         "（2026-12-06 ユーザーの指示: バタフリーが ねむりごな を覚えたら、レベル上げ・努力値集めを止める）")
+    ap.add_argument("--decline-move", action="append", default=[],
+                    help="MOVE_Y（または SPECIES_X:MOVE_Y）。技が4つのときに覚えようとしたら、覚えずに終える（文で確かめて答える）")
     ap.add_argument("--pc-first", action="store_true",
                     help="始める前に、手持ちの「PC にあずける候補」（記録の note）を PC にあずけに行く（実機）")
     ap.add_argument("--pc-at", default="MAP_PEWTER_CITY_POKEMON_CENTER_1F,11,2",
@@ -243,6 +248,11 @@ def main(argv=None):
         field_tasks()
         if need_pc:
             pc_visit()
+        for um in a.until_move:
+            sp_, mv_ = um.split(":")
+            if any(p_["species"] == sp_ and mv_ in p_.get("moves", []) for p_ in load_party()):
+                log(f"{sp_} が {mv_} を覚えた（--until-move）。レベル上げ・努力値集めを終える")
+                return True
         if a.mode == "catch":
             return all(c in caught for c in catch)
         if a.mode == "level":
@@ -439,6 +449,7 @@ def main(argv=None):
     t0, stopped, n = time.monotonic(), None, 0
     where = a.where or (a.start.split(",")[0] if a.start else None)
     runner.home_map = where
+    runner.decline_moves = {x.split(":")[-1] for x in a.decline_move}
     try:
         if where:
             from controller.runner import Ctx

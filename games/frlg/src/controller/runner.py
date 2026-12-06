@@ -76,6 +76,7 @@ class Ctx:
     throws: int = 0
     weaken: int = 0                                 # 捕まえる前に弱らせた回数
     switched: bool = False                          # 手持ちを入れ替えた（1戦1回まで）
+    learning: str | None = None                     # 覚えようとしている技（「〜を おぼえたい」の文）
     switch_mt: float = 0.0                          # 入れ替えを始めた時刻（time.monotonic）。これより前に見えた「〜は どうする?」は古い
     training: bool = False                          # 育てる途中のポケモンが自分で戦っている
     train_turns: int = 0                            # 育てる戦いで攻撃したターン数
@@ -459,9 +460,17 @@ class Runner:
                 if ctx.answers and ctx.answers[0] is False:
                     ctx.answers.pop(0)
                 ctx.answers.insert(0, False)
-            elif q in ("forget_q", "want_learn"):
-                raise Stop("技を覚える・忘れるかの問い。どの技を忘れるかは判断が要るので止まる（最近の文: "
-                           + " / ".join(self.text.recent(4)) + "）")
+            elif q in ("forget_q", "giveup_q", "want_learn"):
+                mv = ctx.learning
+                if q != "want_learn" and mv and mv in getattr(self, "decline_moves", set()):
+                    # 覚えないと決めた技（--decline-move）: 「わすれさせますか?」→ いいえ、「あきらめますか?」→ はい
+                    ans = (q == "giveup_q")
+                    self.log(f"  {mv} は覚えない（--decline-move）: 「{'あきらめますか' if ans else 'わすれさせますか'}」に"
+                             f" {'はい' if ans else 'いいえ'}")
+                    ctx.answers.insert(0, ans)
+                else:
+                    raise Stop(f"技を覚える・忘れるかの問い（{mv or '技が読めない'}）。どの技を忘れるかは判断が要るので止まる（最近の文: "
+                               + " / ".join(self.text.recent(4)) + "）")
             if ctx.in_battle and not ctx.answers:
                 raise Stop("戦闘中に手順に無い はい/いいえ。判断が要るので止まる（最近の文: "
                            + " / ".join(self.text.recent(4)) + "）")
@@ -976,7 +985,11 @@ class Runner:
                 lu = getattr(self, "_last_leveled", None)
                 u = lu if species_of(lu) == e["species"] else self._resolve(e["species"], ctx)
                 self._party_update(u, move=e.get("move"))
-            elif t in ("nickname_q", "forget_q", "want_learn"):
+            elif t == "want_learn":
+                ctx.last_q = t
+                if e.get("move"):
+                    ctx.learning = e["move"]
+            elif t in ("nickname_q", "forget_q", "giveup_q"):
                 ctx.last_q = t
             elif t == "evolved" and e.get("species"):
                 self.log(f"  文: {e.get('name')} に進化した")
@@ -1198,7 +1211,7 @@ class Runner:
                 if self.status_bad and not getattr(self, "_status_logged", False):
                     self._status_logged = True          # 回復するまで1回だけ出す（フィールドに戻るたびに出ていた）
                     self.log("  自分のポケモンが状態異常になった（文で確認）。回復が要る")
-                ctx.text_species, ctx.result, ctx.last_q, ctx.evo, ctx.evo_uid, ctx.evo_done = None, None, None, None, None, None
+                ctx.text_species, ctx.result, ctx.last_q, ctx.evo, ctx.evo_uid, ctx.evo_done, ctx.learning = None, None, None, None, None, None, None
                 key = (x.map_id, x.x, x.y)
                 # 予定の位置でマスに揃って止まっていれば、1回の確認で次へ進む（曲がり角で止まる時間を短くする）
                 fast = settle_s <= 0 and expect is not None and key == tuple(expect) and ctx.ui == ui_start and last is None
@@ -1218,6 +1231,13 @@ class Runner:
                 continue
             if kind == "unknown":
                 unknown += 1
+                if unknown in (6, 14) and self.last_gba is not None and not ctx.in_battle:
+                    from recognition import menus
+                    if menus.start_menu(self.last_gba):
+                        # START メニューが開いたまま（手持ち画面を閉じたあとに残った。2026-12-06 実機で2回）。B で閉じる
+                        self.log("  START メニューが開いたままなので B で閉じる")
+                        self.press("B")
+                        continue
                 if unknown > 25:
                     raise Stop(f"画面が判定できない（位置推定 {x.map_id if x else '-'} {x.score if x else 0:.2f}）")
                 self.sleep(0.15)
