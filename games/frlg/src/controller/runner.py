@@ -689,6 +689,11 @@ class Runner:
             elif t == "level_up" and e.get("species"):
                 self.log(f"  文: {e['name']} が レベル {e['num']} に上がった")
                 self._party_update(e["species"], level=e["num"])
+                if e["species"] in self.evolve_species and self._evolves_at(e["species"], e["num"]):
+                    # 進化の文（「おや!? 〜の ようすが」）は読み終わる前に送ってしまうことがある（実機で B を押して
+                    # キャタピーの進化を止めた）。進化させる種類がレベルに届いたら、この時点で進化させると決めて A で送る
+                    ctx.evo = e["species"]
+                    self.log(f"  {e['species']} はこのレベルで進化する → 以降の文を A で送る")
             elif t == "learned" and e.get("species"):
                 self.log(f"  文: {e['name']} が {e.get('move_name')} を覚えた")
                 self._party_update(e["species"], move=e.get("move"))
@@ -698,7 +703,10 @@ class Runner:
                 self.log(f"  文: {e.get('name')} に進化した")
                 self._party_evolve(ctx.evo, e["species"])
             elif t == "evolving":
-                ctx.evo = e.get("species") or self._guess_evolver() or "UNKNOWN"
+                if e.get("species"):
+                    ctx.evo = e["species"]            # 対象外の種類（ヒトカゲ）と読めたら、決めていても B に戻す
+                elif not ctx.evo:
+                    ctx.evo = self._guess_evolver() or "UNKNOWN"
                 self.log(f"  文: {e.get('name') or '?'} が進化しかけている → "
                          + ("進化させる" if self._battle_key(ctx) == "A" else "B でキャンセル"))
             elif t in ("status_me", "poisoned"):
@@ -707,6 +715,13 @@ class Runner:
                 # 「〜は どうする?」と「ゆけっ! 〜!」（入れ替えで出したとき）の両方で、場に出ている自分のポケモンを更新する
                 ctx.active = e["species"]
                 ctx.seen.add(e["species"])
+
+    @staticmethod
+    def _evolves_at(species, level):
+        """species がレベル level でレベル進化するか（evolution.h）"""
+        from battle import data as bdata
+        return any(m == "EVO_LEVEL" and isinstance(v, int) and level >= v
+                   for m, v, _ in bdata.evolutions().get(species, []))
 
     def _guess_evolver(self):
         """「〜の ようすが」の名前が読めなかったとき、記録のレベルから進化しうる手持ちを推す。1匹に絞れなければ None"""
