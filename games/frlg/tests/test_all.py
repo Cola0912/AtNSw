@@ -716,6 +716,36 @@ class TestTextWaiting(unittest.TestCase):
             self.assertFalse(sign_box(to_gba(cv2.imread(str(work / name)))), name)
 
 
+class TestBorder(unittest.TestCase):
+    """マップの外は境界ブロックで埋める（fieldmap.c GetBorderBlockAt: border[(x mod 幅) + (y mod 高さ) * 幅]）"""
+    def test_border_canvas_phase(self):
+        import numpy as np
+        from recognition.localize import _border_canvas, PAD_TILES, TILE
+        b = np.zeros((2 * TILE, 2 * TILE, 3), np.uint8)
+        for i, (bx, by) in enumerate([(0, 0), (1, 0), (0, 1), (1, 1)]):
+            b[by * TILE:(by + 1) * TILE, bx * TILE:(bx + 1) * TILE] = 10 * (i + 1)
+        c = _border_canvas(b, ((PAD_TILES * 2 + 3) * TILE, (PAD_TILES * 2 + 5) * TILE, 3))
+        at = lambda mx, my: int(c[(my + PAD_TILES) * TILE, (mx + PAD_TILES) * TILE, 0])
+        self.assertEqual(at(0, 0), 10)      # border[0]
+        self.assertEqual(at(-1, 0), 20)     # x = -1 → 1
+        self.assertEqual(at(-1, -1), 40)    # x, y = -1 → border[3]
+        self.assertEqual(at(4, 3), 30)      # x 0, y 1 → border[2]
+
+    def test_forest_edge_matches(self):
+        # トキワの森 (4,13): 画面の左3列がマップの外（木）。黒で埋めていたときは 0.56、境界ブロックで 0.9 以上
+        import cv2
+        from recognition.localize import Localizer
+        p = ROOT / "logs" / "stops" / "20261206_204022" / "gba.png"
+        if not p.exists():
+            self.skipTest("実機の画面が無い")
+        L = Localizer(maps={"MAP_VIRIDIAN_FOREST"})
+        g = cv2.imread(str(p))
+        self.assertGreater(L.score_at(g, "MAP_VIRIDIAN_FOREST", 4, 13), 0.9)
+        self.assertEqual((L.locate(g)[0].x, L.locate(g)[0].y), (4, 13))
+        ex = L.explain(g, "MAP_VIRIDIAN_FOREST", 4, 13, map_size=(40, 66))
+        self.assertLessEqual(ex["bad_tiles"], 3)
+
+
 class TestLowAccept(unittest.TestCase):
     """位置の一致が低くても、続きの位置で別のマップより十分高ければフィールドとみなす（トキワの森の北の入口 0.63）"""
     def test_low_accept(self):

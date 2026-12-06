@@ -311,13 +311,35 @@ class Runner:
                 elif scores and any(thr - 0.1 <= scores.get(n, 0) < thr for n, thr in th.items()):
                     reason = "near_threshold"
                 if reason:
-                    self.dataset.offer(gba, reason, frame=frame,
-                                       meta={"screen": kind, "scores": scores, "loc": loc, "in_battle": in_b,
-                                             "text": self.text.recent(2) if self.text.history else []})
+                    saved = self.dataset.offer(gba, reason, frame=frame,
+                                               meta={"screen": kind, "scores": scores, "loc": loc, "in_battle": in_b,
+                                                     "text": self.text.recent(2) if self.text.history else []})
+                    if saved is not None and h is not None and reason in ("low_localize", "unknown", "unknown_in_battle"):
+                        self._record_mismatch(gba, h, saved, reason)
         except Exception as e:
             if not getattr(self, "_pub_err", False):
                 self._pub_err = True
                 self._log_fn(f"  デバッグ表示への送信で例外（以後は表示しない）: {e!r}")
+
+    def _record_mismatch(self, gba, h, saved, reason):
+        """位置の不一致を記録する: 画面・地形画像・差の画像（data/dataset/... _diff.png）と、
+        マスごとの相関から推した原因を logs/mismatch.jsonl に1行で残し、ログにも出す（2026-12-06 ユーザーの指示）"""
+        try:
+            m = self.w.maps.get(h.map_id)
+            ex = self.loc.explain(gba, h.map_id, h.x, h.y, map_size=(m.width, m.height) if m is not None else None)
+            if ex is None:
+                return
+            crop = self.loc.crop_at(h.map_id, h.x, h.y, gba=gba)
+            cv2.imwrite(str(saved) + "_diff.png", self.loc.diff_image(gba, crop))
+            ex.pop("_tiles", None)
+            rec = {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "reason": reason, "file": str(saved), "pos": self.pos, **ex}
+            LOGS_DIR.mkdir(exist_ok=True)
+            with open(LOGS_DIR / "mismatch.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+            self._log_fn(f"  位置の不一致を記録: {h.map_id} ({h.x},{h.y}) 一致 {ex['score']} 合わないマス {ex['bad_tiles']} → "
+                         + " / ".join(ex["causes"]))
+        except Exception as e:
+            self._log_fn(f"  位置の不一致の記録で例外: {e!r}")
 
     def _low_accept_ok(self, h, hits, expect, prior=()):
         """一致度の低い最良の候補 h を採ってよいか: 直前の位置か行き先と同じマップで LOW_NEAR マス以内、

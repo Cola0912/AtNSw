@@ -5,7 +5,8 @@ GBA画面（240x160に縮小）を正規化相互相関（TM_CCOEFF_NORMED）で
 - 明るさ・コントラストの違い（Switch側の明るさ設定など）は正規化相関で吸収する。設定は変更しない。
 - 立ち止まっているとき、画面はマス単位に揃う。プレイヤーのマスは画面上 x=112..128, y=72..88
   （GBA画面の中央。縦は半マスずれる）。実機の画面で確認した（2026-12-06、マサラ研究所前 (16,14)）。
-- 屋内の小さなマップは画面がマップ外にはみ出すので、地形画像の周囲を黒で埋めて照合する。
+- 画面がマップ外にはみ出すところは、ゲームと同じく境界ブロック（data/templates/border/、scripts/render_borders.py）で埋めて照合する
+  （fieldmap.c GetBorderBlockAt。境界ブロックの画像が無いマップは黒で埋める）。
 - 全マップ探索は 1/4 縮小で候補を絞り、上位だけ等倍で確かめる。
 - ポケモンセンターなど同じ見た目のマップは区別できない。直前のマップ（prior）があれば優先する。
 """
@@ -62,6 +63,19 @@ def _paste(canvas, img, x, y):
         canvas[y0:y1, x0:x1] = img[y0 - y:y1 - y, x0 - x:x1 - x]
 
 
+def _border_canvas(b, shape):
+    """境界ブロック b（高さ bh マス × 幅 bw マス）を、パディング込みの画布いっぱいに並べる。
+    画布のマス (cx, cy) はマップ座標 (cx - PAD_TILES, cy - PAD_TILES)。そこに置くのは
+    border[(x mod bw) + (y mod bh) * bw]（fieldmap.c GetBorderBlockAt）"""
+    H, W = shape[:2]
+    bh, bw = b.shape[0] // TILE, b.shape[1] // TILE
+    # 画布の左上（マップ座標 -PAD_TILES）が境界ブロックの何マス目から始まるか
+    sx, sy = (-PAD_TILES) % bw, (-PAD_TILES) % bh
+    reps = (H // b.shape[0] + 2, W // b.shape[1] + 2, 1)
+    tiled = np.tile(b, reps)
+    return tiled[sy * TILE:sy * TILE + H, sx * TILE:sx * TILE + W]
+
+
 @dataclass
 class Hit:
     map_id: str
@@ -88,6 +102,9 @@ class Localizer:
                 continue
             h, w = im.shape[:2]
             canvas = np.zeros((h + 2 * P, w + 2 * P, 3), np.uint8)
+            b = cv2.imread(str(tmpl_dir / "border" / f"{mid}.png"))
+            if b is not None:
+                canvas[:] = _border_canvas(b, canvas.shape)
             for d, dest, off in conns.get(mid, []):
                 D = raw.get(dest)
                 if D is None:
@@ -136,6 +153,75 @@ class Localizer:
             return None
         tx, ty, off = self._tile_of(loc)
         return Hit(map_id, tx, ty, s, off)
+
+    def crop_at(self, map_id, x, y, gba=None, win=2):
+        """プレイヤーが (x, y) に立ったときに画面に映るはずの地形（240x160、境界ブロック込み）。無ければ None。
+        gba を渡すと、score_at と同じく ±win px の中でいちばん合うずれで切り出す（撮影で1px ずれることがある）"""
+        if map_id not in self.full:
+            return None
+        lx = x * TILE - PLAYER_PX[0] + PAD_TILES * TILE
+        ly = y * TILE - PLAYER_PX[1] + PAD_TILES * TILE
+        if gba is not None:
+            _, (lx, ly) = self._score_full(map_id, gba.astype(np.float32), around=(lx, ly), win=win)
+        c = self.full[map_id][ly:ly + GBA_H, lx:lx + GBA_W]
+        return c.astype(np.uint8) if c.shape[:2] == (GBA_H, GBA_W) else None
+
+    def explain(self, gba, map_id, x, y, map_size=None):
+        """一致度が低い理由の手がかり。画面をマス（16px）に分け、地形画像とマスごとに相関を取る。
+        map_size=(幅, 高さ): マップの外のマス（境界ブロック・隣のマップ）を数える。戻り値は dict（記録用）"""
+        t = self.crop_at(map_id, x, y, gba=gba)
+        if t is None or gba is None:
+            return None
+        g = gba.astype(np.float32)
+        tf = t.astype(np.float32)
+        out = {"map": map_id, "x": x, "y": y,
+               "score": round(float(cv2.matchTemplate(tf, g, cv2.TM_CCOEFF_NORMED)[0, 0]), 3),
+               "brightness": round(float(g.mean() / max(tf.mean(), 1.0)), 2)}
+        tiles = []
+        for ty in range(GBA_H // TILE):
+            for tx in range(GBA_W // TILE):
+                a = g[ty * TILE:(ty + 1) * TILE, tx * TILE:(tx + 1) * TILE].ravel()
+                b = tf[ty * TILE:(ty + 1) * TILE, tx * TILE:(tx + 1) * TILE].ravel()
+                a, b = a - a.mean(), b - b.mean()
+                den = float(np.sqrt((a * a).sum() * (b * b).sum()))
+                c = float((a * b).sum() / den) if den > 1e-6 else (1.0 if abs(a).sum() + abs(b).sum() < 1e-3 else 0.0)
+                # 画面のマス (tx, ty) のマップ座標。プレイヤーのマスは画面 (7, 4)（PLAYER_PX）
+                mx, my = x + tx - PLAYER_PX[0] // TILE, y + ty - PLAYER_PX[1] // TILE
+                tiles.append((round(c, 2), mx, my, tx, ty))
+        out["tile_corr_mean"] = round(float(np.mean([c for c, *_ in tiles])), 3)
+        bad = sorted([t_ for t_ in tiles if t_[0] < 0.5])
+        out["bad_tiles"] = len(bad)
+        out["worst"] = [{"corr": c, "map_xy": [mx, my], "screen_xy": [tx, ty]} for c, mx, my, tx, ty in bad[:12]]
+        causes = []
+        if map_size:
+            W, H = map_size
+            outside = [t_ for t_ in tiles if not (0 <= t_[1] < W and 0 <= t_[2] < H)]
+            out["outside_tiles"] = len(outside)
+            ob = [t_ for t_ in outside if t_[0] < 0.5]
+            if ob:
+                causes.append(f"マップの外（境界ブロック・隣のマップ）のマスが合わない {len(ob)}/{len(outside)}")
+        if out["brightness"] < 0.6:
+            causes.append(f"画面が暗い（明るさ {out['brightness']}。画面の切り替え・フェードの途中）")
+        if any(abs(tx - 7) <= 1 and 3 <= ty <= 5 for c, mx, my, tx, ty in bad):
+            causes.append("プレイヤーのまわりが合わない（プレイヤー・草むらの揺れ）")
+        others = [b_ for b_ in bad if not (abs(b_[3] - 7) <= 1 and 3 <= b_[4] <= 5)]
+        if others and len(others) <= 6:
+            causes.append("一部のマスだけ合わない（人・物・アニメーションの可能性）: "
+                          + ", ".join(f"({mx},{my})" for _, mx, my, _, _ in others[:6]))
+        elif len(others) > 6:
+            # 7 マス以上: 局所的な違いではない
+            causes.append(f"多くのマスが合わない {len(others)} マス（位置の取り違え・地形画像の違い）")
+        out["causes"] = causes or ["はっきりした原因なし（全体に少しずつ違う）"]
+        out["_tiles"] = tiles
+        return out
+
+    @staticmethod
+    def diff_image(gba, crop, scale=3):
+        """左: 画面 / 中: 地形画像 / 右: 差（赤いほど違う）"""
+        d = np.abs(gba.astype(np.int16) - crop.astype(np.int16)).sum(2)
+        heat = cv2.applyColorMap(np.clip(d / 3, 0, 255).astype(np.uint8), cv2.COLORMAP_JET)
+        im = np.concatenate([gba, crop, heat], 1)
+        return cv2.resize(im, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
 
     def score_at(self, gba, map_id, x, y, win=2):
         """プレイヤーが (x, y) に立っているとしたときの一致度（±win px のずれを許す）。
