@@ -1310,7 +1310,25 @@ class Runner:
         if self.status_bad:
             return True
         _, left = self.main_pp()
-        return left is not None and left <= self.pp_low
+        if left is not None and left <= self.pp_low:
+            return True
+        _, lead_left = self.lead_pp()
+        return lead_left is not None and lead_left <= self.pp_low
+
+    def lead_pp(self):
+        """手持ちの先頭（自分で戦って育てるポケモン。トランセルなど）の、攻撃技の残りPPの合計。(種類, 合計)。
+        攻撃技を持たない・記録が無ければ (種類, None)（回復しても戦えないので、これでは回復しない）。
+        2026-12-06: トランセルのたいあたりが PP 0 になり、いとをはくだけで 8 ターン戦っては逃げていた（リザードの PP しか見ていなかった）"""
+        party = load_party()
+        if not party:
+            return None, None
+        lead = party[0]
+        pp = self.pp.get(lead["species"])
+        if not pp:
+            return lead["species"], None
+        mv = moves_data()
+        dmg = [pp[i] for i, m in enumerate(lead["moves"]) if i < len(pp) and mv.get(m, {}).get("power")]
+        return lead["species"], (sum(x or 0 for x in dmg) if dmg else None)
 
     def heal_reason(self):
         if self.last_hp is not None and self.last_hp < self.heal_hp:
@@ -1321,7 +1339,10 @@ class Runner:
         if self.status_bad:
             return "状態異常（まひ・どく など）"
         m, left = self.main_pp()
-        return f"{m} の残りPP {left}"
+        if left is not None and left <= self.pp_low:
+            return f"{m} の残りPP {left}"
+        ls, ll = self.lead_pp()
+        return f"先頭の {ls} の攻撃技の残りPP {ll}"
 
     def heal(self, gs):
         """いちばん近いポケモンセンターで回復する（全滅しないことを最優先）"""

@@ -595,6 +595,19 @@ class TestBattleRules(unittest.TestCase):
             self.assertFalse(r.needs_heal())
             r.pp = {}
             self.assertFalse(r.needs_heal())       # PP が分からないときは HP だけで決める
+            # 先頭で育てるトランセル: たいあたりの PP が切れたら回復（いとをはくでは倒せない）
+            party[:] = [{"species": "SPECIES_METAPOD", "level": 9, "moves": ["MOVE_TACKLE", "MOVE_STRING_SHOT", "MOVE_HARDEN"]},
+                        {"species": "SPECIES_CHARMELEON", "level": 16, "moves": ["MOVE_SCRATCH", "MOVE_EMBER"]}]
+            r.main_species, r.move_use = "SPECIES_CHARMELEON", {}
+            r.pp = {"SPECIES_CHARMELEON": [35, 20], "SPECIES_METAPOD": [5, 30, 30]}
+            self.assertFalse(r.needs_heal())
+            r.pp["SPECIES_METAPOD"][0] = 0
+            self.assertTrue(r.needs_heal())
+            self.assertIn("SPECIES_METAPOD", r.heal_reason())
+            # 攻撃技を持たない先頭（コクーンのかたくなるだけ等）では、これでは回復しない（回復しても戦えないため）
+            party[0] = {"species": "SPECIES_KAKUNA", "level": 7, "moves": ["MOVE_HARDEN"]}
+            r.pp["SPECIES_KAKUNA"] = [0]
+            self.assertFalse(r.needs_heal())
         finally:
             R.load_party = orig
 
