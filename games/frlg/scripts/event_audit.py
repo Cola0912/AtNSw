@@ -11,7 +11,7 @@
   ログの「戦闘開始（野生）」              → wild_appear（あ! やせいの 〜が とびだしてきた!）
   ログの「倒した:」                       → opp_fainted（やせいの 〜は たおれた!）と exp（〜は 〜 けいけんちを もらった!）
   ログの「技:」（自分の技を選んだ）       → move_used（自分の側）
-  ログの「入れ替える」                    → send_out（ゆけっ! 〜!）
+  戦闘の始まりとログの「入れ替える」      → send_out（ゆけっ! 〜!）
   ログの「逃げ」                          → fled
   ログの「捕まえた:」                     → caught
   ログの「文: 〜 が レベル」              → level_up（ログ自体が文から出ているので、これは画面のレベルと照らす。未実装）
@@ -98,7 +98,7 @@ def audit(battles, stream, ledger, seq, session):
                   "opp_fainted": 1 if b["defeated"] else 0,
                   "exp": 1 if b["defeated"] else 0,
                   "move_used(me)": b["moves"],
-                  "send_out": b["switch"],
+                  "send_out": b["switch"] + (1 if b["kind"] == "wild" else 0),   # 最初の「ゆけっ!」と入れ替え
                   "fled": 1 if b["fled"] else 0,
                   "caught": 1 if b["caught"] else 0}
         got = {"wild_appear": types["wild_appear"], "opp_fainted": types["opp_fainted"],

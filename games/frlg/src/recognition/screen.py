@@ -37,6 +37,12 @@ SPECS = {
     # 右端と上下の位置は同じ。上・下・右の辺だけを部品にする（文字は辺にかからない）
     "yesno": [("s_r1.png", (182, 66, 223, 71), []), ("s_r1.png", (182, 107, 223, 112), []),
               ("s_r1.png", (218, 70, 223, 108), [])],
+    # 戦闘中の はい/いいえ（技を覚える「わすれさせますか?」など。2026-12-06 育成22: Lv15 の ねむりごな の問い）。
+    # 戦闘の枠（紺地）の上に、右へ寄った別の枠で出る（外周 x 185..238, y 66..111）。会話の はい/いいえ の見本では
+    # 右辺の位置が 15px ずれて当たらず（0.33..0.44）、戦闘の文として B（いいえ）を押し続けていた。上・下・右の辺を部品にする
+    "yesno_b": [("battle_log/yesno_battle.png", (190, 66, 236, 71), []),
+                ("battle_log/yesno_battle.png", (190, 106, 236, 112), []),
+                ("battle_log/yesno_battle.png", (232, 70, 240, 106), [])],
 }
 # はい/いいえ・戦闘コマンドの矢印の位置（GBA座標の矩形）。暗い画素が多い方に矢印がある
 ARROWS = {
@@ -49,11 +55,15 @@ def _gba_of(path):
     return to_gba(cv2.imread(str(path)))
 
 
-def build_templates(work=WORK, out=UI_DIR):
-    """実機の撮影画像から見本とマスクを作る"""
+def build_templates(work=WORK, out=UI_DIR, names=None):
+    """実機の撮影画像から見本とマスクを作る。names を渡すと、その見本だけ作り直す（ほかの見本はそのまま）"""
     out.mkdir(parents=True, exist_ok=True)
     meta = {}
+    if names is not None and (out / "templates.json").exists():
+        meta = json.loads((out / "templates.json").read_text(encoding="utf-8"))
     for name, parts in SPECS.items():
+        if names is not None and name not in names:
+            continue
         meta[name] = []
         for i, (src, (x0, y0, x1, y1), holes) in enumerate(parts):
             g = _gba_of(work / src)
@@ -85,7 +95,7 @@ class ScreenState:
 
 
 class ScreenClassifier:
-    THRESH = {"yesno": 0.75, "battle_menu": 0.75, "battle_box": 0.75, "dialog": 0.8}
+    THRESH = {"yesno": 0.75, "battle_menu": 0.75, "battle_box": 0.75, "dialog": 0.8, "yesno_b": 0.8}
 
     SHIFT = 4   # 撮影ごとの切り出し位置のずれ（数px）を許す
     BLUR = 0.8
@@ -158,6 +168,9 @@ class ScreenClassifier:
         s = self.scores(gba)
         th = self.THRESH
         if s["yesno"] >= th["yesno"] and s["dialog"] >= th["dialog"] - 0.1:
+            return ScreenState("yesno", s, self.cursor(gba))
+        if s.get("yesno_b", 0.0) >= th["yesno_b"] and s["battle_box"] >= th["battle_box"]:
+            # 戦闘中の はい/いいえ（戦闘の枠の上に出る）。矢印の位置は会話のものと同じ探し方で読める
             return ScreenState("yesno", s, self.cursor(gba))
         if s["battle_menu"] >= th["battle_menu"]:
             return ScreenState("battle_menu", s)

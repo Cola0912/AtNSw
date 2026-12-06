@@ -103,6 +103,7 @@ class Ctx:
     trainer_mon: dict | None = None                 # トレーナー戦で相手が繰り出したポケモン（「〜は 〜を くりだした」の種類）
     trainer_seen: list = field(default_factory=list)  # この戦闘で相手が繰り出した種類（どのトレーナーかを絞る）
     status_tries: int = 0                           # 捕まえる前に状態異常の技を使った回数
+    q_wait: int = 0                                 # 技の問いの はい/いいえ が出るのを待った回数（_hold_for_question）
 
 
 class Runner:
@@ -475,8 +476,11 @@ class Runner:
         if kind == "dialog":
             if not ctx.in_battle and not self._text_ready():
                 return          # 画面が変わった（はい/いいえ など）。次の観測で、その画面として扱う
+            if ctx.in_battle and self._hold_for_question(ctx, kind):
+                return
             self.press(self._battle_key(ctx) if ctx.in_battle else "B")
         elif kind == "yesno":
+            ctx.q_wait = 0
             q_last, ctx.last_q = ctx.last_q, None
             q_now = self._question_now(ctx)
             q = q_now or q_last
@@ -650,12 +654,16 @@ class Runner:
                 self.press(b)
             self.press("A")     # 技を出す
         elif kind == "battle":
+            if self._hold_for_question(ctx, kind):
+                return
             self.press(self._battle_key(ctx))
         elif kind == "black":
             self.sleep(0.2)
         elif ctx.in_battle:
             # 戦闘中・戦闘直後の判定できない画面（能力の上がり幅の表示、進化の画面など）を送る。
             # 進化の画面で B を押すと進化がキャンセルされる。evolve_ok なら A（キャタピーの進化など）
+            if self._hold_for_question(ctx, kind):
+                return
             self.press(self._battle_key(ctx))
         else:
             self.sleep(0.15)
@@ -992,6 +1000,26 @@ class Runner:
         self.press("A")                    # モンスターボール（ポケットの先頭）
         self.sleep(0.4)
         self.press("A")                    # つかう
+
+    Q_WAIT_MAX = 40     # 技の問いの はい/いいえ が判定できないまま待つ観測の回数（1回 0.2秒ほど）
+
+    def _hold_for_question(self, ctx, kind):
+        """技を忘れるかの問い（わすれさせますか?・あきらめますか?）の文が確定したあと、はい/いいえ に答えるまでは
+        文字送りのボタンを押さない。戦闘の文送りの B は、出たばかりの はい/いいえ に「いいえ」と答えてしまう
+        （2026-12-06 育成22: 戦闘中の はい/いいえ を判定できず、B で いいえ と答え続け、問いが最初からやり直しになり続けた）。
+        はい/いいえ が判定できれば handle_ui の yesno の処理に進む。判定できないまま長く続けば止まる。
+        ニックネームの問いは除く（B の いいえ が方針どおりの答え）。押さずに待つなら True"""
+        if ctx.last_q not in ("forget_q", "giveup_q"):
+            ctx.q_wait = 0
+            return False
+        ctx.q_wait += 1
+        if ctx.q_wait == 1:
+            self.log(f"  技の問い（{ctx.last_q}）の文が出た。はい/いいえ が出るまで文送りのボタンを押さない（画面 {kind}）")
+        if ctx.q_wait > self.Q_WAIT_MAX:
+            raise Stop(f"技を覚える・忘れるかの問い（{ctx.last_q}）の文のあと、はい/いいえ の枠が判定できない（画面 {kind}）。"
+                       "B を押すと いいえ と答えてしまうので止まる（最近の文: " + " / ".join(self.text.recent(4)) + "）")
+        self.sleep(0.2)
+        return True
 
     def _battle_key(self, ctx=None):
         """戦闘中の文字送りのボタン。B は進化をキャンセルし、A は進化させる。

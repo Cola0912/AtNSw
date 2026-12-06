@@ -1110,6 +1110,56 @@ class TestTrainee(unittest.TestCase):
         self.assertEqual(party[0]["moves"][-1], "MOVE_SLEEP_POWDER")
         self.assertEqual(r.pp["SPECIES_BUTTERFREE"], [35, 18, 35, 15])
 
+    def test_verified_learn_phrases(self):
+        """2026-12-06 実機の画面で確かめた言い回し（ねむりごな を覚えるとき）"""
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表が無い")
+        from recognition.text_events import parse
+        ev = parse("バタフリーは いとをはくの\nつかいかたを きれいに わすれた!")
+        self.assertEqual([(e["type"], e["species"], e["move"]) for e in ev],
+                         [("forgot", "SPECIES_BUTTERFREE", "MOVE_STRING_SHOT")])
+        ev = parse("バタフリーは\nねむりごなを おぼえた!")
+        self.assertEqual([(e["type"], e["move"]) for e in ev], [("learned", "MOVE_SLEEP_POWDER")])
+        self.assertEqual(parse("そして……!"), [])
+        self.assertEqual([e["type"] for e in parse("ねむりごなの かわりに\nほかの わざを わすれさせますか?")], ["forget_q"])
+
+    def test_hold_for_question_in_battle(self):
+        """技の問い（わすれさせますか?）の文のあと、戦闘の文送りの B を押さない（2026-12-06 育成22: 戦闘中の はい/いいえ を
+        判定できず B で いいえ と答え続けた）。判定できないまま続けば止まる。ニックネームの問いは B のままでよい"""
+        party = [{"species": "SPECIES_BUTTERFREE", "level": 15, "moves": ["MOVE_TACKLE"]}]
+        r, R = self._runner(party)
+        r.text = type("T", (), {"recent": lambda self_, n=8: ["わすれさせますか?"]})()
+        r.evolve_ok = True
+        ctx = R.Ctx(in_battle="wild", last_q="forget_q")
+        self.assertTrue(r._hold_for_question(ctx, "battle"))
+        self.assertEqual(r.presses, [])
+        ctx.q_wait = R.Runner.Q_WAIT_MAX
+        with self.assertRaises(R.Stop):
+            r._hold_for_question(ctx, "battle")
+        ctx2 = R.Ctx(in_battle="wild", last_q="nickname_q")
+        self.assertFalse(r._hold_for_question(ctx2, "battle"))
+        ctx3 = R.Ctx(in_battle="wild", last_q="want_learn")             # 「おぼえたい……!」は▼で送る文
+        self.assertFalse(r._hold_for_question(ctx3, "battle"))
+
+    def test_battle_yesno_screen(self):
+        """戦闘中の はい/いいえ（戦闘の枠の上に右寄りで出る）を yesno と判定する。問いの文だけの画面は battle のまま"""
+        import cv2
+        from common.paths import WORK as work
+        from recognition.localize import to_gba
+        from recognition.screen import ScreenClassifier, UI_DIR
+        files = ["battle_log/yesno_battle.png", "battle_log/yesno_battle2.png", "battle_log/battle_after_question.png"]
+        if not all((work / f).exists() for f in files) or not (UI_DIR / "yesno_b_0.png").exists():
+            self.skipTest("実機の撮影画像が無い")
+        c = ScreenClassifier()
+        st = c.classify(to_gba(cv2.imread(str(work / files[0]))))
+        self.assertEqual((st.kind, st.cursor), ("yesno", "yes"))
+        self.assertEqual(c.classify(to_gba(cv2.imread(str(work / files[1])))).kind, "yesno")
+        self.assertEqual(c.classify(to_gba(cv2.imread(str(work / files[2])))).kind, "battle")
+        for name in ("battle_log/220318.png", "battle_log/220334.png", "s_r1.png", "g2.png"):
+            if (work / name).exists():
+                st = c.classify(to_gba(cv2.imread(str(work / name))))
+                self.assertLess(st.scores["yesno_b"], 0.8, name)
+
     def test_stop_request(self):
         party = [{"species": "SPECIES_CHARMELEON", "level": 16, "moves": ["MOVE_EMBER"]}]
         r, R = self._runner(party)
