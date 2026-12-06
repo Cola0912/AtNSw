@@ -17,7 +17,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from navigation.gamestate import GameState
-from battle.brain import load_party, move_cursor_presses, pick_move, save_party, weaken_move
+from battle.brain import load_party, move_cursor_presses, new_uid, pick_move, save_party, species_of, uid_of, weaken_move
 from battle.data import moves as moves_data
 from navigation.items import approaches, load_collected, mark_collected, pickups
 from navigation.pathfind import Caps, Costs, Options, State, find_route, map_graph
@@ -54,6 +54,14 @@ class Stop(Exception):
     """自動では続けられない（ユーザーの判断が要る）"""
 
 
+class StopRequested(Stop):
+    """停止予約（scripts/request_stop.py）で、区切りのよいところ（フィールド・戦闘外）で止まった"""
+
+
+def stop_request_path(dry_run=False):
+    return LOGS_DIR / ("stop_request_dry.json" if dry_run else "stop_request.json")
+
+
 @dataclass
 class Ctx:
     answers: list = field(default_factory=list)     # これから答える はい/いいえ（True=はい）
@@ -77,6 +85,7 @@ class Ctx:
     result: str | None = None                       # 文で確かめた戦闘の結果 fled / caught / defeated
     last_q: str | None = None                       # 直前の問いの種類 nickname_q / forget_q / want_learn
     evo: str | None = None                          # 進化しかけている種類（「〜の ようすが」）
+    evo_uid: str | None = None                      # 進化しそうな手持ちの uid（同じ種類が2匹いるとき、レベルが上がった方）
     evo_done: str | None = None                     # 「おめでとう」で進化の記録を直した後の種類（二重に直さない）
     active: str | None = None                       # 「〜は どうする?」の種類（場に出ている自分のポケモン）
 
@@ -151,6 +160,8 @@ class Runner:
             pass
         self.pp = self._load_pp()        # {種類: [技ごとの残りPP]}（分かっているポケモンだけ）
         self.move_use = {}               # {(種類, 技の番号): 回復してから使った回数}（主力の技を決める）
+        self.conds = {}                  # {uid: [状態異常・混乱・メロメロ]}（文で読んだもの。UI に出す）
+        self.opp_conds = []              # 相手の状態異常など（戦闘ごと）
         self.member_hp = {}              # {種類: HPの割合}（回復してから分かっているポケモンだけ。分からなければ入れ替え先にしない）
         # 安全監視（通常の判断とは別に、危ない行動を拒否する）。DRY_RUN の仮想ゲームは画像が変わらないことがあるので映像の監視は実機だけ
         self.safety = SafetyMonitor(clock=getattr(source, "clock", time.monotonic))
@@ -300,7 +311,8 @@ class Runner:
                           wild=getattr(ctx, "mon", None),
                           party_live={"member_hp": self.member_hp, "member_hp_exact": self.member_hp_exact,
                                       "last_hp": self.last_hp, "pp": self.pp,
-                                      "healing": self.healing, "status_bad": self.status_bad},
+                                      "healing": self.healing, "status_bad": self.status_bad,
+                                      "conds": getattr(self, "conds", {}), "opp_conds": getattr(self, "opp_conds", [])},
                           text=(self.text.recent(3) if self.text.history else []),
                           timing_ms={"capture": round((t_cap - t_obs) * 1000, 1), "classify": round((t_cls - t_cap) * 1000, 1),
                                      "localize": round((t_end - t_cls) * 1000, 1), "total": round((t_end - t_obs) * 1000, 1)})
@@ -329,9 +341,7 @@ class Runner:
         if self.dry_run:
             return
         party = load_party()
-        for p_ in party:
-            if p_["species"] != species:
-                continue
+        for p_ in self._members(party, species):
             new = {"cur": cur, "max": mx, "level": p_.get("level"), "t": time.strftime("%Y-%m-%d %H:%M:%S")}
             old = p_.get("hp_seen") or {}
             if (old.get("cur"), old.get("max"), old.get("level")) != (cur, mx, new["level"]):
@@ -467,7 +477,7 @@ class Runner:
         elif kind == "battle_menu":
             hp = hp_fraction(self.last_gba)
             party_ = load_party()
-            act = ctx.active or (party_[0]["species"] if party_ else None)
+            act = ctx.active or (uid_of(party_[0]) if party_ else None)
             hd = battle_hp(self.last_gba)
             # HP の数字（日本語版だけ出る「38/ 40」）。バーと大きく食い違うときは読み違いとみなして使わない
             if hd and (hp is None or abs(hd[0] / hd[1] - hp) <= 0.2):
@@ -505,7 +515,7 @@ class Runner:
                     ctx.avoid = True
                     self.log(f"  {main} に入れ替えられない（HPが分からない・入れ替えた先で倒されうる）。逃げる")
                 if pol == "train":
-                    if act == main or act not in self.trainees:
+                    if act == main or species_of(act) not in self.trainees:
                         pol, ctx.avoid = "run", True
                         self.log(f"  育てるポケモンが場にいない（{act}）。逃げる")
                     else:
@@ -561,12 +571,12 @@ class Runner:
             idx, mv, est = 0, None, {}
             if ctx.in_battle == "wild" and ctx.mon:
                 party = load_party()
-                lead = next((i for i, p_ in enumerate(party) if ctx.active and p_["species"] == ctx.active), 0)
+                lead = next((i for i, p_ in enumerate(party) if ctx.active and uid_of(p_) == ctx.active), 0)
                 table = []
                 idx, mv, est = pick_move(party, ctx.mon["species"], self.pos[0] if self.pos else self.home_map, lead=lead,
-                                         pp=self.pp.get(party[lead]["species"]) if party else None, table=table)
+                                         pp=self.pp.get(uid_of(party[lead])) if party else None, table=table)
                 try:
-                    self.tm.battle(phase="move", opp=ctx.mon, active=party[lead]["species"] if party else None,
+                    self.tm.battle(phase="move", opp=ctx.mon, active=uid_of(party[lead]) if party else None,
                                    my_hp=hp, table=table, chosen=mv, chosen_est=est,
                                    policy=("train" if ctx.training else "catch" if ctx.catching else "fight"),
                                    reason=("1発で倒す確率×命中が最大、同点なら期待ダメージ×命中が最大の技"),
@@ -575,7 +585,7 @@ class Runner:
                 except Exception:
                     pass
                 if mv:
-                    left = self._use_pp(party[lead]["species"], idx)
+                    left = self._use_pp(uid_of(party[lead]), idx)
                     self.log(f"  技: {mv}（見積もり {est.get('min')}〜{est.get('max')}、1発で倒す確率 {est.get('ko')}、"
                              f"残りPP {left if left is not None else '?'}）")
             for b in move_cursor_presses(idx):
@@ -601,9 +611,9 @@ class Runner:
         party = load_party()
         if not party or opp is None:
             return False
-        lead = next((i for i, p_ in enumerate(party) if ctx.active and p_["species"] == ctx.active), 0)
+        lead = next((i for i, p_ in enumerate(party) if ctx.active and uid_of(p_) == ctx.active), 0)
         mid = self.pos[0] if self.pos else self.home_map
-        wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=lead, pp=self.pp.get(party[lead]["species"]))
+        wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=lead, pp=self.pp.get(uid_of(party[lead])))
         if wm is None:
             if ctx.weaken == 0 and not ctx.switched and self.allow_switch and self._switch_for_weaken(ctx, party, lead, mid, opp):
                 return True
@@ -612,7 +622,7 @@ class Runner:
             return False
         idx, mv, est = wm
         ctx.weaken += 1
-        left = self._use_pp(party[lead]["species"], idx)
+        left = self._use_pp(uid_of(party[lead]), idx)
         self.log(f"  弱らせる: {mv}（相手のHP {opp:.0%}、残り少なめに {est['hp']}、急所の最大 {est['max_crit']}、残りPP {left}）")
         self.press("UP")
         self.press("LEFT")
@@ -625,13 +635,14 @@ class Runner:
     def _stay_ok(self, ctx, hp, species=None):
         """安全監視に、いまの（または species の）ポケモンで野生戦に居続けてよいかを問う"""
         party = load_party()
-        sp = species or ctx.active or (party[0]["species"] if party else None)
-        me = next((p_ for p_ in party if p_["species"] == sp), None)
+        u = species or ctx.active or (uid_of(party[0]) if party else None)      # uid（同じ種類が2匹でも区別する）
+        me = next((p_ for p_ in party if uid_of(p_) == u), None) or next((p_ for p_ in party if p_["species"] == u), None)
+        sp = me["species"] if me else species_of(u)
         mid = self.pos[0] if self.pos else self.home_map
         if me is None or not ctx.mon:
             return self.safety.approve_stay(None, None, None)
         inc = incoming_damage(ctx.mon["species"], mid, sp, me["level"], me.get("evs"))
-        risk = self.lead_ko_risk if sp == self._main() else self.sub_ko_risk
+        risk = self.lead_ko_risk if uid_of(me) == self._main() else self.sub_ko_risk
         mx = my_max_hp_low(sp, me["level"], me.get("evs"))
         hs = me.get("hp_seen") or {}
         if hs.get("max") and hs.get("level") == me["level"]:
@@ -646,19 +657,48 @@ class Runner:
 
     def _field_lead(self):
         party = load_party()
-        return party[0]["species"] if party else None
+        return uid_of(party[0]) if party else None
 
     def _main(self):
+        """主に戦うポケモンの uid（--main の種類。同じ種類が2匹なら記録の並びで前の方）"""
         if self.main_species:
-            return self.main_species
+            m = next((uid_of(p_) for p_ in load_party() if p_["species"] == self.main_species), None)
+            return m or self.main_species
         return self._field_lead()
+
+    def _resolve(self, species, ctx=None, level=None):
+        """文で読んだ種類 → 手持ちの uid。同じ種類が2匹いるときは、場に出ている方・レベルが1つ下の方（レベルが上がった文）・
+        戦闘に出た方の順に選ぶ。手持ちに無ければ種類のまま"""
+        party = load_party()
+        c = [p_ for p_ in party if p_["species"] == species]
+        if not c:
+            return species
+        if len(c) == 1:
+            return uid_of(c[0])
+        uids = [uid_of(p_) for p_ in c]
+        act = getattr(ctx, "active", None) if ctx else None
+        if level is not None:
+            lv = [uid_of(p_) for p_ in c if p_.get("level") == level - 1]
+            if act in lv:
+                return act
+            seen = getattr(ctx, "seen", None) or set()
+            lv_seen = [u for u in lv if u in seen]
+            if len(lv_seen) == 1:
+                return lv_seen[0]
+            if len(lv) == 1:
+                return lv[0]
+        if act in uids:
+            return act
+        seen = (getattr(ctx, "seen", None) or set()) if ctx else set()
+        s_ = [u for u in uids if u in seen]
+        return s_[0] if s_ else uids[0]
 
     def _battle_order(self, ctx):
         """戦闘中の手持ち画面の並び（場に出ているポケモンが先頭）。この戦闘でまだ入れ替えていなければ、記録の並びと同じ"""
         party = load_party()
         if ctx.switched:
             return None
-        return [p_["species"] for p_ in party]
+        return [uid_of(p_) for p_ in party]
 
     def _switch_to(self, ctx, species, why=""):
         """戦闘中に species へ入れ替える。HPが分かっていて、入れ替えた先で居続けてよいと安全監視が認めるときだけ。
@@ -682,6 +722,8 @@ class Runner:
             self.log("  入れ替えの画面が期待と違ったので、入れ替えをやめた（戦闘コマンドに戻した）")
             return False
         ctx.switched = True
+        if ctx.active and ctx.active != species:
+            self._clear_volatile(ctx.active)
         ctx.active = species                 # 画面の手持ちの並びと小メニューを確かめて「いれかえる」を選んだ
         if ctx.seen is not None:
             ctx.seen.add(species)
@@ -757,18 +799,18 @@ class Runner:
         for k, p_ in enumerate(party):
             if k == lead or p_.get("fainted"):
                 continue
-            hp_k = self.member_hp.get(p_["species"])
-            c = {"species": p_["species"], "slot": k, "hp": hp_k}
+            hp_k = self.member_hp.get(uid_of(p_))
+            c = {"species": uid_of(p_), "slot": k, "hp": hp_k}
             cands.append(c)
             if hp_k is None:
                 c.update(ok=False, reason="HPが分からない")
                 continue
-            v = self._stay_ok(ctx, hp_k, species=p_["species"])
+            v = self._stay_ok(ctx, hp_k, species=uid_of(p_))
             c["detail"] = v.detail
             if not v.ok:
                 c.update(ok=False, reason=v.reason)
                 continue          # HPが分からない・入れ替えた先で倒されうる → 入れ替え先にしない
-            wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=k, pp=self.pp.get(p_["species"]))
+            wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=k, pp=self.pp.get(uid_of(p_)))
             if not wm:
                 c.update(ok=False, reason="急所でも倒さない技が無い（倒してしまうリスク）")
                 continue
@@ -776,7 +818,7 @@ class Runner:
             if best is None or wm[2]["max_crit"] > best[1][2]["max_crit"]:
                 best = (k, wm)
         self._tm_switch(ctx, "捕まえる前に弱らせる（先頭に倒さない技が無い）", cands,
-                        party[best[0]]["species"] if best else None, opp_hp=opp)
+                        uid_of(party[best[0]]) if best else None, opp_hp=opp)
         if best is None:
             return False
         k, (idx, mv, est) = best
@@ -787,9 +829,11 @@ class Runner:
             self.log("  入れ替えの画面が期待と違ったので、入れ替えをやめた（戦闘コマンドに戻した）")
             return False
         ctx.switched = True
-        ctx.active = party[k]["species"]
+        if ctx.active and ctx.active != uid_of(party[k]):
+            self._clear_volatile(ctx.active)
+        ctx.active = uid_of(party[k])
         if ctx.seen is not None:
-            ctx.seen.add(party[k]["species"])
+            ctx.seen.add(uid_of(party[k]))
         return True
 
     def _tm_switch(self, ctx, why, cands, chosen, opp_hp=None):
@@ -900,6 +944,7 @@ class Runner:
             ctx.log.append({"text_event": e})
             if t == "wild_appear" and e.get("species"):
                 ctx.text_species = e["species"]
+                self.opp_conds = []
             elif t == "fled":
                 ctx.result = "fled"
             elif t == "caught":
@@ -913,21 +958,28 @@ class Runner:
                 raise Stop("目の前が真っ暗になった（全滅）")
             elif t == "level_up" and e.get("species"):
                 self.log(f"  文: {e['name']} が レベル {e['num']} に上がった")
-                self._party_update(e["species"], level=e["num"])
+                u = self._resolve(e["species"], ctx, level=e["num"])
+                self._last_leveled = u
+                self._party_update(u, level=e["num"])
+                self._learn_level_moves(u, e["species"], e["num"])
                 if e["species"] not in self.cancel_evolution and self._evolves_at(e["species"], e["num"]):
                     # 進化の文（「おや!? 〜の ようすが」）は読み終わる前に送ってしまうことがある（実機で B を押して
                     # キャタピーの進化を止めた）。進化させる種類がレベルに届いたら、この時点で進化させると決めて A で送る
                     ctx.evo = e["species"]
+                    ctx.evo_uid = u
                     self.log(f"  {e['species']} はこのレベルで進化する → 以降の文を A で送る")
             elif t == "learned" and e.get("species"):
                 self.log(f"  文: {e['name']} が {e.get('move_name')} を覚えた")
-                self._party_update(e["species"], move=e.get("move"))
+                lu = getattr(self, "_last_leveled", None)
+                u = lu if species_of(lu) == e["species"] else self._resolve(e["species"], ctx)
+                self._party_update(u, move=e.get("move"))
             elif t in ("nickname_q", "forget_q", "want_learn"):
                 ctx.last_q = t
             elif t == "evolved" and e.get("species"):
                 self.log(f"  文: {e.get('name')} に進化した")
                 if ctx.evo_done != e["species"]:
                     self._party_evolve(ctx.evo, e["species"])
+                    ctx.evo_done = e["species"]          # 続く「おめでとう」で二重に直さない
             elif t == "congrats" and ctx.evo and ctx.evo != "UNKNOWN" and ctx.evo not in self.cancel_evolution and not ctx.evo_done:
                 after = self._level_evo_target(ctx.evo)
                 if after:
@@ -947,10 +999,48 @@ class Runner:
                          + ("A で送る（進化させる）" if self._battle_key(ctx) == "A" else "B でキャンセル"))
             elif t in ("status_me", "poisoned"):
                 self.status_bad = True
+            elif t in ("cond", "cond_cured") and e.get("side"):
+                self._cond_event(e, ctx)
             elif t in ("what_do", "send_out") and e.get("species"):
                 # 「〜は どうする?」と「ゆけっ! 〜!」（入れ替えで出したとき）の両方で、場に出ている自分のポケモンを更新する
-                ctx.active = e["species"]
-                ctx.seen.add(e["species"])
+                new = self._resolve(e["species"], ctx)
+                if ctx.active and new != ctx.active:
+                    self._clear_volatile(ctx.active)
+                ctx.active = new
+                ctx.seen.add(ctx.active)
+
+    def _cond_event(self, e, ctx):
+        """状態異常・混乱・メロメロの文を記録する（UI 用）。自分なら名前の uid（読めなければ場のポケモン）、相手は opp_conds"""
+        from recognition.text_events import MAJOR_CONDS
+        c, on = e["cond"], e["type"] == "cond"
+        if e["side"] == "opp":
+            lst = self.opp_conds
+            who = "相手"
+        else:
+            u = self._resolve(e["species"], ctx) if e.get("species") else (getattr(ctx, "active", None) or self._field_lead())
+            if not u:
+                return
+            lst = self.conds.setdefault(u, [])
+            who = u
+            if on and c in MAJOR_CONDS:
+                self.status_bad = True
+        if on and c not in lst:
+            if c in MAJOR_CONDS:          # 状態異常（どく・まひ など）は1つだけ。上書き
+                lst[:] = [x for x in lst if x not in MAJOR_CONDS]
+            lst.append(c)
+            self.log(f"  文: {who} が {c}")
+        elif not on and c in lst:
+            lst.remove(c)
+            self.log(f"  文: {who} の {c} が治った")
+
+    def _clear_volatile(self, uid=None):
+        """混乱・メロメロは戦闘が終わる・引っ込めると治る。uid を省くと全員と相手"""
+        from recognition.text_events import MAJOR_CONDS
+        for u, lst in self.conds.items():
+            if uid is None or u == uid:
+                lst[:] = [x for x in lst if x in MAJOR_CONDS]
+        if uid is None:
+            self.opp_conds = []
 
     @staticmethod
     def _evolves_at(species, level):
@@ -981,40 +1071,93 @@ class Runner:
         if not before:
             self.log(f"  進化したのがどの手持ちか分からない（{after}）。記録は直さない")
             return
-        if getattr(self, "main_species", None) == before:
+        before = species_of(before)
+        party = load_party()
+        ctx = getattr(self, "_ctx", None)
+        cands = [p_ for p_ in party if p_["species"] == before]
+        eu = getattr(ctx, "evo_uid", None)
+        tgt = next((p_ for p_ in cands if uid_of(p_) == eu), cands[0] if cands else None)
+        old_u = uid_of(tgt) if tgt else before
+        new_u = new_uid(after, party, exclude=tgt) if tgt else after
+        if getattr(self, "main_species", None) == before and (tgt is None or old_u == self._main()):
             self.main_species = after                 # 育てている主力が進化した（ヒトカゲ → リザード）
         if getattr(self, "on_evolve", None):
             self.on_evolve(before, after)
-        if before in self.pp:
-            self.pp[after] = self.pp.pop(before)
-        if before in self.member_hp:
-            self.member_hp[after] = self.member_hp.pop(before)
-        if self.dry_run:
+        # uid が変わる（SPECIES_METAPOD → SPECIES_BUTTERFREE、同じ種類がいれば SPECIES_BUTTERFREE#2）。記録の名前も直す
+        for d in (getattr(self, "pp", {}), getattr(self, "member_hp", {}), getattr(self, "member_hp_exact", {})):
+            if old_u in d:
+                d[new_u] = d.pop(old_u)
+        self.move_use = {((new_u if k == old_u else k), i): v for (k, i), v in getattr(self, "move_use", {}).items()}
+        if ctx is not None:
+            if getattr(ctx, "active", None) == old_u:
+                ctx.active = new_u
+            if getattr(ctx, "seen", None) and old_u in ctx.seen:
+                ctx.seen.add(new_u)          # 進化前の名前も残す（努力値の判定で進化前の名前を見る）
+            if getattr(ctx, "evo_uid", None) == old_u:
+                ctx.evo_uid = new_u
+        if getattr(self, "_last_leveled", None) == old_u:
+            self._last_leveled = new_u
+        if self.dry_run or tgt is None:
             return
-        party = load_party()
-        for p_ in party:
-            if p_["species"] == before:
-                p_["species"] = after
-                p_["note"] = (p_.get("note", "") + f" / {time.strftime('%Y-%m-%d')} {before} から進化（文で確認）").strip(" /")
-                break
+        tgt["species"] = after
+        tgt["uid"] = new_u
+        tgt["note"] = (tgt.get("note", "") + f" / {time.strftime('%Y-%m-%d')} {before} から進化（文で確認）").strip(" /")
         save_party(party)
+        # 進化した直後に、進化先がそのレベルで覚える技を覚える（技が4つ未満なら問いなしで覚える）
+        self._learn_level_moves(new_u, after, tgt.get("level"))
         from state import dex
         if dex.add(after, f"進化（{before}）"):
             self.log(f"  図鑑: {after} を登録（捕まえた数 {dex.count()}）")
 
-    def _party_update(self, species, level=None, move=None):
-        """手持ちの記録（party.json）を文に合わせて直す。DRY_RUN では書かない"""
+    @staticmethod
+    def _members(party, key):
+        """key（uid または種類）に当たる手持ち。uid が合えばその1匹、無ければ種類が同じ最初の1匹"""
+        m = [p_ for p_ in party if uid_of(p_) == key]
+        if not m:
+            m = [p_ for p_ in party if p_["species"] == key][:1]
+        return m
+
+    def _party_update(self, key, level=None, move=None):
+        """手持ちの記録（party.json）を文に合わせて直す。key は uid（同じ種類が2匹でも1匹だけ直す）。DRY_RUN では書かない"""
         if self.dry_run:
             return
         party = load_party()
-        for p_ in party:
-            if p_["species"] != species:
-                continue
+        for p_ in self._members(party, key):
             if level:
                 p_["level"] = level
             if move and move not in p_["moves"] and len(p_["moves"]) < 4:
                 p_["moves"].append(move)
+                u = uid_of(p_)
+                if u in self.pp:          # 覚えた技の PP は最大
+                    pp = list(self.pp[u])[:len(p_["moves"]) - 1]
+                    pp += [None] * (len(p_["moves"]) - 1 - len(pp))
+                    self.pp[u] = pp + [moves_data().get(move, {}).get("pp") or 0]
+                    p_["pp"] = self.pp[u]
             save_party(party)
+            return
+
+    def _learn_level_moves(self, key, species, level):
+        """レベルが上がった・進化したとき、その種類がそのレベルで覚える技（level_up_learnsets.h）を記録に足す。
+        技が4つ未満なら、ゲームは問いなしで覚える（pokemon.c MonTryLearningNewMove）。4つあるときは「わすれさせますか」の
+        問いが出るので、ここでは足さない（問いの画面で止まる）。「〜は あたらしく 〜を おぼえた!」の文は読み落とすことがある
+        （2026-12-06 トランセル→バタフリーの ねんりき、キャタピー→トランセルの かたくなる を記録できていなかった）"""
+        if self.dry_run or not level:
+            return
+        from battle import data as bdata
+        new = [mv for l, mv in bdata.learnsets().get(species, []) if l == level]
+        if not new:
+            return
+        party = load_party()
+        for p_ in self._members(party, key):
+            for mv in new:
+                if mv in p_["moves"]:
+                    continue
+                if len(p_["moves"]) >= 4:
+                    self.log(f"  {uid_of(p_)} は {mv} を覚えようとしている（技が4つあるので問いが出る）")
+                    continue
+                self._party_update(uid_of(p_), move=mv)
+                p_["moves"].append(mv)
+                self.log(f"  {uid_of(p_)} が {mv} を覚えた（覚える技の表から。技が4つ未満なので問いなしで覚える）")
             return
 
     def wait_field(self, ctx: Ctx, prior=(), timeout_presses=200, expect=None, settle_s=0.0):
@@ -1038,6 +1181,8 @@ class Runner:
                     ctx.mon["seen"] = sorted(x for x in ctx.seen if x)
                     if self.on_wild_result:
                         self.on_wild_result(ctx.mon["species"], res, ctx.mon)
+                if ctx.in_battle:
+                    self._clear_volatile()          # 混乱・メロメロは戦闘が終わると治る
                 ctx.last_ui, ctx.in_battle, ctx.mon, ctx.fled, ctx.avoid = None, None, None, False, False
                 ctx.catching, ctx.throws, ctx.weaken, ctx.switched, ctx.training = False, 0, 0, False, False
                 ctx.train_turns = 0
@@ -1045,7 +1190,7 @@ class Runner:
                 if self.status_bad and not getattr(self, "_status_logged", False):
                     self._status_logged = True          # 回復するまで1回だけ出す（フィールドに戻るたびに出ていた）
                     self.log("  自分のポケモンが状態異常になった（文で確認）。回復が要る")
-                ctx.text_species, ctx.result, ctx.last_q, ctx.evo = None, None, None, None
+                ctx.text_species, ctx.result, ctx.last_q, ctx.evo, ctx.evo_uid, ctx.evo_done = None, None, None, None, None, None
                 key = (x.map_id, x.x, x.y)
                 # 予定の位置でマスに揃って止まっていれば、1回の確認で次へ進む（曲がり角で止まる時間を短くする）
                 fast = settle_s <= 0 and expect is not None and key == tuple(expect) and ctx.ui == ui_start and last is None
@@ -1242,15 +1387,15 @@ class Runner:
     # ---------- HP・PP ----------
     def _load_pp(self):
         """手持ちの各ポケモンの技の残りPP（party.json の pp。無ければ分からない）"""
-        return {p_["species"]: list(p_["pp"]) for p_ in load_party() if p_.get("pp")}
+        return {uid_of(p_): list(p_["pp"]) for p_ in load_party() if p_.get("pp")}
 
     def _save_pp(self):
         if self.dry_run:
             return
         party = load_party()
         for p_ in party:
-            if p_["species"] in self.pp:
-                p_["pp"] = self.pp[p_["species"]]
+            if uid_of(p_) in self.pp:
+                p_["pp"] = self.pp[uid_of(p_)]
         save_party(party)
 
     def _use_pp(self, species, idx):
@@ -1268,10 +1413,11 @@ class Runner:
         self.last_hp = 1.0
         self.status_bad = False
         self._status_logged = False
-        self.member_hp = {p_["species"]: 1.0 for p_ in load_party()}
+        self.member_hp = {uid_of(p_): 1.0 for p_ in load_party()}
+        self.conds = {}
         self.move_use = {}
         mv = moves_data()
-        self.pp = {p_["species"]: [mv.get(m, {}).get("pp") or 0 for m in p_["moves"]] for p_ in load_party()}
+        self.pp = {uid_of(p_): [mv.get(m, {}).get("pp") or 0 for m in p_["moves"]] for p_ in load_party()}
         self._save_pp()
 
     def main_pp(self):
@@ -1282,8 +1428,8 @@ class Runner:
         if not party:
             return None, None
         main = self._main()
-        lead = next((p_ for p_ in party if p_["species"] == main), party[0])
-        pp = self.pp.get(lead["species"])
+        lead = next((p_ for p_ in party if uid_of(p_) == main), party[0])
+        pp = self.pp.get(uid_of(lead))
         if not pp:
             return None, None
         mv = moves_data()
@@ -1295,7 +1441,7 @@ class Runner:
             if i >= len(pp) or not d.get("power"):
                 continue
             stab = 1.5 if d.get("type") in types else 1.0
-            dmg.append((self.move_use.get((lead["species"], i), 0), d["power"] * stab, i, m))
+            dmg.append((self.move_use.get((uid_of(lead), i), 0), d["power"] * stab, i, m))
         if not dmg:
             return None, None
         _, _, i, m = max(dmg)
@@ -1323,12 +1469,12 @@ class Runner:
         if not party:
             return None, None
         lead = party[0]
-        pp = self.pp.get(lead["species"])
+        pp = self.pp.get(uid_of(lead))
         if not pp:
-            return lead["species"], None
+            return uid_of(lead), None
         mv = moves_data()
         dmg = [pp[i] for i, m in enumerate(lead["moves"]) if i < len(pp) and mv.get(m, {}).get("power")]
-        return lead["species"], (sum(x or 0 for x in dmg) if dmg else None)
+        return uid_of(lead), (sum(x or 0 for x in dmg) if dmg else None)
 
     def heal_reason(self):
         if self.last_hp is not None and self.last_hp < self.heal_hp:
@@ -1525,6 +1671,7 @@ class Runner:
             while not done():
                 if len(self.wild_log) - n0 >= max_battles:
                     raise Stop(f"野生戦の上限 {max_battles} 回")
+                self.check_stop_request()          # フィールドにいて戦闘外（戦闘・回復のあと）
                 if on_grass():
                     if tuple(self.pos) != tuple(a):
                         self.log(f"  位置が {self.pos[1:]} に変わった。草むらなのでここで旋回を続ける")
@@ -1551,6 +1698,54 @@ class Runner:
                 if done():
                     break
         return len(self.wild_log) - n0
+
+    def check_stop_request(self):
+        """停止予約があれば、予約を消して StopRequested で止まる。フィールドで戦闘外のときだけ呼ぶ
+        （2026-12-06 ユーザーの指示: プログラムを変えるたびに、止めてよい瞬間を待つのが大変）"""
+        p = stop_request_path(self.dry_run)
+        if not p.exists():
+            return
+        try:
+            why = json.loads(p.read_text(encoding="utf-8")).get("reason") or ""
+        except (OSError, ValueError):
+            why = ""
+        p.unlink(missing_ok=True)
+        raise StopRequested(f"停止予約で止まった（フィールド・戦闘外）{(': ' + why) if why else ''}")
+
+    def start_text_thread(self, hz=15.0):
+        """文の見張り（TextWatcher）を別のスレッドで hz 回/秒 回す（実機）。
+        主の処理はボタンを押して待つ間に画面を見ないので、1秒に1〜2回しか読めず、表示の途中で確定した文が切れていた
+        （2026-12-06 ユーザーの指摘）。カメラは Capture のスレッドが読み続けていて、最新の画像の写しを読むだけ"""
+        import threading
+        if getattr(self, "_text_thread", None):
+            return
+        stop = threading.Event()
+        err = []
+
+        def loop():
+            while not stop.is_set():
+                t0 = time.monotonic()
+                try:
+                    frame = self.src.frame()
+                    gba = to_gba(frame)
+                    st = self.cls.classify(gba)
+                    ctx = getattr(self, "_ctx", None)
+                    self.text.update(frame, st.kind, gba=gba, in_battle=getattr(ctx, "in_battle", None))
+                except Exception as e:
+                    if not err:
+                        err.append(e)
+                        self._log_fn(f"  文の見張り（別スレッド）で例外（以後は出さない）: {e!r}")
+                stop.wait(max(0.0, 1.0 / hz - (time.monotonic() - t0)))
+        th = threading.Thread(target=loop, daemon=True, name="text-watch")
+        self._text_thread = (th, stop)
+        th.start()
+
+    def stop_text_thread(self):
+        t = getattr(self, "_text_thread", None)
+        if t:
+            t[1].set()
+            t[0].join(timeout=1)
+            self._text_thread = None
 
     def _spin_until_ui(self, ctx, max_turns=400):
         """その場で向きを変え続け、画面がフィールドでなくなったら（戦闘の始まり）戻る"""

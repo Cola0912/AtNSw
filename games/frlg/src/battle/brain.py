@@ -15,13 +15,56 @@ from common.paths import DATA, DB_PATH
 PARTY = DATA / "story_replay" / "party.json"
 
 
+def uid_of(p):
+    """手持ちの1匹を区別する名前。同じ種類が2匹いても混ざらないよう、HP・PP・場に出たかの記録はこれで持つ。
+    種類が1匹だけなら種類名そのもの（SPECIES_X）、2匹目からは SPECIES_X#2 …（2026-12-06 バタフリーが2匹になり表示が混ざった）"""
+    return p.get("uid") or p["species"]
+
+
+def species_of(uid):
+    """uid_of の名前 → 種類"""
+    return uid.split("#")[0] if isinstance(uid, str) else uid
+
+
+def ensure_uids(party):
+    """uid の無い（または重なった）記録に uid を付ける。付いている uid は変えない（並べ替えても同じ1匹を指す）"""
+    used = set()
+    for p in party:
+        u = p.get("uid")
+        if u and u not in used and species_of(u) == p["species"]:
+            used.add(u)
+        else:
+            p["uid"] = None
+    for p in party:
+        if p.get("uid"):
+            continue
+        u, n = p["species"], 1
+        while u in used:
+            n += 1
+            u = f"{p['species']}#{n}"
+        p["uid"] = u
+        used.add(u)
+    return party
+
+
+def new_uid(species, party, exclude=None):
+    """party に無い、species の uid（進化で種類が変わったとき）"""
+    used = {uid_of(p) for p in party if p is not exclude}
+    u, n = species, 1
+    while u in used:
+        n += 1
+        u = f"{species}#{n}"
+    return u
+
+
 def load_party(path=PARTY):
     if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
+        return ensure_uids(json.loads(path.read_text(encoding="utf-8")))
     return []
 
 
 def save_party(party, path=PARTY):
+    ensure_uids(party)
     path.write_text(json.dumps(party, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

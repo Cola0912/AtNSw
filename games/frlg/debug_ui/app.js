@@ -35,8 +35,9 @@ let UIC = { hp: { green: ["#73ffac", "#5ad583"], yellow: ["#ffe639", "#cdac08"],
 fetch("/api/ui_colors").then((r) => r.json()).then((j) => { UIC = j; dirty = true; }).catch(() => {});
 fetch("/api/names").then((r) => r.json()).then((j) => { NAMES = j; dirty = true; }).catch(() => {});
 const sp = (s) => {
-  const k = String(s || "");
-  if (k.startsWith("SPECIES_")) return NAMES.species[k] || k.replace(/^SPECIES_/, "");
+  // 手持ちの uid（同じ種類の2匹目は SPECIES_X#2）は「名前(2)」と出す
+  const [k, n] = String(s || "").split("#");
+  if (k.startsWith("SPECIES_")) return (NAMES.species[k] || k.replace(/^SPECIES_/, "")) + (n ? `(${n})` : "");
   if (k.startsWith("MOVE_")) return NAMES.moves[k] || k.replace(/^MOVE_/, "");
   return k;
 };
@@ -48,7 +49,10 @@ const UNK = '<span class="tag unk">UNKNOWN</span>';
 let ws = null;
 function connect() {
   ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onmessage = (ev) => onMsg(JSON.parse(ev.data));
+  ws.binaryType = "arraybuffer";
+  sentWant = null;
+  // 文字は状態（JSON）、バイナリはサーバーが送り込む GBA 画面の JPEG
+  ws.onmessage = (ev) => (typeof ev.data === "string" ? onMsg(JSON.parse(ev.data)) : onImg(ev.data));
   ws.onclose = () => { S.link = "SERVER_DOWN"; setTimeout(connect, 2000); };
   ws.onerror = () => ws.close();
 }
@@ -249,9 +253,14 @@ function noteHp(species, v, t, src) {
   const cur = hpSeen[species];
   if (!cur || t >= cur.t) hpSeen[species] = { v, t, src };
 }
+// 手持ちの1匹を区別する名前（runner の uid_of と同じ）。HP・PP・場に出ているかはこれで引く
+const uidOf = (p) => p.uid || p.species;
+// 状態異常の色（ゲームの状態アイコンの色に近づけた）
+const COND_COL = { どく: "#a040c0", もうどく: "#7a1fa0", まひ: "#c8a800", やけど: "#e05020", ねむり: "#808080", こおり: "#40a8d8", こんらん: "#e08a00", メロメロ: "#e8508a" };
+const condBadges = (lst) => (lst || []).map((c) => `<span class="cond" style="background:${COND_COL[c] || "#666"}">${esc(c)}</span>`).join("");
 function collectHp(party) {
   for (const p of party) {
-    if (p.hp_frac_seen != null && p.screen_seen_at) noteHp(p.species, p.hp_frac_seen, Date.parse(p.screen_seen_at) / 1000, "手持ち画面");
+    if (p.hp_frac_seen != null && p.screen_seen_at) noteHp(uidOf(p), p.hp_frac_seen, Date.parse(p.screen_seen_at) / 1000, "手持ち画面");
   }
   const f = S.frame;
   if (f && f.party_live && f.party_live.member_hp) {
@@ -263,7 +272,7 @@ function collectHp(party) {
     if (who && typeof b.my_hp === "number") noteHp(who, b.my_hp, b.t, "戦闘画面");
   }
   for (const l of S.logs) {
-    if (l.text && l.text.includes("回復した")) for (const p of party) noteHp(p.species, 1.0, l.t, "回復");
+    if (l.text && l.text.includes("回復した")) for (const p of party) noteHp(uidOf(p), 1.0, l.t, "回復");
   }
 }
 const cancelSet = () => new Set((S.frame?.state?.cancel_evolution) || ["SPECIES_CHARMANDER"]);
@@ -295,11 +304,11 @@ function renderParty() {
   const active = S.frame?.active || (bm && bm.t && Date.now() / 1000 - bm.t < 60 && S.frame?.in_battle ? bm.active : null);
   const live = S.frame?.party_live || {};
   const cancel = cancelSet();
-  const ppOf = (p, i) => { const l = live.pp && live.pp[p.species]; return l ? l[i] : (p.pp ? p.pp[i] : null); };
+  const ppOf = (p, i) => { const l = live.pp && live.pp[uidOf(p)]; return l ? l[i] : (p.pp ? p.pp[i] : null); };
   const isLow = (cur, mx) => cur != null && mx && cur <= Math.max(2, mx * 0.2);
   let h = '<div class="pl">';
   for (const p of party) {
-    const hs = hpSeen[p.species], hp = hs ? hs.v : null, faint = hp === 0;
+    const u = uidOf(p), hs = hpSeen[u], hp = hs ? hs.v : null, faint = hp === 0;
     const evHp = (tally.mon === p.species && tally.ev) ? (tally.ev.HP || 0) : ((p.evs && p.evs.HP) || 0);
     const mx = maxHp(p, evHp);
     let num = "?/?";
@@ -309,7 +318,7 @@ function renderParty() {
       num = `${mx.lo === mx.hi ? "" : "約"}${cur}/${mx.lo === mx.hi ? mx.lo : m}`;
     }
     // 戦闘画面の数字で読めた HP（いまの割合と合っているときだけ。回復などで変わったら使わない）
-    const ex = live.member_hp_exact && live.member_hp_exact[p.species];
+    const ex = live.member_hp_exact && live.member_hp_exact[u];
     if (ex && hp != null && Math.abs(ex[0] / ex[1] - hp) < 0.01) {
       num = `${ex[0]}/${ex[1]}`;
     }
@@ -323,9 +332,9 @@ function renderParty() {
       const cur = ppOf(p, i), mp = NAMES.pp[m];
       return `<div>${esc(sp(m))}<span class="pp${isLow(cur, mp) ? " low" : ""}">${cur ?? "?"}/${mp ?? "?"}</span></div>`;
     }).join("");
-    h += `<div class="slot${p.species === active ? " act" : ""}${faint ? " faint" : ""}">
+    h += `<div class="slot${u === active ? " act" : ""}${faint ? " faint" : ""}">
       <div class="ic" style="background-image:url('/ui/icon/${p.species}.png')"></div>
-      <div><div class="nm">${esc(sp(p.species))}${p.shiny ? ' <span style="color:#ffe66a">★</span>' : ""} <small>Lv${p.level ?? "?"}</small> ${g}${evo}</div>
+      <div><div class="nm">${esc(sp(p.species))}${p.shiny ? ' <span style="color:#ffe66a">★</span>' : ""} <small>Lv${p.level ?? "?"}</small> ${g}${evo}${condBadges(live.conds && live.conds[u])}</div>
         <div class="hpline"><span class="lab">HP</span><span class="hb">${col ? `<i style="width:${hp * 100}%;background:${col[0]}"></i>` : ""}</span><span class="num">${faint ? "ひんし" : num}</span></div></div>
       <div class="mv">${mv}</div></div>`;
   }
@@ -342,7 +351,7 @@ function renderParty() {
   head += `ボール ×${tally.balls ?? "?"}`;
   if (live.status_bad) head += '　<span class="fail">状態異常あり → 回復へ</span>';
   $("partyHead").innerHTML = head;
-  const srcs = party.map((p) => hpSeen[p.species]).filter(Boolean).sort((a, b) => b.t - a.t);
+  const srcs = party.map((p) => hpSeen[uidOf(p)]).filter(Boolean).sort((a, b) => b.t - a.t);
   $("partyNote").textContent = (srcs.length ? `HP: ${srcs[0].src}（${hhmmss(srcs[0].t)}）` : "") + "　実数値はHPバーと能力値の計算から（約=個体値が未確定）";
 }
 
@@ -360,7 +369,7 @@ function battleSection(b) {
   if (b.phase === "move") {
     const lvl = (b.table || []).find((r) => r.opp_level != null);
     h += `<div>相手: <b>${sp(o.species)}</b> ${o.gender || ""} 色違い=${o.shiny === false ? '<span class="ok">いいえ</span>' : '<span class="fail">' + o.shiny + "</span>"}
-      推定Lv ${lvl ? lvl.opp_level : "?"}　自分: ${sp(b.active)} HP ${pct(b.my_hp)}</div>`;
+      推定Lv ${lvl ? lvl.opp_level : "?"} ${condBadges(S.frame?.party_live?.opp_conds)}　自分: ${sp(b.active)} HP ${pct(b.my_hp)} ${condBadges(S.frame?.party_live?.conds?.[b.active])}</div>`;
     h += `<table><tr><th>技</th><th class="num">ダメージ</th><th class="num">相手HP</th><th class="num">命中</th><th class="num">1発</th><th class="num">相性</th><th class="num">評価</th></tr>`;
     for (const r of (b.table || []).filter((r) => r.move)) {
       if (r.skipped) { h += `<tr><td>${sp(r.move)}</td><td colspan="6" class="unk">選ばない（${r.skipped}）</td></tr>`; continue; }
@@ -472,12 +481,24 @@ function drawMinimap() {
 
 // ---------------- 詳細（GBA 画像と認識範囲の切り出し） ----------------
 const gbaImg = new Image();
-let gbaLoading = false, gbaT = 0;
+let gbaLoading = false, gbaT = 0, pushT = 0, sentWant = null, imgUrl = null;
+const imgTimes = [];
+function noteImg() { const n = Date.now(); gbaT = n; imgTimes.push(n); while (imgTimes.length && n - imgTimes[0] > 2000) imgTimes.shift(); }
+function onImg(buf) {
+  const url = URL.createObjectURL(new Blob([buf], { type: "image/jpeg" }));
+  const old = imgUrl;
+  imgUrl = url;
+  gbaImg.onload = () => { if (old) URL.revokeObjectURL(old); };
+  gbaImg.src = url;
+  if (WEB) $("gameImg").src = url;
+  pushT = Date.now();
+  noteImg();
+}
 function refreshGba() {
   if (gbaLoading || !live()) return;
   gbaLoading = true;
   const im = new Image();
-  im.onload = () => { gbaImg.src = im.src; gbaLoading = false; gbaT = Date.now(); if (WEB) $("gameImg").src = im.src; };
+  im.onload = () => { gbaImg.src = im.src; gbaLoading = false; noteImg(); if (WEB) $("gameImg").src = im.src; };
   im.onerror = () => { gbaLoading = false; };
   im.src = "/gba.jpg?t=" + Date.now();
 }
@@ -485,7 +506,7 @@ function drawDetail() {
   const c = $("gbaCanvas"), g = c.getContext("2d");
   g.fillStyle = "#000"; g.fillRect(0, 0, c.width, c.height);
   if (gbaImg.complete && gbaImg.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(gbaImg, 0, 0, 480, 320); }
-  $("gbaAge").textContent = gbaT ? `画像 ${((Date.now() - gbaT) / 1000).toFixed(1)} 秒前（最大5Hz、JPEG）` : "画像なし";
+  $("gbaAge").textContent = gbaT ? `画像 ${((Date.now() - gbaT) / 1000).toFixed(1)} 秒前（${(imgTimes.length / 2).toFixed(1)} 枚/秒、JPEG）` : "画像なし";
   const f = S.frame; if (!f) return;
   const dets = (f.detections || []).filter((d) => d.space === "gba");
   for (const d of dets) {
@@ -538,7 +559,10 @@ function loop(ts) {
       lastPanel = ts; dirty = false;
     }
   }
-  if ((WEB || mode === "detail" || mode === "ocr" || mode === "battle") && ts - lastGba > 180) { refreshGba(); lastGba = ts; }
+  // 映像: サーバーに送り込みを頼む（毎秒15枚まで）。送り込みが1.5秒来なければ、取りに行く（古いサーバー・画像専用スレッドが無い実行）
+  const wantImg = !!(WEB || mode === "detail" || mode === "ocr" || mode === "battle");
+  if (ws && ws.readyState === 1 && wantImg !== sentWant) { ws.send(JSON.stringify({ want_img: wantImg })); sentWant = wantImg; }
+  if (wantImg && Date.now() - pushT > 1500 && ts - lastGba > 180) { refreshGba(); lastGba = ts; }
   if (mode === "detail" || mode === "ocr" || mode === "battle") drawDetail();
   requestAnimationFrame(loop);
 }

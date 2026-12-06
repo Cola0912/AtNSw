@@ -8,6 +8,7 @@
 """
 import datetime
 import json
+import threading
 import time
 from collections import deque
 
@@ -41,6 +42,8 @@ class TextWatcher:
         self.stable_s = stable_s              # 同じ文がこの秒数以上続いたら確定（撮影の同じフレームを2回読んだだけで確定しない）
         self._pending_t = 0.0
         self.low_dir, self.low_keep, self._low_n = low_dir, low_keep, 0   # 読みにくかった画面を後で調べるために残す
+        # 主の処理と見張りのスレッド（Runner.start_text_thread）の両方から呼ばれるので、状態の読み書きはこの鍵の中で
+        self._lock = threading.RLock()
 
     # 文字の枠の部分の見た目（変わったかどうかの判定用）
     @staticmethod
@@ -50,6 +53,10 @@ class TextWatcher:
 
     def update(self, frame, kind, gba=None, in_battle=None):
         """新しく確定した文の記録（dict）を返す。無ければ None"""
+        with self._lock:
+            return self._update(frame, kind, gba, in_battle)
+
+    def _update(self, frame, kind, gba=None, in_battle=None):
         box = BOX_OF.get(kind)
         if box is None and in_battle and kind in ("unknown", "field_or_other"):
             box = "battle"          # 戦闘中の判定できない画面（進化の画面など）も読んでみる
@@ -113,19 +120,22 @@ class TextWatcher:
         return self._pending is not None and self._pending == self._emitted
 
     def pop_events(self):
-        out = list(self.events)
-        self.events.clear()
-        return out
+        with self._lock:
+            out = list(self.events)
+            self.events.clear()
+            return out
 
     def recent(self, n=8):
         """最近の文（Claude に渡す要約用）"""
-        return [r["text"].replace("\n", " ") for r in list(self.history)[-n:]]
+        with self._lock:
+            return [r["text"].replace("\n", " ") for r in list(self.history)[-n:]]
 
     def reset_box(self):
         """枠が閉じた（フィールドに戻った）。次に同じ文が出ても新しい文として扱う"""
-        self._emitted = None
-        self._pending = None
-        self._sig = None
+        with self._lock:
+            self._emitted = None
+            self._pending = None
+            self._sig = None
 
 
 def tail(n=20, path=STREAM):

@@ -169,3 +169,6 @@ body.phone .log { white-space: normal; }
 body.phone #minimap { float: none; display: block; max-width: 100%; margin: 0 0 4px; }
 body.phone #pScreen, body.phone #pPerf, body.phone #pBattle { overflow-x: auto; }
 body.phone #modes button { padding: 4px 8px; font-size: 13px; margin: 2px 0; }
+
+/* 状態異常（どく・まひ・こんらん・メロメロ など）。文で読んだもの */
+.cond { font-size: 10px; padding: 0 3px; border-radius: 3px; margin-left: 4px; color: #fff; text-shadow: none; vertical-align: 2px; }

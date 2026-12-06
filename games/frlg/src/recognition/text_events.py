@@ -68,10 +68,58 @@ PATTERNS = [
 ]
 
 
+# 状態異常・混乱・メロメロ（UI に出す。2026-12-06 ユーザーの指示）。(表示名, キーワード)。上から順に当て、最初の1つだけ使う。
+# 日本語の言い回しは pokefirered（英語版）に無いので、キーワードは実機の文で確かめながら直す（まひ・どく 以外は未確認）。
+# 「もうどく」は「どく」より先に当てる（「もうどくを うけた」は「どくを うけた」を含む）
+COND_CURED = [
+    ("ねむり", r"めを さました|めを さます"),
+    ("こおり", r"こおりが とけた|こおりが とける"),
+    ("こんらん", r"こんらんが とけた|われに かえった"),
+    ("まひ", r"まひが なおった"),
+    ("どく", r"どくが なおった|どくが きえた"),
+    ("やけど", r"やけどが なおった"),
+    ("メロメロ", r"メロメロが とけた|メロメロ じょうたいが なおった"),
+]
+COND_SET = [
+    ("こんらん", r"こんらんした|こんらん して|こんらん している|わけも わからず"),
+    ("メロメロ", r"メロメロに なった|メロメロで|メロメロ だ|メロメロだ"),
+    ("もうどく", r"もうどくを うけた|もうどくに なった"),
+    ("どく", r"どくを うけた|どくに なった|どくの ダメージ|どくで ダメージ"),
+    ("まひ", r"まひして|まひで|からだが しびれて"),
+    ("やけど", r"やけどを おった|やけどの ダメージ|やけどで ダメージ"),
+    ("ねむり", r"ねむって しまった|ねむってしまった|ぐうぐう|ねむっている"),
+    ("こおり", r"こおりついた|こおって しまって|こおっている"),
+]
+MAJOR_CONDS = {"どく", "もうどく", "まひ", "やけど", "ねむり", "こおり"}     # 戦闘が終わっても残る（回復するまで）
+_COND_NAME = re.compile(rf"(?:(あいての|やせいの){_SP})?{NAME}(?:は|の){_SP}")
+
+
+def _cond_events(t):
+    """状態異常の文 → [{"type": "cond" | "cond_cured", "cond": 表示名, "side": "me" | "opp", "name", "species"}]"""
+    for kind, table in (("cond_cured", COND_CURED), ("cond", COND_SET)):
+        for label, pat in table:
+            k = re.search(pat, t)
+            if not k:
+                continue
+            # キーワードの直前の「(あいての|やせいの) 〜は」がかかる相手（「やせいの ピカチュウの せいでんき! リザードは まひして」は自分）
+            ms = list(_COND_NAME.finditer(t[:k.start()]))
+            m = ms[-1] if ms else None
+            if m is None and not re.search(r"あいての|やせいの", t[:k.start()]):
+                side = None            # だれの文か分からない（「わけも わからず じぶんを こうげきした!」だけ）。記録には使わない
+            else:
+                side = "opp" if (m.group(1) if m else True) else "me"
+            ev = {"type": kind, "cond": label, "side": side}
+            if m:
+                ev["name"] = m.group(2)
+                ev["species"] = names.species_id(m.group(2))
+            return [ev]
+    return []
+
+
 def parse(text):
     """文 → [{"type": ..., ...}]。何にも当たらなければ []"""
     t = normalize(text)
-    out = []
+    out = _cond_events(t)
     for kind, pat, roles in PATTERNS:
         m = re.search(pat, t)
         if not m:

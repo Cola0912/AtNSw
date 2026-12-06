@@ -877,6 +877,81 @@ class TestTrainee(unittest.TestCase):
         self.assertEqual(r.presses, ["UP", "LEFT", "DOWN", "A", "DOWN", "A", "A"])
         self.assertFalse(r._switch_to(ctx, "SPECIES_CHARMANDER"))          # 1戦1回まで
 
+    def test_same_species_twice(self):
+        """同じ種類が2匹（バタフリー Lv10 と Lv16）: 記録は uid で分け、レベル・技・進化は1匹だけ直す（2026-12-06）"""
+        from battle.brain import ensure_uids
+        party = ensure_uids([
+            {"species": "SPECIES_METAPOD", "level": 9, "moves": ["MOVE_TACKLE", "MOVE_STRING_SHOT", "MOVE_HARDEN"]},
+            {"species": "SPECIES_CHARMELEON", "level": 16, "moves": ["MOVE_EMBER"]},
+            {"species": "SPECIES_BUTTERFREE", "level": 16, "moves": ["MOVE_TACKLE", "MOVE_STRING_SHOT", "MOVE_SLEEP_POWDER"]}])
+        r, R = self._runner(party)
+        orig_save = R.save_party
+        R.save_party = lambda p_: None
+        self.addCleanup(lambda: setattr(R, "save_party", orig_save))
+        r.dry_run, r.member_hp_exact, r.move_use = False, {}, {}
+        r.pp = {"SPECIES_METAPOD": [11, 40, 30], "SPECIES_BUTTERFREE": [35, 40, 15]}
+        r.member_hp = {"SPECIES_METAPOD": 0.5, "SPECIES_BUTTERFREE": 1.0}
+        ctx = R.Ctx(in_battle="wild", mon={"species": "SPECIES_CATERPIE"}, active="SPECIES_METAPOD")
+        r._ctx = ctx
+        r._party_update("SPECIES_METAPOD", level=10)
+        ctx.evo_uid = "SPECIES_METAPOD"
+        r._party_evolve("SPECIES_METAPOD", "SPECIES_BUTTERFREE")
+        self.assertEqual([p_["uid"] for p_ in party], ["SPECIES_BUTTERFREE#2", "SPECIES_CHARMELEON", "SPECIES_BUTTERFREE"])
+        self.assertEqual(party[0]["moves"][-1], "MOVE_CONFUSION")             # 進化先が Lv10 で覚える技（技が3つなので問いなし）
+        self.assertEqual(r.pp["SPECIES_BUTTERFREE#2"], [11, 40, 30, 25])
+        self.assertEqual(r.pp["SPECIES_BUTTERFREE"], [35, 40, 15])           # もう1匹のバタフリーの PP は混ざらない
+        self.assertEqual(r.member_hp, {"SPECIES_BUTTERFREE#2": 0.5, "SPECIES_BUTTERFREE": 1.0})
+        self.assertEqual(ctx.active, "SPECIES_BUTTERFREE#2")
+        self.assertEqual(party[2]["level"], 16)
+        # 文の「バタフリーは レベル 11 に あがった」は、レベル 10 の方（場に出ている方）
+        self.assertEqual(r._resolve("SPECIES_BUTTERFREE", ctx, level=11), "SPECIES_BUTTERFREE#2")
+        ctx.active = None
+        self.assertEqual(r._resolve("SPECIES_BUTTERFREE", ctx, level=17), "SPECIES_BUTTERFREE")
+        self.assertEqual(r._battle_order(R.Ctx()), ["SPECIES_BUTTERFREE#2", "SPECIES_CHARMELEON", "SPECIES_BUTTERFREE"])
+
+    def test_stop_request(self):
+        party = [{"species": "SPECIES_CHARMELEON", "level": 16, "moves": ["MOVE_EMBER"]}]
+        r, R = self._runner(party)
+        p = R.stop_request_path(True)
+        p.unlink(missing_ok=True)
+        r.check_stop_request()                                           # 予約なし → そのまま
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text('{"reason": "テスト"}', encoding="utf-8")
+        with self.assertRaises(R.StopRequested) as cm:
+            r.check_stop_request()
+        self.assertIn("テスト", str(cm.exception))
+        self.assertFalse(p.exists())                                     # 止まったら予約は消える
+
+    def test_ensure_uids(self):
+        from battle.brain import ensure_uids, species_of
+        p = ensure_uids([{"species": "SPECIES_BUTTERFREE"}, {"species": "SPECIES_BUTTERFREE"}, {"species": "SPECIES_PIDGEY"}])
+        self.assertEqual([x["uid"] for x in p], ["SPECIES_BUTTERFREE", "SPECIES_BUTTERFREE#2", "SPECIES_PIDGEY"])
+        q = ensure_uids([p[1], p[0], p[2]])                              # 並べ替えても同じ1匹を指す
+        self.assertEqual([x["uid"] for x in q], ["SPECIES_BUTTERFREE#2", "SPECIES_BUTTERFREE", "SPECIES_PIDGEY"])
+        q = ensure_uids([{"species": "SPECIES_BUTTERFREE", "uid": "SPECIES_METAPOD"}])   # 種類と合わない uid は付け直す
+        self.assertEqual(q[0]["uid"], "SPECIES_BUTTERFREE")
+        self.assertEqual(species_of("SPECIES_BUTTERFREE#2"), "SPECIES_BUTTERFREE")
+
+    def test_conditions(self):
+        """状態異常・混乱・メロメロの記録（UI 用）"""
+        from recognition.text_events import parse
+        party = [{"species": "SPECIES_CHARMELEON", "level": 16, "moves": ["MOVE_EMBER"]}]
+        r, R = self._runner(party)
+        r.conds, r.opp_conds, r.status_bad = {}, [], False
+        ctx = R.Ctx(in_battle="wild", active="SPECIES_CHARMELEON")
+        for t in ("やせいの ピカチュウの せいでんき! リザードは まひして わざが でにくくなった!",
+                  "リザードは こんらんした!", "あいての ピカチュウは メロメロに なった!"):
+            for e in parse(t):
+                if e["type"] in ("cond", "cond_cured") and e.get("side"):
+                    r._cond_event(e, ctx)
+        self.assertEqual(r.conds, {"SPECIES_CHARMELEON": ["まひ", "こんらん"]})
+        self.assertEqual(r.opp_conds, ["メロメロ"])
+        self.assertTrue(r.status_bad)
+        r._clear_volatile()                                               # 戦闘が終わると混乱・メロメロは治る
+        self.assertEqual(r.conds, {"SPECIES_CHARMELEON": ["まひ"]})
+        self.assertEqual(r.opp_conds, [])
+        self.assertEqual([e["side"] for e in parse("わけも わからず じぶんを こうげきした!") if e["type"] == "cond"], [None])
+
     def test_guess_evolver_and_evolve(self):
         party = [{"species": "SPECIES_CATERPIE", "level": 7, "moves": ["MOVE_TACKLE"]},
                  {"species": "SPECIES_CHARMANDER", "level": 14, "moves": ["MOVE_EMBER"]}]

@@ -35,6 +35,8 @@ STALE_S, DISCONNECTED_S = 2.0, 10.0
 class Hub:
     def __init__(self):
         self.clients = set()
+        self.img_clients = set()     # 映像を送り込むクライアント（want_img）
+        self.img_busy = set()        # 画像を送っている途中のクライアント
         self.frame = None            # 最後の frame（gba_jpeg は別に持つ）
         self.gba_jpeg = None
         self.gba_t = 0.0
@@ -66,6 +68,11 @@ class Hub:
             if self.stopped and m.get("state", {}).get("system") != "STOPPED":
                 self.stopped = None      # 起動し直した
             self.broadcast({"type": "frame", "frame": m, "has_image": bool(jpg)})
+        elif t == "image":
+            jpg = m.get("gba_jpeg")
+            if jpg:
+                self.gba_jpeg, self.gba_t = jpg, m.get("t", time.time())
+                self.push_image()
         elif t == "log":
             if self.logs and self.logs[-1]["text"] == m["text"] and self.logs[-1]["cat"] == m["cat"]:
                 self.logs[-1]["count"] = self.logs[-1].get("count", 1) + 1     # 同じログは集約
@@ -98,6 +105,21 @@ class Hub:
                 continue
             # 送信待ちで受信を止めない（遅いクライアントの分は捨てる）
             asyncio.ensure_future(_safe_send(ws, s))
+
+    def push_image(self):
+        """映像を求めたクライアント（ブラウザーで見ているとき・詳細表示）へ、JPEG をそのまま送る（取りに来るのを待たない）"""
+        if not self.img_clients:
+            return
+        import base64
+        b = base64.b64decode(self.gba_jpeg)
+        for ws in list(self.img_clients):
+            if ws.closed:
+                self.img_clients.discard(ws)
+                continue
+            if ws in self.img_busy:
+                continue               # 前の画像をまだ送っている（遅い回線）。この1枚は飛ばす
+            self.img_busy.add(ws)
+            asyncio.ensure_future(_safe_send_bytes(ws, b, self.img_busy))
 
     def link(self):
         age = time.time() - self.last_rx if self.last_rx else None
@@ -169,6 +191,15 @@ class Hub:
         self.frame, self.battle, self.stopped = d.get("frame"), d.get("battle"), d.get("stopped")
         self.logs.extend(d.get("logs") or [])
         self.last_rx = d.get("last_rx") or 0.0
+
+
+async def _safe_send_bytes(ws, b, busy):
+    try:
+        await asyncio.wait_for(ws.send_bytes(b), timeout=1.0)
+    except Exception:
+        pass
+    finally:
+        busy.discard(ws)
 
 
 async def _safe_send(ws, s):
@@ -260,7 +291,18 @@ def make_app(hub, token=None):
         async for msg in ws:
             if msg.type == WSMsgType.ERROR:
                 break
+            if msg.type == WSMsgType.TEXT:
+                # ブラウザーからは「映像が要るか」だけを受け取る（入力などは受け付けない）
+                try:
+                    want = json.loads(msg.data).get("want_img")
+                except (ValueError, AttributeError):
+                    continue
+                if want:
+                    hub.img_clients.add(ws)
+                else:
+                    hub.img_clients.discard(ws)
         hub.clients.discard(ws)
+        hub.img_clients.discard(ws)
         return ws
 
     async def gba(_):

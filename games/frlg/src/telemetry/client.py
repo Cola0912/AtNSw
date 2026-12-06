@@ -19,7 +19,8 @@ from collections import deque
 
 PORT = 47811
 STATE_HZ = 10.0
-IMAGE_HZ = 5.0
+IMAGE_HZ = 5.0                 # 認識のついでに送る画像（下の画像専用スレッドが動いていなければ）
+PUMP_HZ = 15.0                 # 画像専用スレッド（start_image_pump）で送る画像
 MAX_DGRAM = 60000
 
 
@@ -63,6 +64,7 @@ class Telemetry:
         self.last_gba = None
         self.sent = 0
         self.dropped = 0
+        self.pump = None                          # 画像専用スレッド
         self.send_ms = 0.0
 
     # ---------- 送信 ----------
@@ -106,11 +108,44 @@ class Telemetry:
         self._last_state = now
         out = dict(msg)
         out["state"] = self.state
-        if gba is not None and now - self._last_image >= 1.0 / IMAGE_HZ:
+        if gba is not None and self.pump is None and now - self._last_image >= 1.0 / IMAGE_HZ:
             self._last_image = now
             out["gba_jpeg"] = _jpeg_b64(gba)
         out["perf"] = {"send_ms": round(self.send_ms, 3), "sent": self.sent, "dropped": self.dropped}
         self._send(out)
+
+    def image(self, gba):
+        """GBA 画面の画像だけを送る（デバッグ表示の映像用）"""
+        jpg = _jpeg_b64(gba)
+        if jpg:
+            self._send({"type": "image", "t": time.time(), "gba_jpeg": jpg})
+
+    def start_image_pump(self, grab, hz=PUMP_HZ):
+        """認識とは別のスレッドで、grab()（最新の GBA 画面を返す）を hz 回/秒 送る。
+        カメラの読み込みは Capture のスレッドが続けていて、最新の画像の写しを取るだけなので、認識の入力には触らない"""
+        import threading
+        if self.sock is None or self.pump is not None:
+            return
+        stop = threading.Event()
+
+        def loop():
+            while not stop.is_set():
+                t0 = time.monotonic()
+                try:
+                    g = grab()
+                    if g is not None:
+                        self.image(g)
+                except Exception:
+                    pass
+                stop.wait(max(0.0, 1.0 / hz - (time.monotonic() - t0)))
+        th = threading.Thread(target=loop, daemon=True, name="telemetry-image")
+        self.pump = (th, stop)
+        th.start()
+
+    def stop_image_pump(self):
+        if self.pump:
+            self.pump[1].set()
+            self.pump = None
 
     def log(self, text, cat=None):
         cat = cat or classify_log(text)

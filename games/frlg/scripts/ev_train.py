@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common.paths import DATA, LOGS  # noqa: E402
 from controller.pad import DryRunPad, RealPad  # noqa: E402
 from controller.runner import Runner, Stop  # noqa: E402
+from battle.brain import species_of, uid_of  # noqa: E402
 from collect_items import state_at  # noqa: E402
 from navigation.gamestate import GameState  # noqa: E402
 from navigation.world import World  # noqa: E402
@@ -82,6 +83,8 @@ def main(argv=None):
                     help="始める前に手持ち画面を読み、順番・レベル・HP を確かめる（実機のみ。party.json も画面に合わせる）")
     ap.add_argument("--allow-evolve", action="store_true", help="戦闘後の進化を許す（A で送る）。既定は B でキャンセル")
     ap.add_argument("--no-pc", action="store_true", help="手持ちが満杯になっても PC へあずけに行かず、止まる")
+    ap.add_argument("--pc-first", action="store_true",
+                    help="始める前に、手持ちの「PC にあずける候補」（記録の note）を PC にあずけに行く（実機）")
     ap.add_argument("--pc-at", default="MAP_PEWTER_CITY_POKEMON_CENTER_1F,11,2",
                     help="あずけに使う PC の前のマス（上を向いて A で PC）。既定はニビのポケモンセンター")
     ap.add_argument("--start", help="仮想ゲームの開始位置 MAP,x,y,向き")
@@ -184,7 +187,7 @@ def main(argv=None):
 
     def pc_visit():
         """手持ちの「PC にあずける候補」を PC であずけ、回復してから稼ぎに戻る（実機のみ）"""
-        reason = need_pc[0]
+        reason = need_pc[0] if need_pc else "開始時の指示（--pc-first）"
         if not a.real or a.no_pc:
             raise Stop(reason)
         from party_tool import PartyTool, reconcile, save_screen
@@ -228,7 +231,7 @@ def main(argv=None):
                         m_ = party.pop(slot)
                         box.append({**m_, "box": 1, "deposited_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                                     "note": (m_.get("note", "") + " / PC（ボックス1）にあずけた").strip(" /")})
-                        runner.member_hp.pop(sp_, None) if not any(p_["species"] == sp_ for p_ in party) else None
+                        runner.member_hp.pop(uid_of(m_), None)
                 save_party(party)
                 box_path.write_text(json.dumps(box, ensure_ascii=False, indent=1), encoding="utf-8")
             runner.wait_field(Ctx(), prior=[goal[0]], expect=goal)
@@ -336,7 +339,7 @@ def main(argv=None):
         seen = (mon or {}).get("seen")
         main = runner.main_species or a.main          # 進化したら種類が変わる（ヒトカゲ → リザード）
         # 戦闘中に進化すると、場に出た記録は進化前の名前のまま（2026-12-06 ヒトカゲがリザードになった戦闘で取りこぼした）
-        if seen and not (main_line | {main}) & set(seen):
+        if seen and not (main_line | {main}) & {species_of(x) for x in seen}:
             log(f"  倒した: {species}（{main} は場に出ていないので努力値は入らない。場に出たのは {seen}）")
             return
         add_ev(tally, yields.get(species, {}))
@@ -396,6 +399,12 @@ def main(argv=None):
         runner.tm.set(goal=f"{mode} {a.mode} {a.map}", target=a.target, main=a.main, train_on=sorted(train_on),
                       catch=catch + sorted(catch_many), next_action="稼ぎ（草むらで旋回して野生を待つ）",
                       script="ev_train", camera=a.cam if hasattr(a, "cam") else None, port="COM4" if a.real else None)
+        if a.real:
+            # デバッグ表示の映像は、認識とは別のスレッドで毎秒15枚送る（認識のついでだと戦闘中などに間が空く）
+            from recognition.localize import to_gba
+            runner.tm.start_image_pump(lambda: to_gba(src.frame()))
+    if a.real:
+        runner.start_text_thread(15.0)       # 文の見張りを毎秒15回（主の処理の合間だけだと文が途中で切れる）
     if a.real and not a.no_dataset:
         from telemetry.dump import Collector
         runner.dataset = Collector()
@@ -446,13 +455,17 @@ def main(argv=None):
             save_party(party)
             for n_ in notes:
                 log(f"  手持ちの記録: {n_}")
-            for s_ in screen["slots"]:
-                if s_.get("present") and s_.get("species") and s_.get("hp_frac") is not None:
-                    runner.member_hp.setdefault(s_["species"], s_["hp_frac"])
+            # reconcile の結果は画面の並び（いる枠だけ）と同じ順
+            for s_, p_ in zip([s_ for s_ in screen["slots"] if s_.get("present")], party):
+                if s_.get("hp_frac") is not None:
+                    runner.member_hp.setdefault(uid_of(p_), s_["hp_frac"])
             log("手持ち（画面）: " + ", ".join(f"{s_['name']} Lv{s_['level']} HP {s_['hp_frac']:.0%}"
                                                for s_ in screen["slots"] if s_.get("present")))
             tool.close_party()
             runner.wait_field(Ctx(), prior=[where], expect=runner.pos)
+        if a.pc_first and a.real and not a.no_pc:
+            log("最初に PC へ「あずける候補」をあずけに行く（--pc-first）")
+            pc_visit()
         if a.heal_first:
             log("最初に回復する（HPが分からないため）")
             runner.heal(gs)
