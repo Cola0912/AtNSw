@@ -820,5 +820,70 @@ class TestViewer(unittest.TestCase):
         self.assertTrue(main(selftest=True))
 
 
+
+# ---------------- ゲーム状態の統合管理 ----------------
+class TestGameState(unittest.TestCase):
+    def _records(self, tmp):
+        party = [
+            {"species": "SPECIES_CATERPIE", "level": 12, "gender": "M", "moves": ["MOVE_TACKLE"], "pp": [20],
+             "hp_frac_seen": 1.0, "screen_seen_at": "2026-12-06T15:50:55"},
+            {"species": "SPECIES_PIKACHU", "level": 3, "gender": "F", "moves": ["MOVE_GROWL"], "pp": [40]},
+            {"species": "SPECIES_PIKACHU", "level": 5, "gender": "M", "moves": ["MOVE_THUNDER_SHOCK"], "pp": [30]},
+        ]
+        (tmp / "party.json").write_text(json.dumps(party), encoding="utf-8")
+        (tmp / "tally.json").write_text(json.dumps({"mon": "SPECIES_CATERPIE", "ev": {"Speed": 3}, "balls": 6}),
+                                        encoding="utf-8")
+        return tmp / "party.json", tmp / "tally.json", tmp / "none.json"
+
+    def test_records_are_estimates(self):
+        import tempfile
+        from state.game_state import GameState, ESTIMATED
+        with tempfile.TemporaryDirectory() as d:
+            st = GameState.from_records(*self._records(Path(d)))
+        self.assertEqual(len(st.party), 3)
+        # 手元の記録から読んだ値は、画面で確かめた時刻があっても推定
+        self.assertEqual(st.party[0].level.status, ESTIMATED)
+        self.assertIn("画面", st.party[0].level.source)
+        self.assertEqual(st.balls.value, 6)
+        self.assertEqual(st.balls.at, "")             # 時刻の分からない推定に今の時刻を入れない
+        self.assertEqual(st.party[0].evs.value, {"Speed": 3})
+        # 位置の記録が無い・HP を画面で見ていないものは不明として挙がる
+        self.assertIn("position", st.unknowns())
+        self.assertIn("party.1.hp_frac", st.unknowns())
+
+    def test_party_screen_confirms_and_keeps_moves(self):
+        import tempfile
+        from state.game_state import GameState, CONFIRMED
+        with tempfile.TemporaryDirectory() as d:
+            st = GameState.from_records(*self._records(Path(d)))
+        screen = {"slots": [
+            {"present": True, "species": "SPECIES_PIKACHU", "level": 5, "gender": "M", "hp_frac": 0.5},
+            {"present": True, "species": "SPECIES_CATERPIE", "level": 13, "gender": "M", "hp_frac": 1.0},
+            {"present": True, "species": "SPECIES_PIKACHU", "level": 3, "gender": "F", "hp_frac": 1.0},
+            {"present": False},
+        ]}
+        st.observe_party_screen(screen, at="2026-12-06T16:00:00")
+        self.assertEqual([m.species.value for m in st.party],
+                         ["SPECIES_PIKACHU", "SPECIES_CATERPIE", "SPECIES_PIKACHU"])
+        # 同じ種類でも性別で正しい個体の技を引き継ぐ
+        self.assertEqual(st.party[0].moves.value, ["MOVE_THUNDER_SHOCK"])
+        self.assertEqual(st.party[2].moves.value, ["MOVE_GROWL"])
+        self.assertEqual(st.party[1].level.value, 13)
+        self.assertEqual(st.party[1].level.status, CONFIRMED)
+        self.assertTrue(st.party[0].hp_frac.fresh(60, now="2026-12-06T16:00:30"))
+        self.assertFalse(st.party[0].hp_frac.fresh(60, now="2026-12-06T16:05:00"))
+
+    def test_roundtrip_and_set(self):
+        import tempfile
+        from state.game_state import GameState, confirmed
+        with tempfile.TemporaryDirectory() as d:
+            st = GameState.from_records(*self._records(Path(d)))
+            st.set("party.1.hp_frac", confirmed(0.25, "screen:battle", "2026-12-06T16:01:00"))
+            st.save(Path(d) / "state.json")
+            st2 = GameState.load(Path(d) / "state.json")
+        self.assertEqual(st2.to_dict(), st.to_dict())
+        self.assertEqual(st2.get("party.1.hp_frac").value, 0.25)
+        self.assertIn("ボール: 6", st2.summary())
+
 if __name__ == "__main__":
     unittest.main()
