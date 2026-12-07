@@ -2,7 +2,7 @@
  *
  *  コアの部品（PABotBase2Device・CommandQueue・Keepalive）は通信タスクだけが触る。
  *  通信タスクは 100ms ごとに状態の写し（UiSnapshot）を置き、ボタンの出来事を UI に渡す。
- *  UI タスクは写しを読んで描き、緊急停止の解除などの頼みごとを旗で返す。
+ *  UI タスクは写しを読んで描き、緊急停止の解除・スリープ防止のモードと間隔の変更などの頼みごとを返す。
  *  緊急停止（C を押した瞬間）は通信タスクがその場で行い、UI を待たない。
  */
 #ifndef AutoNSW_Esp32_UiBridge_H
@@ -15,6 +15,7 @@
 #include "autonsw_ext_protocol.h"
 #include "buttons.h"
 #include "keepalive.h"
+#include "ui_settings.h"
 
 namespace AutoNSW{
 
@@ -53,8 +54,17 @@ struct UiSnapshot{
 
     //  スリープ防止
     KeepaliveStatus keepalive{};
+    uint32_t keepalive_interval_ms = 0;
 
     uint32_t firmware_version = 0;
+};
+
+//  スリープ防止の変更の頼み（設定メニューから）。ALWAYS は利用者が確認の画面で選んだときだけ頼む。
+struct KeepaliveRequest{
+    bool set_mode = false;
+    KeepaliveMode mode = KeepaliveMode::OFF;
+    bool set_interval = false;
+    uint32_t interval_ms = 0;
 };
 
 class UiBridge{
@@ -73,6 +83,15 @@ public:
         }
     }
     bool take_clear_stop_request(){ return m_clear_stop.exchange(false); }
+    bool take_keepalive_request(KeepaliveRequest& out){
+        std::lock_guard<std::mutex> lg(m_lock);
+        if (!m_keepalive_request.set_mode && !m_keepalive_request.set_interval){
+            return false;
+        }
+        out = m_keepalive_request;
+        m_keepalive_request = KeepaliveRequest();
+        return true;
+    }
 
     //  ---- UI タスク ----
     UiSnapshot snapshot() const{
@@ -90,6 +109,26 @@ public:
         return true;
     }
     void request_clear_stop(){ m_clear_stop.store(true); }
+    void request_keepalive_mode(KeepaliveMode mode){
+        std::lock_guard<std::mutex> lg(m_lock);
+        m_keepalive_request.set_mode = true;
+        m_keepalive_request.mode = mode;
+    }
+    void request_keepalive_interval(uint32_t ms){
+        std::lock_guard<std::mutex> lg(m_lock);
+        m_keepalive_request.set_interval = true;
+        m_keepalive_request.interval_ms = ms;
+    }
+
+    //  起動のときに NVS から読んだ設定（main.cpp が UI を起こす前に置く）
+    void set_initial_settings(const UiSettings& s){
+        std::lock_guard<std::mutex> lg(m_lock);
+        m_initial_settings = s;
+    }
+    UiSettings initial_settings() const{
+        std::lock_guard<std::mutex> lg(m_lock);
+        return m_initial_settings;
+    }
 
     //  UI の準備（フォントの字を揃える）が済んだ。済むまで Bluetooth を始めない（main.cpp）。
     void set_ui_ready(){ m_ui_ready.store(true); }
@@ -104,6 +143,8 @@ private:
     size_t m_event_head = 0;
     size_t m_event_count = 0;
     std::atomic<bool> m_clear_stop{false};
+    KeepaliveRequest m_keepalive_request;
+    UiSettings m_initial_settings;
     std::atomic<bool> m_ui_ready{false};
 };
 

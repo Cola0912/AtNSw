@@ -7,7 +7,8 @@
  *  タスク:
  *    pabb2_comm  コア 1・高い優先度。通信層の送受信と device.process()。
  *    btstack     コア 0。Bluetooth（bt_ns1_backend.cpp）。
- *  予定: UI（LCD・ボタン、コア 1、低い優先度）、音。
+ *    ui          コア 1・低い優先度。LCD とボタン（ui_task.cpp）。
+ *  予定: 音。
  */
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -23,6 +24,7 @@
 #include "ui_bridge.h"
 #include "ui_task.h"
 #include "pabb2_device.h"
+#include "settings_store.h"
 #include "uart_stream.h"
 
 using namespace PokemonAutomation;
@@ -106,6 +108,7 @@ void publish_snapshot(PABotBase2Device& device, WallClock now){
     s.finished = q.finished_count();
     s.dropped = q.dropped_count();
     s.keepalive = device.keepalive().status(now);
+    s.keepalive_interval_ms = device.keepalive().settings().interval_ms;
     g_ui.publish(s);
 }
 
@@ -126,6 +129,20 @@ void comm_task(void*){
         if (g_ui.take_clear_stop_request() && device.command_queue().stopped()){
             device.command_queue().clear_stop();
             ESP_LOGI(TAG, "emergency stop cleared (LCD)");
+        }
+        KeepaliveRequest kr;
+        if (g_ui.take_keepalive_request(kr)){
+            Keepalive& k = device.keepalive();
+            if (kr.set_interval){
+                KeepaliveSettings ks = k.settings();
+                ks.interval_ms = kr.interval_ms;
+                k.set_settings(ks, now);
+            }
+            if (kr.set_mode){
+                //  LCD の設定メニューは利用者の明示の操作（ALWAYS は確認の画面を経ている）。乱数調整のロック中は変わらない。
+                k.set_mode(kr.mode, true, now);
+            }
+            ESP_LOGI(TAG, "keepalive request mode=%d interval=%u", kr.set_mode ? (int)kr.mode : -1, (unsigned)kr.interval_ms);
         }
         device.process(now);
         int64_t t = esp_timer_get_time();
@@ -154,6 +171,13 @@ extern "C" void app_main(void){
     }
     ESP_LOGI(TAG, "uart ok");
     setup_buttons();
+    //  設定メニューで保存した値（無ければ既定値）。スリープ防止の間隔は通信タスクが最初に入れる。
+    UiSettings settings;
+    if (settings_store_init()){
+        settings_store_load(settings);
+    }
+    g_ui.set_initial_settings(settings);
+    g_ui.request_keepalive_interval(settings.keepalive_interval_ms);
     //  先に UI を起こし、フォントの字を揃え終わるのを待ってから Bluetooth を始める
     //  （揃える間はフラッシュを多く読み、もう一方のコアを遅らせるため。ui_task.cpp）。
     start_ui_task(g_ui);

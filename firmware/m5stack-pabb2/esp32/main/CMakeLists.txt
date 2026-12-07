@@ -8,6 +8,7 @@ idf_component_register(
         "uart_stream.cpp"
         "bt_ns1_backend.cpp"
         "ui_task.cpp"
+        "settings_store.cpp"
         "${PA_ROOT}/Common/CRC32/pabb_CRC32.c"
         "${PA_ROOT}/Common/ControllerStates/NintendoSwitch_OemController_State.cpp"
         "${PA_ROOT}/Common/PABotBase2/ReliableConnectionLayer/PABotBase2_PacketParser.cpp"
@@ -19,6 +20,7 @@ idf_component_register(
         "${FW_ROOT}/src/core/keepalive.cpp"
         "${FW_ROOT}/src/core/ns1_pro_protocol.cpp"
         "${FW_ROOT}/src/core/u8g2_subset.cpp"
+        "${FW_ROOT}/src/core/ui_settings.cpp"
     INCLUDE_DIRS
         "."
         "${PA_ROOT}"

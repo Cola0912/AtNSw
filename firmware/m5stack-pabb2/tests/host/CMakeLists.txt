@@ -24,6 +24,7 @@ set(CORE_SOURCES
     ${FW_ROOT}/src/core/keepalive.cpp
     ${FW_ROOT}/src/core/ns1_pro_protocol.cpp
     ${FW_ROOT}/src/core/u8g2_subset.cpp
+    ${FW_ROOT}/src/core/ui_settings.cpp
 )
 
 add_library(pabb2_core STATIC ${PA_SOURCES} ${CORE_SOURCES})
@@ -66,6 +67,12 @@ add_executable(test_keepalive test_keepalive.cpp)
 target_link_libraries(test_keepalive PRIVATE pabb2_core)
 if(MINGW)
     target_link_options(test_keepalive PRIVATE -static)
+endif()
+
+add_executable(test_ui_settings test_ui_settings.cpp)
+target_link_libraries(test_ui_settings PRIVATE pabb2_core)
+if(MINGW)
+    target_link_options(test_ui_settings PRIVATE -static)
 endif()
 
 add_executable(test_u8g2_subset test_u8g2_subset.cpp)

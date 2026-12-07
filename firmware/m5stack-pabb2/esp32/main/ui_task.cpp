@@ -9,6 +9,8 @@
 #include "esp_heap_caps.h"
 
 #include "display_power.h"
+#include "settings_store.h"
+#include "ui_settings.h"
 #include "u8g2_subset.h"
 #include "lcd_m5stack_gray.hpp"
 #include "ui_task.h"
@@ -32,6 +34,7 @@ constexpr uint16_t C_BAD      = 0xF8A2;     //  赤
 constexpr uint16_t C_INFO     = 0x5DDF;     //  水色
 constexpr uint16_t C_MUTED    = 0x6B4D;
 constexpr uint16_t C_STOP_BG  = 0xA000;     //  緊急停止の帯
+constexpr uint16_t C_SELECT   = 0x2251;     //  設定メニューで選んでいる行
 
 //  ---- 配置（320×240） ----
 constexpr int W = 320;
@@ -43,8 +46,19 @@ constexpr int LINE_H = 26;
 constexpr int LINES = 7;                    //  32 + 7×26 = 214
 constexpr int LABEL_W = 104;
 
-enum Page : int{ PAGE_STATUS, PAGE_SWITCH, PAGE_KEEPALIVE, PAGE_DEVICE, PAGE_COUNT };
-const char* const PAGE_TITLES[PAGE_COUNT] = { "状態", "Switch との接続", "スリープ防止", "本体" };
+enum Page : int{ PAGE_STATUS, PAGE_SWITCH, PAGE_KEEPALIVE, PAGE_DEVICE, PAGE_SETTINGS, PAGE_COUNT };
+const char* const PAGE_TITLES[PAGE_COUNT] = { "状態", "Switch との接続", "スリープ防止", "本体", "設定" };
+static_assert(UiSettingsOptions::START_PAGE_COUNT <= PAGE_SETTINGS, "設定のページからは始めない");
+
+//  設定メニューの項目（7 行にちょうど収める）
+enum MenuItem : int{ ITEM_KA_MODE, ITEM_KA_INTERVAL, ITEM_BRIGHTNESS, ITEM_DIM, ITEM_OFF, ITEM_START_PAGE, ITEM_DONE, ITEM_COUNT };
+const char* const ITEM_LABELS[ITEM_COUNT] = { "スリープ防止", "防止の間隔", "画面の明るさ", "暗くするまで", "消すまで", "最初のページ", "" };
+
+constexpr auto EDIT_TIMEOUT = std::chrono::milliseconds(60000);     //  操作がなければ設定の変更を終える（保存する）
+constexpr auto CONFIRM_TIMEOUT = std::chrono::milliseconds(10000);
+constexpr auto KEEPALIVE_OVERRIDE = std::chrono::milliseconds(1000);    //  頼んだ値が写しに載るまで、頼んだ値を出す
+
+enum class Confirm : uint8_t{ NONE, CLEAR_STOP, ALWAYS };
 
 const char* const BT_STATE_TEXT[] = {
     "使わない", "起動中", "ペアリング待ち", "再接続中", "初期化中", "操作できる", "Switch が切断",
@@ -62,6 +76,16 @@ const char* keepalive_mode_text(KeepaliveMode m){
     case KeepaliveMode::AUTO:     return "AUTO";
     case KeepaliveMode::ALWAYS:   return "ALWAYS";
     case KeepaliveMode::RNG_LOCK: return "乱数調整ロック";
+    }
+    return "?";
+}
+
+const char* menu_mode_text(KeepaliveMode m){
+    switch (m){
+    case KeepaliveMode::OFF:      return "OFF";
+    case KeepaliveMode::AUTO:     return "AUTO（PC の許可で）";
+    case KeepaliveMode::ALWAYS:   return "ALWAYS・再起動でOFF";
+    case KeepaliveMode::RNG_LOCK: return "乱数調整ロック中";
     }
     return "?";
 }
@@ -88,6 +112,21 @@ std::string duration_text(int64_t ms){
         return fmt("%d分%02d秒", (int)(s / 60), (int)(s % 60));
     }
     return fmt("%d時間%02d分", (int)(s / 3600), (int)(s / 60 % 60));
+}
+
+//  設定メニューの時間（0 は「しない」）
+std::string option_duration_text(uint32_t ms){
+    if (ms == 0){
+        return "しない";
+    }
+    if (ms % 60000 == 0){
+        return fmt("%u分", (unsigned)(ms / 60000));
+    }
+    return fmt("%u秒", (unsigned)(ms / 1000));
+}
+
+std::string brightness_text(uint8_t v){
+    return fmt("%u%%", (unsigned)((v * 100 + 127) / 255));
 }
 
 std::string mac_text(const uint8_t m[6]){
@@ -124,6 +163,8 @@ public:
     {}
 
     void run(){
+        m_settings = m_saved = m_bridge.initial_settings();
+        apply_display_settings(current_time());
         m_lcd.init();
         m_lcd.setBrightness(m_power.target_brightness());
         m_lcd.fillScreen(C_BG);
@@ -184,6 +225,10 @@ private:
         use_text(keepalive_mode_text(KeepaliveMode::RNG_LOCK));
         use_text("（1P）（2P）（3P）（4P）");
         use_text("緊急停止を解除しました解除をやめました確認");
+        for (const char* t : ITEM_LABELS){ use_text(t); }
+        for (int m = 0; m <= (int)KeepaliveMode::RNG_LOCK; m++){ use_text(menu_mode_text((KeepaliveMode)m)); }
+        use_text("しない分秒%—");
+        use_text("設定を保存しました保存できませんでした設定を終えましたALWAYS にしましたALWAYS をやめました");
         UiSnapshot s;
         WallClock now = current_time();
         for (int variant = 0; variant < 4; variant++){
@@ -212,10 +257,16 @@ private:
                 render(s, now);
             }
             render_confirm(s);
+            render_confirm_always(s);
+            m_page = PAGE_SETTINGS;
+            m_editing = true;
+            m_cursor = variant == 0 ? ITEM_KA_MODE : ITEM_DONE;
+            render(s, now);
+            m_editing = false;
         }
         s.ms_since_pc = -1;
         render(s, now);
-        m_page = PAGE_STATUS;
+        m_page = m_settings.start_page < PAGE_COUNT ? (int)m_settings.start_page : (int)PAGE_STATUS;
         m_dry_run = false;
         invalidate();
     }
@@ -248,42 +299,171 @@ private:
             return;
         }
 
-        if (m_confirm_clear){
-            if (e.button == PhysicalButton::A && e.event == ButtonEvent::SHORT){
-                m_bridge.request_clear_stop();
-                m_toast = "緊急停止を解除しました";
-            }else if (e.event == ButtonEvent::SHORT){
-                m_toast = "解除をやめました";
-            }else{
+        if (m_editing){
+            m_edit_until = now + EDIT_TIMEOUT;
+        }
+
+        if (m_confirm != Confirm::NONE){
+            if (e.event != ButtonEvent::SHORT){
                 return;
             }
-            m_toast_until = now + std::chrono::milliseconds(2000);
-            m_confirm_clear = false;
+            bool yes = e.button == PhysicalButton::A;
+            if (m_confirm == Confirm::CLEAR_STOP){
+                if (yes){
+                    m_bridge.request_clear_stop();
+                }
+                show_toast(yes ? "緊急停止を解除しました" : "解除をやめました", now);
+            }else{
+                if (yes){
+                    set_keepalive_mode(KeepaliveMode::ALWAYS, now);
+                }
+                show_toast(yes ? "ALWAYS にしました" : "ALWAYS をやめました", now);
+            }
+            m_confirm = Confirm::NONE;
             invalidate();
             return;
         }
 
-        switch (e.button){
-        case PhysicalButton::A:
-            if (e.event == ButtonEvent::SHORT){
-                m_page = (m_page + 1) % PAGE_COUNT;
-                invalidate();
-            }
-            break;
-        case PhysicalButton::B:
-            if (e.event == ButtonEvent::SHORT){
-                m_page = (m_page + PAGE_COUNT - 1) % PAGE_COUNT;
-                invalidate();
-            }
-            break;
-        case PhysicalButton::C:
+        //  緊急停止中の C 長押し: 解除の確認（設定の変更中でも）
+        if (e.button == PhysicalButton::C){
             if (e.event == ButtonEvent::LONG && e.stopped_at_press){
-                m_confirm_clear = true;
-                m_confirm_until = now + std::chrono::milliseconds(10000);
+                m_confirm = Confirm::CLEAR_STOP;
+                m_confirm_until = now + CONFIRM_TIMEOUT;
                 invalidate();
             }
+            return;
+        }
+
+        if (m_editing){
+            on_edit_button(e, now);
+            return;
+        }
+        if (e.event != ButtonEvent::SHORT){
+            return;
+        }
+        if (e.button == PhysicalButton::A){
+            m_page = (m_page + 1) % PAGE_COUNT;
+            invalidate();
+        }else if (m_page == PAGE_SETTINGS){
+            start_edit(now);
+        }else{
+            m_page = (m_page + PAGE_COUNT - 1) % PAGE_COUNT;
+            invalidate();
+        }
+    }
+
+    //  ---- 設定メニュー ----
+    //  A 短押し: 次の項目  A 長押し: 終わる  B 短押し: 値を変える（「終わる」の行では終わる）  C: 緊急停止（いつも）
+    void on_edit_button(const UiButtonEvent& e, WallClock now){
+        if (e.button == PhysicalButton::A){
+            if (e.event == ButtonEvent::SHORT){
+                m_cursor = (m_cursor + 1) % ITEM_COUNT;
+                m_dirty = true;
+            }else if (e.event == ButtonEvent::LONG){
+                finish_edit(now);
+            }
+            return;
+        }
+        if (e.button != PhysicalButton::B || e.event != ButtonEvent::SHORT){
+            return;
+        }
+        namespace O = UiSettingsOptions;
+        switch (m_cursor){
+        case ITEM_KA_MODE:{
+            KeepaliveMode cur = shown_mode(now);
+            if (cur == KeepaliveMode::RNG_LOCK){
+                return;     //  乱数調整のロックは PC が外す
+            }
+            KeepaliveMode next = cur == KeepaliveMode::OFF ? KeepaliveMode::AUTO
+                : cur == KeepaliveMode::AUTO ? KeepaliveMode::ALWAYS : KeepaliveMode::OFF;
+            if (next == KeepaliveMode::ALWAYS){
+                //  PC がなくても入力を出すので、確認の画面で明示的に選ばせる
+                m_confirm = Confirm::ALWAYS;
+                m_confirm_until = now + CONFIRM_TIMEOUT;
+                invalidate();
+                return;
+            }
+            set_keepalive_mode(next, now);
             break;
         }
+        case ITEM_KA_INTERVAL:{
+            uint32_t v = next_option(O::KEEPALIVE_INTERVAL_MS, shown_interval(now));
+            m_settings.keepalive_interval_ms = v;
+            m_bridge.request_keepalive_interval(v);
+            override_keepalive(shown_mode(now), v, now);
+            break;
+        }
+        case ITEM_BRIGHTNESS:
+            m_settings.brightness = (uint8_t)next_option(O::BRIGHTNESS, m_settings.brightness);
+            apply_display_settings(now);
+            break;
+        case ITEM_DIM:
+            m_settings.dim_after_ms = next_option(O::DIM_AFTER_MS, m_settings.dim_after_ms);
+            apply_display_settings(now);
+            break;
+        case ITEM_OFF:
+            m_settings.off_after_ms = next_option(O::OFF_AFTER_MS, m_settings.off_after_ms);
+            apply_display_settings(now);
+            break;
+        case ITEM_START_PAGE:
+            m_settings.start_page = (uint8_t)((m_settings.start_page + 1) % O::START_PAGE_COUNT);
+            break;
+        case ITEM_DONE:
+            finish_edit(now);
+            return;
+        }
+        m_dirty = true;
+    }
+
+    void start_edit(WallClock now){
+        m_editing = true;
+        m_cursor = ITEM_KA_MODE;
+        m_edit_until = now + EDIT_TIMEOUT;
+        invalidate();
+    }
+
+    //  変わった値を NVS に保存する（スリープ防止のモードは保存しない。起動時は OFF）
+    void finish_edit(WallClock now){
+        m_editing = false;
+        if (m_settings != m_saved){
+            bool ok = settings_store_save(m_settings);
+            if (ok){
+                m_saved = m_settings;
+            }
+            show_toast(ok ? "設定を保存しました" : "保存できませんでした", now);
+        }else{
+            show_toast("設定を終えました", now);
+        }
+        invalidate();
+    }
+
+    void apply_display_settings(WallClock now){
+        DisplayPowerSettings ps = m_power.settings();
+        ps.brightness = m_settings.brightness;
+        ps.dim_after_ms = m_settings.dim_after_ms;
+        ps.off_after_ms = m_settings.off_after_ms;
+        m_power.set_settings(ps, now);
+    }
+
+    void set_keepalive_mode(KeepaliveMode mode, WallClock now){
+        m_bridge.request_keepalive_mode(mode);
+        override_keepalive(mode, shown_interval(now), now);
+    }
+    void override_keepalive(KeepaliveMode mode, uint32_t interval_ms, WallClock now){
+        m_ka_mode_shown = mode;
+        m_ka_interval_shown = interval_ms;
+        m_ka_override_until = now + KEEPALIVE_OVERRIDE;
+    }
+    KeepaliveMode shown_mode(WallClock now) const{
+        return now < m_ka_override_until ? m_ka_mode_shown : m_snap.keepalive.mode;
+    }
+    uint32_t shown_interval(WallClock now) const{
+        return now < m_ka_override_until ? m_ka_interval_shown : m_snap.keepalive_interval_ms;
+    }
+
+    void show_toast(const char* text, WallClock now){
+        m_toast = text;
+        m_toast_until = now + std::chrono::milliseconds(2000);
     }
 
     //  ---- 描画の部品 ----
@@ -335,7 +515,7 @@ private:
     }
 
     void line(int i, const std::string& label, const std::string& value, uint16_t color = C_TEXT, uint16_t bg = C_BG){
-        if (i < 0 || i >= LINES){
+        if (i < 0 || i >= LINES || (m_reserve_last_line && i == LINES - 1)){
             return;
         }
         if (m_dry_run){
@@ -375,31 +555,95 @@ private:
 
     //  ---- ページ ----
     void render(const UiSnapshot& s, WallClock now){
-        if (m_confirm_clear && now > m_confirm_until){
-            m_confirm_clear = false;
-            invalidate();
+        m_snap = s;
+        if (!m_dry_run){
+            if (m_confirm != Confirm::NONE && now > m_confirm_until){
+                m_confirm = Confirm::NONE;
+                invalidate();
+            }
+            if (m_editing && m_confirm == Confirm::NONE && now > m_edit_until){
+                finish_edit(now);
+            }
         }
-        if (m_confirm_clear){
+        if (m_confirm == Confirm::CLEAR_STOP){
             render_confirm(s);
             return;
         }
-        header(s, PAGE_TITLES[m_page]);
+        if (m_confirm == Confirm::ALWAYS){
+            render_confirm_always(s);
+            return;
+        }
+        header(s, m_editing ? "設定の変更" : PAGE_TITLES[m_page]);
+        //  知らせ（一時的に最後の行に出す。設定の変更中は出さない）
+        bool toast = !m_toast.empty() && !m_editing && now < m_toast_until;
+        if (!m_toast.empty() && !toast && now >= m_toast_until){
+            m_toast.clear();
+            m_cache[LINES - 1].valid = false;
+        }
+        m_reserve_last_line = toast;
         switch (m_page){
         case PAGE_STATUS:    render_status(s); break;
         case PAGE_SWITCH:    render_switch(s); break;
         case PAGE_KEEPALIVE: render_keepalive(s); break;
         case PAGE_DEVICE:    render_device(s); break;
+        case PAGE_SETTINGS:  render_settings(now); break;
         }
-        //  知らせ（一時的に最後の行に出す）
-        if (!m_toast.empty()){
-            if (now < m_toast_until){
-                line(LINES - 1, "", m_toast, C_INFO);
-            }else{
-                m_toast.clear();
-                m_cache[LINES - 1].valid = false;
+        m_reserve_last_line = false;
+        if (toast){
+            line(LINES - 1, "", m_toast, C_INFO);
+        }
+        const char* c = s.stopped ? "長押し:解除" : "緊急停止";
+        if (m_editing){
+            footer("次の項目", m_cursor == ITEM_DONE ? "終わる" : "変える", c);
+        }else{
+            footer("次へ", m_page == PAGE_SETTINGS ? "変更" : "前へ", c);
+        }
+    }
+
+    void render_confirm_always(const UiSnapshot& s){
+        header(s, "確認");
+        line(0, "", "");
+        line(1, "", "スリープ防止を ALWAYS にしますか？", C_WARN);
+        line(2, "", "PC がなくても、一定の間隔で Switch に", C_LABEL);
+        line(3, "", "小さなスティックの入力を出します。", C_LABEL);
+        line(4, "", "再起動すると OFF に戻ります。", C_LABEL);
+        blank_from(5);
+        footer("ALWAYS にする", "やめる", s.stopped ? "やめる" : "緊急停止");
+    }
+
+    void render_settings(WallClock now){
+        for (int i = 0; i < ITEM_COUNT; i++){
+            bool selected = m_editing && i == m_cursor;
+            uint16_t bg = selected ? C_SELECT : C_BG;
+            if (i == ITEM_DONE){
+                if (m_editing){
+                    line(i, "", "終わる（保存する）", selected ? C_TEXT : C_LABEL, bg);
+                }else{
+                    line(i, "", "B で変更（C はいつでも緊急停止）", C_MUTED);
+                }
+                continue;
             }
+            uint16_t color = C_TEXT;
+            std::string value;
+            switch (i){
+            case ITEM_KA_MODE:{
+                KeepaliveMode m = shown_mode(now);
+                value = menu_mode_text(m);
+                color = m == KeepaliveMode::OFF ? C_TEXT : m == KeepaliveMode::AUTO ? C_OK : C_WARN;
+                break;
+            }
+            case ITEM_KA_INTERVAL:{
+                uint32_t v = shown_interval(now);
+                value = v ? option_duration_text(v) : std::string("—");
+                break;
+            }
+            case ITEM_BRIGHTNESS:  value = brightness_text(m_settings.brightness); break;
+            case ITEM_DIM:         value = option_duration_text(m_settings.dim_after_ms); break;
+            case ITEM_OFF:         value = option_duration_text(m_settings.off_after_ms); break;
+            case ITEM_START_PAGE:  value = PAGE_TITLES[m_settings.start_page < PAGE_COUNT ? m_settings.start_page : 0]; break;
+            }
+            line(i, ITEM_LABELS[i], value, color, bg);
         }
-        footer("次へ", "前へ", s.stopped ? "長押し:解除" : "緊急停止");
     }
 
     void render_confirm(const UiSnapshot& s){
@@ -522,12 +766,12 @@ private:
         int shown = 0;
         for (int b = 0; b < (int)(sizeof(INHIBIT_TEXT) / sizeof(INHIBIT_TEXT[0])) && row < LINES; b++){
             if (k.inhibit & (1u << b)){
-                line(row++, shown == 0 ? "止めている理由" : "", INHIBIT_TEXT[b], C_WARN);
+                line(row++, shown == 0 ? "止める理由" : "", INHIBIT_TEXT[b], C_WARN);
                 shown++;
             }
         }
         if (shown == 0 && row < LINES){
-            line(row++, "止めている理由", "なし", C_OK);
+            line(row++, "止める理由", "なし", C_OK);
         }
         blank_from(row);
     }
@@ -558,8 +802,19 @@ private:
     bool m_dirty = true;
     bool m_was_stopped = false;
     int m_page = PAGE_STATUS;
-    bool m_confirm_clear = false;
+    Confirm m_confirm = Confirm::NONE;
     bool m_press_woke[3] = {};
+    bool m_reserve_last_line = false;
+    UiSnapshot m_snap;
+    //  設定メニュー
+    UiSettings m_settings;
+    UiSettings m_saved;
+    bool m_editing = false;
+    int m_cursor = ITEM_KA_MODE;
+    WallClock m_edit_until{};
+    KeepaliveMode m_ka_mode_shown = KeepaliveMode::OFF;
+    uint32_t m_ka_interval_shown = 0;
+    WallClock m_ka_override_until{};
     WallClock m_confirm_until{};
     std::string m_toast;
     WallClock m_toast_until{};

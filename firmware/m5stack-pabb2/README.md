@@ -22,8 +22,10 @@ FRLG 専用にせず、どのゲームでも使える共通部品として作る
 - 拡張に診断（`GET_DIAGNOSTICS` 0xF1。Switch との接続の段階・回数・送る間隔など）を足した。結合試験 34/34 合格。
 - 実機の確かめの道具 `tools/hw_check.py` と手順 [docs/実機確認手順.md](docs/実機確認手順.md) を用意した。
 - 今の M5Stack（公式ファーム）のフラッシュ全体のバックアップを取った（2026-12-07、`external/backup/`）。
-- LCD の表示（4 ページ）と物理ボタン（A・B でページ送り、C で緊急停止、緊急停止中の C 長押しで解除）を作り、実機で確かめた（[仕様書](docs/仕様書.md) の 6 章）。
-- まだないもの: LCD の設定メニュー・スピーカー、拡張の残り（テレメトリー・一時停止など）。
+- LCD の表示（5 ページ）と物理ボタン（A・B でページ送り、C で緊急停止、緊急停止中の C 長押しで解除）を作り、実機で確かめた（[仕様書](docs/仕様書.md) の 6 章）。
+- LCD の設定メニュー（スリープ防止のモード・間隔、画面の明るさ・暗くする／消すまでの時間、最初のページ。モード以外は NVS に保存）を作った。
+  ビルドとホストの試験は通ったが、**実機では未確認**（仕様書 6.3）。
+- まだないもの: スピーカー、拡張の残り（テレメトリー・一時停止など）。
 - 2026-12-07 に実機に書き込み、Switch 2 でペアリング・ボタン・スティック・送る間隔（約 16ms）・電源の入れ直しの後の自動の再接続を確かめた
   （[仕様書](docs/仕様書.md) の 7.2）。Switch のスリープのときの動きと PA での接続は未確認。公式ファームに戻すときは手順書の 9。
 
@@ -31,11 +33,11 @@ FRLG 専用にせず、どのゲームでも使える共通部品として作る
 
 | 場所 | 中身 |
 |---|---|
-| `src/core/` | ESP-IDF に依らない論理（メッセージ層 `pabb2_device`、`command_queue`、Switch 側の境界 `controller_backend.h`、スリープ防止 `keepalive`、拡張の定義 `autonsw_ext_protocol.h`、表示の省電力 `display_power.h`、NS1 Pro の振る舞い `ns1_pro_protocol`、ボタン `buttons.h`、使う字だけのフォント `u8g2_subset`） |
-| `esp32/` | ESP-IDF のプロジェクト（`main/`・`components/btstack_config/`・`partitions.csv`・`sdkconfig.defaults`）。`src/core` と PA の通信層をそのまま使い、`main/bt_ns1_backend` で BTstack につなぐ。LCD は `main/ui_task` |
+| `src/core/` | ESP-IDF に依らない論理（メッセージ層 `pabb2_device`、`command_queue`、Switch 側の境界 `controller_backend.h`、スリープ防止 `keepalive`、拡張の定義 `autonsw_ext_protocol.h`、表示の省電力 `display_power.h`、NS1 Pro の振る舞い `ns1_pro_protocol`、ボタン `buttons.h`、使う字だけのフォント `u8g2_subset`、設定メニューの値と保存の形 `ui_settings`） |
+| `esp32/` | ESP-IDF のプロジェクト（`main/`・`components/btstack_config/`・`partitions.csv`・`sdkconfig.defaults`）。`src/core` と PA の通信層をそのまま使い、`main/bt_ns1_backend` で BTstack につなぐ。LCD は `main/ui_task`、設定の保存は `main/settings_store` |
 | `tools/` | `hw_check.py`（実機の確かめ）・`input_check.py`（本体設定の動作チェックの画面で使う入力）。どちらも FRLG の育成が動いていたら COM4 を開かない |
 | `src/platform/common/` | PA の通信層が読む非公開のファイルの代わり（`PabbTime.h`・`LocalMutex.h`・`Tools/ResetListener.h`・`PABotBase2_Config.h`） |
-| `tests/host/` | ホストの試験（CRC32C、コマンドキュー、スリープ防止、NS1 Pro の振る舞い、ボタン、フォント、`pabb2.py` との相互接続、拡張との結合） |
+| `tests/host/` | ホストの試験（CRC32C、コマンドキュー、スリープ防止、NS1 Pro の振る舞い、ボタン、フォント、設定、`pabb2.py` との相互接続、拡張との結合） |
 | `third_party/pa_arduino_source/` | PA の Arduino-Source から写したファイル（MIT、無改変）。取得元は `UPSTREAM.md` |
 | `docs/` | 調査報告・設計方針・仕様書・実機確認手順 |
 
@@ -50,7 +52,7 @@ cmake -S firmware/m5stack-pabb2/tests/host -B $env:TEMP\m5pabb2-host -G Ninja -D
 cmake --build $env:TEMP\m5pabb2-host
 ```
 ```powershell
-& "$env:TEMP\m5pabb2-host\test_crc32_basic.exe"; & "$env:TEMP\m5pabb2-host\test_command_queue.exe"; & "$env:TEMP\m5pabb2-host\test_keepalive.exe"; & "$env:TEMP\m5pabb2-host\test_ns1_pro_protocol.exe"; & "$env:TEMP\m5pabb2-host\test_buttons.exe"; & "$env:TEMP\m5pabb2-host\test_u8g2_subset.exe"
+& "$env:TEMP\m5pabb2-host\test_crc32_basic.exe"; & "$env:TEMP\m5pabb2-host\test_command_queue.exe"; & "$env:TEMP\m5pabb2-host\test_keepalive.exe"; & "$env:TEMP\m5pabb2-host\test_ns1_pro_protocol.exe"; & "$env:TEMP\m5pabb2-host\test_buttons.exe"; & "$env:TEMP\m5pabb2-host\test_u8g2_subset.exe"; & "$env:TEMP\m5pabb2-host\test_ui_settings.exe"
 ```
 ```powershell
 python firmware/m5stack-pabb2/tests/host/test_pabb2_interop.py "$env:TEMP\m5pabb2-host\pabb2_host_device.exe"
