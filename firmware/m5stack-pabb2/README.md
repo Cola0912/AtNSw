@@ -23,8 +23,8 @@ FRLG 専用にせず、どのゲームでも使える共通部品として作る
 - 実機の確かめの道具 `tools/hw_check.py` と手順 [docs/実機確認手順.md](docs/実機確認手順.md) を用意した。
 - 今の M5Stack（公式ファーム）のフラッシュ全体のバックアップを取った（2026-12-07、`external/backup/`）。
 - まだないもの: LCD・ボタン・スピーカー、拡張の残り（テレメトリー・一時停止など）。
-- **実機には何も書き込んでいない。** 公式ファームのまま動いている。Bluetooth の部分は実機で未確認
-  （ペアリング・再接続・スティックの補正・送る間隔・Switch のスリープのときの動き）。
+- 2026-12-07 に実機に書き込み、Switch 2 でペアリング・ボタン・スティック・送る間隔（約 16ms）・電源の入れ直しの後の自動の再接続を確かめた
+  （[仕様書](docs/仕様書.md) の 7.2）。Switch のスリープのときの動きと PA での接続は未確認。公式ファームに戻すときは手順書の 9。
 
 ## 構成
 
@@ -32,7 +32,7 @@ FRLG 専用にせず、どのゲームでも使える共通部品として作る
 |---|---|
 | `src/core/` | ESP-IDF に依らない論理（メッセージ層 `pabb2_device`、`command_queue`、Switch 側の境界 `controller_backend.h`、スリープ防止 `keepalive`、拡張の定義 `autonsw_ext_protocol.h`、表示の省電力 `display_power.h`、NS1 Pro の振る舞い `ns1_pro_protocol`） |
 | `esp32/` | ESP-IDF のプロジェクト（`main/`・`components/btstack_config/`・`partitions.csv`・`sdkconfig.defaults`）。`src/core` と PA の通信層をそのまま使い、`main/bt_ns1_backend` で BTstack につなぐ |
-| `tools/` | `hw_check.py`（実機の確かめ。FRLG の育成が動いていたら COM4 を開かない） |
+| `tools/` | `hw_check.py`（実機の確かめ）・`input_check.py`（本体設定の動作チェックの画面で使う入力）。どちらも FRLG の育成が動いていたら COM4 を開かない |
 | `src/platform/common/` | PA の通信層が読む非公開のファイルの代わり（`PabbTime.h`・`LocalMutex.h`・`Tools/ResetListener.h`・`PABotBase2_Config.h`） |
 | `tests/host/` | ホストの試験（CRC32C、コマンドキュー、スリープ防止、NS1 Pro の振る舞い、`pabb2.py` との相互接続、拡張との結合） |
 | `third_party/pa_arduino_source/` | PA の Arduino-Source から写したファイル（MIT、無改変）。取得元は `UPSTREAM.md` |

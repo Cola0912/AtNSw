@@ -20,12 +20,22 @@ public:
     static constexpr int BAUD_RATE = 921600;        //  公式 PABotBase2-ESP32 と同じ
     static constexpr int RX_BUFFER = 4096;
     static constexpr int TX_BUFFER = 4096;
+    static constexpr int TX_PIN = 1;
+    static constexpr int RX_PIN = 3;
 
     //  UART0 を設定する。失敗したら false。
     bool begin();
 
     size_t unreliable_send(const void* data, size_t bytes) noexcept override;
     size_t unreliable_recv(void* data, size_t max_bytes, const PokemonAutomation::WallDuration& timeout) noexcept override;
+
+    //  調査用（受け取った・送ったバイト数）
+    uint32_t rx_total() const{ return m_rx_total; }
+    uint32_t tx_total() const{ return m_tx_total; }
+
+private:
+    volatile uint32_t m_rx_total = 0;
+    volatile uint32_t m_tx_total = 0;
 };
 
 }

@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 
 #include "btstack.h"
@@ -23,6 +24,8 @@ namespace AutoNSW{
 using PokemonAutomation::NintendoSwitch::OemController_State0x30_NEUTRAL_STATE;
 
 namespace{
+
+constexpr const char* TAG = "autonsw_bt";     //  調査用の版だけ出る
 
 constexpr uint32_t tag32(char a, char b, char c, char d){
     return ((uint32_t)(uint8_t)a << 24) | ((uint32_t)(uint8_t)b << 16) | ((uint32_t)(uint8_t)c << 8) | (uint32_t)(uint8_t)d;
@@ -196,9 +199,12 @@ void BtNs1Backend::request_main_thread(){
 //  ============================================================ BTstack のタスク
 
 void BtNs1Backend::bt_task_main(){
+    ESP_LOGI(TAG, "btstack_init");
     btstack_init();     //  VHCI・TLV（NVS）・リンクキーの保存先
     m_loop_ready.store(true);
+    ESP_LOGI(TAG, "bt_setup");
     bt_setup();
+    ESP_LOGI(TAG, "run loop");
     btstack_run_loop_execute();     //  戻らない
 }
 
@@ -257,6 +263,7 @@ void BtNs1Backend::bt_setup(){
 }
 
 void BtNs1Backend::bt_set_state(BtState state){
+    ESP_LOGI(TAG, "state %u -> %u", (unsigned)m_state.load(), (unsigned)state);
     m_state.store(state);
 }
 
@@ -271,11 +278,11 @@ bool BtNs1Backend::bt_have_paired_switch(){
         m_paired.store(false);
         return false;
     }
-    link_key_t key;
-    link_key_type_t type;
-    bool paired = gap_get_link_key_for_bd_addr(addr, key, &type);
-    m_paired.store(paired);
-    return paired;
+    //  覚えた Switch のアドレスがあれば「ペアリング済み」とする。
+    //  Switch はボンディングを求めないので、BTstack はリンクキーを保存しない（2026-12-07 の実機）。
+    //  つなぐときに Switch が認証を求めれば、入出力なしの SSP でその場で鍵を作り直す。
+    m_paired.store(true);
+    return true;
 }
 
 void BtNs1Backend::bt_store_switch(const uint8_t addr[6]){
@@ -425,6 +432,7 @@ void BtNs1Backend::on_hci_packet(uint8_t packet_type, uint16_t channel, uint8_t*
             return;
         }
         m_bt_working = true;
+        ESP_LOGI(TAG, "HCI working");
         {
             std::lock_guard<std::mutex> lg(m_lock);
             gap_local_bd_addr(m_local_mac);
@@ -473,7 +481,13 @@ void BtNs1Backend::on_hci_packet(uint8_t packet_type, uint16_t channel, uint8_t*
         gap_pin_code_response(addr, "0000");
         return;
 
+    case HCI_EVENT_LINK_KEY_NOTIFICATION:
+        //  新しいリンクキーを BTstack が保存した（ペアリングが済んだ）
+        bt_have_paired_switch();
+        return;
+
     case HCI_EVENT_DISCONNECTION_COMPLETE:
+        ESP_LOGI(TAG, "disconnect reason 0x%02x", hci_event_disconnection_complete_get_reason(packet));
         m_last_disconnect_reason.store(hci_event_disconnection_complete_get_reason(packet));
         return;
 
@@ -487,6 +501,7 @@ void BtNs1Backend::on_hci_packet(uint8_t packet_type, uint16_t channel, uint8_t*
     switch (hci_event_hid_meta_get_subevent_code(packet)){
     case HID_SUBEVENT_CONNECTION_OPENED:{
         uint8_t status = hid_subevent_connection_opened_get_status(packet);
+        ESP_LOGI(TAG, "HID opened status 0x%02x", status);
         m_connecting = false;
         m_last_connect_status.store(status);
         if (status != ERROR_CODE_SUCCESS){
@@ -503,6 +518,7 @@ void BtNs1Backend::on_hci_packet(uint8_t packet_type, uint16_t channel, uint8_t*
         m_hid_cid = hid_subevent_connection_opened_get_hid_cid(packet);
         hid_subevent_connection_opened_get_bd_addr(packet, addr);
         bt_store_switch(addr);
+        bt_have_paired_switch();    //  ペアリングの直後はここで「ペアリング済み」になる
         m_connects++;
         btstack_run_loop_remove_timer(&g_reconnect_timer);
         {

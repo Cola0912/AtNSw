@@ -21,8 +21,10 @@ bool UartStream::begin(){
     if (uart_param_config(PORT, &config) != ESP_OK){
         return false;
     }
-    //  UART0 の既定のピン（TX=GPIO1、RX=GPIO3。M5Stack GRAY では CP2104 につながっている）
-    if (uart_set_pin(PORT, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK){
+    //  UART0 のピン（TX=GPIO1、RX=GPIO3。M5Stack GRAY では CP2104 につながっている）。
+    //  コンソールを止めた版（CONFIG_ESP_CONSOLE_NONE）では起動時にこのピンが UART0 につながれないので、はっきり指定する
+    //  （NO_CHANGE のままだと PC からの受信はできても応答が届かなかった。2026-12-07 の実機）。
+    if (uart_set_pin(PORT, TX_PIN, RX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK){
         return false;
     }
     return true;
@@ -31,6 +33,9 @@ bool UartStream::begin(){
 size_t UartStream::unreliable_send(const void* data, size_t bytes) noexcept{
     //  送信バッファに入れるだけ（一杯なら空くまで待つ）。PC が開いていなくても UART は捨てずに流す。
     int n = uart_write_bytes(PORT, data, bytes);
+    if (n > 0){
+        m_tx_total += (uint32_t)n;
+    }
     return n < 0 ? 0 : (size_t)n;
 }
 
@@ -53,12 +58,17 @@ size_t UartStream::unreliable_recv(void* data, size_t max_bytes, const PokemonAu
         if (more > 0){
             int m = uart_read_bytes(PORT, (uint8_t*)data + 1, more, 0);
             if (m > 0){
+                m_rx_total += 1 + (uint32_t)m;
                 return 1 + (size_t)m;
             }
         }
+        m_rx_total += 1;
         return 1;
     }
     int n = uart_read_bytes(PORT, data, std::min(buffered, max_bytes), 0);
+    if (n > 0){
+        m_rx_total += (uint32_t)n;
+    }
     return n < 0 ? 0 : (size_t)n;
 }
 
