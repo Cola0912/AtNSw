@@ -24,7 +24,8 @@ def normalize(text):
 
 # (種類, 正規表現, 取り出す名前の役割)。上から順に当てる（同じ文で複数当たってもよい）
 PATTERNS = [
-    ("wild_appear", rf"やせいの{_SP}{NAME}が{_SP}とびだしてきた", ("species",)),
+    # 「とびだしてき」まで読めて次の文に替わることがある（表示の途中で確定した文）。「とびだして」までで当てる
+    ("wild_appear", rf"やせいの{_SP}{NAME}が{_SP}とびだして", ("species",)),
     ("trainer_challenge", rf"{NAME}が{_SP}しょうぶを{_SP}しかけてきた", ("trainer",)),
     ("trainer_send", rf"{NAME}は{_SP}{NAME}を{_SP}くりだした", ("trainer", "species")),
     ("send_out", rf"ゆけっ!?{_SP}{NAME}!", ("species",)),
@@ -80,7 +81,9 @@ PATTERNS = [
     ("opp_status", rf"(?:あいての|やせいの){_SP}{NAME}は{_SP}(?:まひ|どく|もうどく|やけど|ねむって|こおり)", ("species",)),
     ("status_me", r"まひして|まひで|どくを ?うけた|どくに なった|どくを ?あびた|もうどくを|やけどを おった|ねむって しまった|こおりついた", ()),
     ("blackout", r"めのまえが まっくら", ()),
-    ("move_used", rf"^(あいての |やせいの )?{NAME}の {NAME}!$", ("side", "species", "move")),
+    # 技名の後ろに「こうげき」が付く文もある（2026-12-07 育成23: 「リザードの / ひっかく こうげき!」
+    # 「やせいの ピカチュウの / なきごえ こうげき!」。付かない文は「やせいの ビードルの / どくばり!」）
+    ("move_used", rf"^(あいての |やせいの )?{NAME}の {NAME}(?: こうげき)?!$", ("side", "species", "move")),
 ]
 
 

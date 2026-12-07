@@ -80,6 +80,15 @@ def red_arrow(gba, min_px=8):
     return int(((r > 150) & (r - gg > 60) & (r - b > 60)).sum()) >= min_px
 
 
+def _frontier(cur):
+    """いまの文の、続きと比べる部分。表示の途中の字（描きかけ）は ▶ と読まれることがあるので、末尾の ▶ は外す
+    （2026-12-07 育成23: 「あ!やせいの / ▶」→「あ!やせいの / トラン」を別の文とみなし、文が2つに割れた）"""
+    base = cur.rstrip()
+    if base.endswith("▶"):
+        base = base[:-1].rstrip()
+    return base
+
+
 class TextWatcher:
     def __init__(self, path=STREAM, min_score=0.8, keep=50, write=True, stable_s=0.2, low_dir=LOGS / "ocr_low", low_keep=60,
                  ledger=LEDGER, state_path=TEXT_STATE, session_id=None, on_state=None, sample_dir=SAMPLES, sample_keep=400,
@@ -248,7 +257,7 @@ class TextWatcher:
         fid = frame_id if frame_id is not None else ("r", self.reads, id(frame))
         arrow = red_arrow(gba)
         out = None
-        if self._cur is None or not text.startswith(self._cur.rstrip()) and not self._cur.startswith(text):
+        if self._cur is None or not text.startswith(_frontier(self._cur)) and not self._cur.startswith(text):
             # 別の文に切り替わった: 前の文がまだ確定していなければ、ゲームは表示し終えて先へ進んだ（next）
             if self._cur is not None and not self._committed_msg:
                 out = self._commit("next")
@@ -327,8 +336,10 @@ class TextWatcher:
         if self._cur is None or self._committed_msg:
             return None
         raw, score, lines = self._vote() if reason == "arrow" else (self._cur, self._cur_score, self._cur_lines)
-        if reason == "next" and len(self._cur_frames) < 2:
-            # 1回しか読めていない文は確定しない（読み違いかもしれない）
+        if reason == "next" and len(self._cur_frames) < 2 and self._rev < 2:
+            # 1回しか読めていない文は確定しない（読み違いかもしれない）。ただし表示の途中で2回以上伸びた文は、
+            # 読みが続けて揃っているので確定する（2026-12-07 育成23: 「あ! やせいの / トランセルが とびだしてき」が
+            # 毎回伸びて、同じ表示を2回読めないまま次の文に替わり、捨てられた）
             self._committed_msg = True
             return None
         chars = ocr.line_chars(lines or [])

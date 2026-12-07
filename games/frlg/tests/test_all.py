@@ -597,6 +597,41 @@ class TestOCR(unittest.TestCase):
         rec = w3.update(fr4, "yesno", gba=h4, frame_id=2)
         self.assertEqual((rec["ready"], rec["events"][0]["type"]), ("choice", "giveup_q"))
 
+    def test_watcher_typing_frontier_and_growing_message(self):
+        """2026-12-07 育成23 の3戦目: 描きかけの字を ▶ と読んでも同じ文の続きとみなす。毎回伸びて同じ表示を2回読めない
+        まま次の文に替わっても、2回以上伸びた文は確定する（「とびだしてき」までで野生の出現として数える）"""
+        import numpy as np
+        from recognition.textwatch import TextWatcher
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表が無い")
+        w = TextWatcher(write=False, stable_s=10.0)
+        seq = iter(["あ!やせいの\n▶", "あ!やせいの\nトラン", "あ!やせいの\nトランセルが", "あ!やせいの\nトランセルが とびだしてき",
+                    "ゆけっ!"])
+        w._read = lambda frame, gba, box, in_battle: (next(seq), 1.0, None)
+        g = np.full((160, 240, 3), 200, np.uint8)
+        recs = [w.update(g, "battle", gba=g, frame_id=i) for i in range(5)]
+        done = [r for r in recs if r]
+        self.assertEqual(len(done), 1)                        # 「▶」で割れず、1つの文として確定
+        self.assertEqual((done[0]["ready"], done[0]["partial"]), ("next", True))
+        self.assertEqual([e["type"] for e in done[0]["events"]], ["wild_appear"])
+        # 1回だけ読めて伸びなかった文は、これまでどおり確定しない（読み違いかもしれない）
+        w2 = TextWatcher(write=False, stable_s=10.0)
+        seq2 = iter(["やせいの ビードルが", "ゆけっ!"])
+        w2._read = lambda frame, gba, box, in_battle: (next(seq2), 1.0, None)
+        self.assertIsNone(w2.update(g, "battle", gba=g, frame_id=1))
+        self.assertIsNone(w2.update(g, "battle", gba=g, frame_id=2))
+
+    def test_move_used_with_kougeki(self):
+        """技名の後ろに「こうげき」が付く文（2026-12-07 育成23 の実機の画面）"""
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表が無い")
+        from recognition.text_events import parse
+        ev = parse("リザードの\nひっかく こうげき!")
+        self.assertEqual([(e["type"], e["side"], e["move"]) for e in ev], [("move_used", "me", "MOVE_SCRATCH")])
+        ev = parse("やせいの ピカチュウの\nなきごえ こうげき!")
+        self.assertEqual([(e["type"], e["side"], e["move"]) for e in ev], [("move_used", "opp", "MOVE_GROWL")])
+        self.assertEqual([e["type"] for e in parse("やせいの ビードルの\nどくばり!")], ["move_used"])
+
     def test_watcher_rereads_when_one_char_added(self):
         """1文字増えただけでも読み直す（2026-12-06 育成21: 見た目の差の平均で比べていたので「や」のまま ▼ で確定し、
         「やせいの ビードルは たおれた!」が記録されなかった）"""
