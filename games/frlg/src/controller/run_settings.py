@@ -92,8 +92,13 @@ def _ok_move_spec(x, need_species):
 def diff(old, new):
     """変わったキーの説明の並び"""
     out = []
+
+    def norm(k, v):
+        # 並び順に意味の無いキーは、並びの違いを変更としない
+        return sorted(v) if k in ("wanted", "flee", "train_on") and isinstance(v, list) else v
+
     for k in KEYS:
-        if k in new and old.get(k) != new[k]:
+        if k in new and norm(k, old.get(k)) != norm(k, new[k]):
             out.append(f"{k}: {json.dumps(old.get(k), ensure_ascii=False)} → {json.dumps(new[k], ensure_ascii=False)}")
     return out
 
