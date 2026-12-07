@@ -1753,5 +1753,22 @@ class TestDebugServerRestricted(unittest.TestCase):
         asyncio.run(run())
 
 
+class TestHoldMs(unittest.TestCase):
+    """長押しの長さ: 向きが分からないときも、離す時刻がマスの境目に来ない（2026-12-08）"""
+
+    def test_hold_ms(self):
+        from controller.runner import hold_ms, STEP_MS, TURN_MS, HOLD_EARLY_MS
+        for n in (2, 3, 5):
+            self.assertEqual(hold_ms(n, "UP", "UP"), n * STEP_MS - HOLD_EARLY_MS)
+            self.assertEqual(hold_ms(n, "UP", "DOWN"), n * STEP_MS - HOLD_EARLY_MS + TURN_MS)
+            self.assertEqual(hold_ms(n, "UP", frozenset(["UP"])), hold_ms(n, "UP", "UP"))
+            self.assertEqual(hold_ms(n, "UP", frozenset(["LEFT", "DOWN"])), hold_ms(n, "UP", "DOWN"))
+            ms = hold_ms(n, "UP", frozenset(["UP", "LEFT"]))
+            # d を向いていた: n マス目は (n-1)*STEP .. n*STEP。違う向きだった: TURN_MS だけ後ろへずれる
+            for start in (0, TURN_MS):
+                lo, hi = start + (n - 1) * STEP_MS, start + n * STEP_MS
+                self.assertGreaterEqual(min(ms - lo, hi - ms), (STEP_MS - TURN_MS) / 2 - 1)
+
+
 if __name__ == "__main__":
     unittest.main()

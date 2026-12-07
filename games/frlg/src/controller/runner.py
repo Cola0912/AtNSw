@@ -57,6 +57,26 @@ MAX_CHAIN = 40                     # 1回の予約で歩く最大マス数
 HOLD_EARLY_MS = 60          # 長押しは n マス分よりこれだけ早く離す
 TURN_MS = 60                # 向きが違うとき、向き変更の分だけ長く押す（実機の値は未確認。足りなければ閉ループで補う）
 OPPOSITE = {"UP": "DOWN", "DOWN": "UP", "LEFT": "RIGHT", "RIGHT": "LEFT"}
+
+
+def hold_ms(n, d, facing):
+    """n マス（2 以上）を長押しで歩くときの押す長さ（ms）。
+
+    離した時点で歩き始めていたマスは最後まで進むので、離す時刻が「n マス目を歩いている間」に入ればよい。
+    - 向きが d と分かっている: n マス目の終わりより HOLD_EARLY_MS 早く離す
+    - 向きが d と違うと分かっている: 向き変えの TURN_MS だけ長く押す
+    - 向きが分からない（戦闘のあとの候補の集合で、d も入っている）: 2 つの場合の両方で n マス目に入るよう、
+      その重なり（TURN_MS 〜 STEP_MS）の真ん中で離す。前は「違う」とみなして n*STEP_MS 押していたため、
+      実際は d を向いていると、離す時刻がちょうどマスの境目になり、数 ms の揺れで 1 マス行き過ぎ・足りないが出た
+      （2026-12-08 トキワの森。M5Stack の独自ファームで 5 回）"""
+    if isinstance(facing, frozenset):
+        if facing == frozenset([d]):
+            facing = d
+        elif d not in facing:
+            facing = None          # d ではないと分かっている
+        else:
+            return round((n - 1) * STEP_MS + (TURN_MS + STEP_MS) / 2)
+    return n * STEP_MS - HOLD_EARLY_MS + (0 if facing == d else TURN_MS)
 SPIN_ORDER = ("UP", "RIGHT", "DOWN", "LEFT")   # その場で回る順（時計回り）
 
 
@@ -1589,7 +1609,7 @@ class Runner:
                 ms = 80 if self.facing == d else 160     # 向きが違うときは長めに押す（向き変更＋1歩）
             else:
                 # n マス分より少し短く押す（離した時点で歩き始めた1マスは最後まで進むので、行き過ぎない）
-                ms = n * STEP_MS - HOLD_EARLY_MS + (0 if self.facing == d else TURN_MS)
+                ms = hold_ms(n, d, self.facing)
             self.press(d, ms=ms)
             ui0 = ctx.ui
             now = self.wait_field(ctx, prior=[expect[0]], expect=expect)
