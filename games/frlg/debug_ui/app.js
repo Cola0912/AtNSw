@@ -624,6 +624,22 @@ function loop(ts) {
 }
 // ---------------- 停止・再開（ブラウザーだけ。OBS の配信画面では使わない） ----------------
 let ctl = null;
+let auth = null;     // {auth, local, need_key}。合言葉が無い機器は制限モード（見るだけ）
+async function authRefresh() {
+  try { auth = await (await fetch("/api/auth", { cache: "no-store" })).json(); } catch (e) { auth = null; }
+  const ok = !auth || auth.auth;
+  $("ctlBtns").classList.toggle("hidden", !ok);
+  $("ctlLogin").classList.toggle("hidden", ok);
+  $("btnLogout").classList.toggle("hidden", !(auth && auth.auth && !auth.local && auth.need_key));
+}
+async function authPost(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-FRLG": "1" },
+    body: JSON.stringify(body || {}) });
+  let j = {};
+  try { j = await r.json(); } catch (e) { j = { msg: `失敗（${r.status}）` }; }
+  $("ctlMsg").textContent = j.msg || (j.ok ? "OK" : "失敗");
+  await authRefresh(); ctlRefresh();
+}
 async function ctlRefresh() {
   if (!WEB) return;
   try { ctl = await (await fetch("/api/control", { cache: "no-store" })).json(); } catch (e) { ctl = null; }
@@ -653,6 +669,15 @@ if (WEB) {
     const p = ctl && ctl.last_pos ? `${ctl.last_pos.map} (${ctl.last_pos.x},${ctl.last_pos.y})` : "?";
     if (confirm(`前回と同じ設定で再開します（止まった位置: ${p}）。実機のボタンを押し始めます。`)) ctlPost("resume");
   };
-  ctlRefresh(); setInterval(ctlRefresh, 3000);
+  $("ctlLogin").onsubmit = (ev) => {
+    ev.preventDefault();
+    const k = $("ctlKey").value.trim();
+    if (!k) return;
+    $("ctlKey").value = "";
+    $("ctlMsg").textContent = "確かめています…";
+    authPost("/api/login", { k });
+  };
+  $("btnLogout").onclick = () => { if (confirm("この機器に保存した合言葉を消して、制限モード（見るだけ）に戻ります。")) authPost("/api/logout"); };
+  authRefresh(); ctlRefresh(); setInterval(ctlRefresh, 3000);
 }
 fitWeb(); buildPad(); renderLogs(); connect(); requestAnimationFrame(loop);

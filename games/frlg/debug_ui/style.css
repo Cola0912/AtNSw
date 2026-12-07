@@ -180,6 +180,10 @@ body.web #ctl.webonly { display: flex; }
   background: rgba(10, 14, 24, 0.9); border: 1px solid #2a3550; border-radius: 6px; padding: 0 6px; box-sizing: border-box; z-index: 5; }
 #ctl button { background: #223; color: #dde; border: 1px solid #557; border-radius: 4px; padding: 1px 8px; font-size: 12px; cursor: pointer; }
 #ctl button:disabled { opacity: 0.35; cursor: default; }
+#ctlBtns, #ctlLogin { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+#ctlKey { width: 130px; background: #112; color: #dde; border: 1px solid #557; border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+body.phone #ctlBtns, body.phone #ctlLogin { flex-wrap: wrap; }
+body.phone #ctlKey { width: 160px; padding: 7px 8px; font-size: 16px; }
 #btnStop { border-color: #c55 !important; } #btnResume { border-color: #5a5 !important; }
 #ctlMsg { color: #9ab; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
 body.phone #ctl { position: relative; left: auto; top: auto; width: auto; height: auto; order: 1; flex-wrap: wrap; padding: 6px; font-size: 14px; }

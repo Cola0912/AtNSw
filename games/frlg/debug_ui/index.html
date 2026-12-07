@@ -23,7 +23,11 @@
 <!-- 停止・再開（ブラウザーで開いたときだけ。OBS の配信画面には出さない） -->
 <div id="ctl" class="webonly">
   <b>自動操作</b> <span id="ctlState">確認中…</span>
-  <button id="btnStop">停止（予約）</button><button id="btnCancel">予約を取り消す</button><button id="btnResume">再開</button>
+  <span id="ctlBtns"><button id="btnStop">停止（予約）</button><button id="btnCancel">予約を取り消す</button><button id="btnResume">再開</button></span>
+  <!-- 合言葉が無いとき（制限モード）: 見るだけ。入力欄から合言葉を入れると操作もできる -->
+  <form id="ctlLogin" class="hidden"><span class="low">制限モード（見るだけ）</span>
+    <input id="ctlKey" type="password" placeholder="合言葉" autocomplete="current-password"><button type="submit">入る</button></form>
+  <button id="btnLogout" class="hidden" title="この機器に保存した合言葉を消して、制限モードに戻る">合言葉を消す</button>
   <span id="ctlMsg"></span>
 </div>
 

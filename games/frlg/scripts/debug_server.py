@@ -3,7 +3,8 @@
   python scripts/debug_server.py            # http://127.0.0.1:47812/  （OBS のブラウザーソースに指定する）
 
 - 自動攻略（runner）からの UDP（127.0.0.1:47811）を受け、WebSocket（/ws）でブラウザーへ配る。
-- 127.0.0.1 にだけ開く。外部には公開しない。
+- 既定は 127.0.0.1 にだけ開く。--lan で LAN（スマホ）からも見られる。合言葉なしは見るだけの制限モード、
+  合言葉があれば停止（予約）・再開もできる。ルーターのポート開放はしない（外部には公開しない）。
 - 自動攻略を何度起動し直しても、このサーバーと OBS の設定はそのまま使える。
 - 受信が途絶えたら STALE（2秒）/ DISCONNECTED（10秒）として配る。最後の状態と停止理由は残すが、
   最終更新時刻と経過秒を付け、今の状態としては扱わない。最後の状態は logs/debug_last.json にも残す（再起動後も表示）。
@@ -237,6 +238,7 @@ async def ticker(hub):
 
 TOKEN_PATH = DATA / "debug_ui_token.txt"      # data/ は公開リポジトリに入らない
 LOOPBACK = ("127.0.0.1", "::1")
+AUTH = web.RequestKey("auth", bool)          # この接続は合言葉を確かめたか（この PC は常に真）
 
 
 def load_token():
@@ -254,15 +256,24 @@ def load_token():
     return t
 
 
+def is_local(request):
+    return request.remote in LOOPBACK
+
+
 def make_guard(token):
-    """この PC（127.0.0.1）以外からは合言葉が要る。?k=合言葉 で開くと Cookie を渡し、以後は Cookie で通す。
-    表示は読むだけ。操作は停止（予約）・再開の2つだけ（/api/control、このページからの送信だけ受け付ける）。ボタン入力の口は無い"""
+    """この PC（127.0.0.1）以外からの見え方を決める（2026-12-07 ユーザーの指示「合言葉がなくても見られるように。無いときは制限モード」）。
+
+    - 合言葉が無い: 制限モード。表示（映像・手持ち・ログなど）は見られるが、停止（予約）・取り消し・再開はできない
+    - 合言葉がある: 停止（予約）・取り消し・再開もできる。合言葉は ?k=合言葉 で開くか、画面の入力欄から入れる（Cookie を渡し、以後は Cookie で通す）
+    - この PC（127.0.0.1）からは、合言葉なしで全部できる
+    ボタン入力の口は無い。操作も /api/control の3つだけ（このページからの送信だけ受け付ける）"""
     import secrets
     from urllib.parse import urlencode
 
     @web.middleware
     async def guard(request, handler):
-        if request.remote in LOOPBACK:
+        if is_local(request):
+            request[AUTH] = True
             return await handler(request)
         k = request.query.get("k", "")
         if k and secrets.compare_digest(k, token):
@@ -270,14 +281,14 @@ def make_guard(token):
             resp = web.HTTPFound(request.path + ("?" + urlencode(q) if q else ""))
             resp.set_cookie("frlg_k", token, max_age=30 * 86400, httponly=True, samesite="Strict")
             raise resp
-        if not secrets.compare_digest(request.cookies.get("frlg_k", ""), token):
-            return web.Response(status=403, text="合言葉が要ります。PC で表示した URL（?k=…）を開いてください。",
-                                content_type="text/plain", charset="utf-8")
+        request[AUTH] = secrets.compare_digest(request.cookies.get("frlg_k", ""), token)
         if request.path == "/ws":
             # 別のサイトのページから WebSocket をつながせない
             origin = request.headers.get("Origin", "")
             if origin and origin.split("://", 1)[-1] != request.host:
                 return web.Response(status=403, text="origin")
+        if request.method != "GET" and request.path.startswith("/api/control") and not request[AUTH]:
+            return web.json_response({"ok": False, "msg": "制限モード（合言葉が要る）なので操作できない"}, status=403)
         return await handler(request)
     return guard
 
@@ -447,6 +458,47 @@ def make_app(hub, token=None):
         hub.broadcast({"type": "log", "log": {"t": time.time(), "cat": "system", "text": f"[ブラウザー] {msg}"}})
         return web.json_response({"ok": ok, "msg": msg})
 
+    # ---------- 合言葉の入力（制限モードから抜ける）。間違いが続いたら、しばらく受け付けない ----------
+    fails = {}
+
+    async def auth_status(request):
+        return web.json_response({"auth": bool(request.get(AUTH, True)), "local": is_local(request),
+                                  "need_key": token is not None})
+
+    async def login(request):
+        import secrets
+        if token is None:
+            return web.json_response({"ok": True, "msg": "合言葉は要らない（この PC だけで開いている）"})
+        if not same_page(request):
+            return web.json_response({"ok": False, "msg": "このページからの送信ではない"}, status=403)
+        ip, now = request.remote or "?", time.time()
+        n, t0 = fails.get(ip, (0, now))
+        if now - t0 > 300:
+            n, t0 = 0, now
+        if n >= 5:
+            return web.json_response({"ok": False, "msg": "間違いが続いたので、5分ほど受け付けない"}, status=429)
+        try:
+            k = str((await request.json()).get("k") or "").strip()
+        except Exception:
+            k = ""
+        if not k or not secrets.compare_digest(k, token):
+            fails[ip] = (n + 1, t0)
+            return web.json_response({"ok": False, "msg": "合言葉が違う"}, status=403)
+        fails.pop(ip, None)
+        resp = web.json_response({"ok": True, "msg": "合言葉を確かめた（この機器では 30 日間、操作もできる）"})
+        resp.set_cookie("frlg_k", token, max_age=30 * 86400, httponly=True, samesite="Strict")
+        return resp
+
+    async def logout(request):
+        if not same_page(request):
+            return web.json_response({"ok": False, "msg": "このページからの送信ではない"}, status=403)
+        resp = web.json_response({"ok": True, "msg": "この機器の合言葉を消した（制限モードに戻った）"})
+        resp.del_cookie("frlg_k")
+        return resp
+
+    app.router.add_get("/api/auth", auth_status)
+    app.router.add_post("/api/login", login)
+    app.router.add_post("/api/logout", logout)
     app.router.add_get("/api/control", control_status)
     app.router.add_post("/api/control/{act}", control_post)
     app.router.add_get("/api/names", names_)
@@ -476,7 +528,8 @@ async def main_async(port, udp_port, lan=False):
     await web.TCPSite(runner, "0.0.0.0" if lan else "127.0.0.1", port).start()
     print(f"デバッグ表示: http://127.0.0.1:{port}/  （UDP 127.0.0.1:{udp_port} で受信）", flush=True)
     if lan:
-        print(f"ほかの機器から: http://<この PC の IP>:{port}/?k=（合言葉は {TOKEN_PATH}）", flush=True)
+        print(f"ほかの機器から: http://<この PC の IP>:{port}/ （合言葉なしは見るだけの制限モード。"
+              f"操作もするなら ?k=合言葉 か画面の入力欄で。合言葉は {TOKEN_PATH}）", flush=True)
     await ticker(hub)
 
 

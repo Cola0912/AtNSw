@@ -1705,5 +1705,53 @@ class TestBattleAI(unittest.TestCase):
                                       my_status="par"), "opp")
 
 
+class TestDebugServerRestricted(unittest.TestCase):
+    """スマホなど、この PC 以外から: 合言葉なしは見るだけ（制限モード）、合言葉を入れると操作もできる（2026-12-07）"""
+
+    def test_restricted_mode_and_login(self):
+        import asyncio
+        sys.path.append(str(ROOT / "scripts"))
+        import debug_server as ds
+        from aiohttp.test_utils import TestClient, TestServer
+
+        async def run():
+            saved = ds.LOOPBACK
+            ds.LOOPBACK = ()                          # 試験の接続（127.0.0.1）を、ほかの機器からとして扱う
+            try:
+                c = TestClient(TestServer(ds.make_app(ds.Hub(), token="t" * 24)))
+                await c.start_server()
+                same = {"X-FRLG": "1", "Origin": f"http://{c.host}:{c.port}"}
+                try:
+                    r = await c.get("/")
+                    self.assertEqual(r.status, 200)                          # 合言葉なしでも見られる
+                    self.assertEqual((await (await c.get("/api/auth")).json())["auth"], False)
+                    # 操作は断る（存在しない操作の名前で試す。実機の停止予約には触れない）
+                    r = await c.post("/api/control/zzz", headers=same)
+                    self.assertEqual(r.status, 403)
+                    self.assertIn("制限モード", (await r.json())["msg"])
+                    r = await c.post("/api/login", json={"k": "x" * 24}, headers=same)
+                    self.assertEqual(r.status, 403)                          # 違う合言葉
+                    r = await c.post("/api/login", json={"k": "t" * 24})
+                    self.assertEqual(r.status, 403)                          # このページからの送信でない
+                    r = await c.post("/api/login", json={"k": "t" * 24}, headers=same)
+                    self.assertEqual(r.status, 200)
+                    self.assertEqual((await (await c.get("/api/auth")).json())["auth"], True)
+                    r = await c.post("/api/control/zzz", headers=same)
+                    self.assertEqual(r.status, 404)                          # 合言葉の後は操作の口まで届く
+                    r = await c.post("/api/logout", headers=same)
+                    self.assertEqual(r.status, 200)
+                    self.assertEqual((await (await c.get("/api/auth")).json())["auth"], False)
+                    for _ in range(5):                                        # 間違いが続いたら受け付けない
+                        await c.post("/api/login", json={"k": "x" * 24}, headers=same)
+                    r = await c.post("/api/login", json={"k": "t" * 24}, headers=same)
+                    self.assertEqual(r.status, 429)
+                finally:
+                    await c.close()
+            finally:
+                ds.LOOPBACK = saved
+
+        asyncio.run(run())
+
+
 if __name__ == "__main__":
     unittest.main()
