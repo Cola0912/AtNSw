@@ -167,7 +167,12 @@ body.phone .slot .mv { grid-column: 1 / -1; }
 body.phone #partyHead { white-space: normal; }
 body.phone .log { white-space: normal; }
 body.phone #minimap { float: none; display: block; max-width: 100%; margin: 0 0 4px; }
-body.phone #pScreen, body.phone #pPerf, body.phone #pBattle { overflow-x: auto; }
+body.phone #pScreen, body.phone #pPerf, body.phone #pBattle, body.phone #pOcr { overflow-x: auto; }
+/* スマホ: 広い表があってもページ全体は横にはみ出さない（はみ出すと左が切れ、下の切り替えボタンも崩れる。2026-12-08） */
+html.phone, body.phone { overflow-x: hidden; max-width: 100vw; }
+body.phone > *, body.phone section { min-width: 0; max-width: 100%; box-sizing: border-box; }
+body.phone #ocr td, body.phone #ocr th { white-space: normal; word-break: break-all; }
+body.phone #ocr table { width: 100%; }
 body.phone #modes button { padding: 4px 8px; font-size: 13px; margin: 2px 0; }
 
 /* 状態異常（どく・まひ・こんらん・メロメロ など）。文で読んだもの */

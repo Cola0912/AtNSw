@@ -515,6 +515,12 @@ def make_app(hub, token=None):
     app.router.add_get("/api/stops", stops)
     app.router.add_get("/stops/{name}/{file}", stop_file)
     app.router.add_static("/static/", UI_DIR)
+
+    async def no_stale_static(request, response):
+        # 画面の CSS・JS を直したら、スマホでもすぐ新しいものを読むように（毎回確かめる。変わっていなければ 304）
+        if request.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+    app.on_response_prepare.append(no_stale_static)
     return app
 
 
