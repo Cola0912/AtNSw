@@ -12,6 +12,7 @@ Nintendo Switch のゲームを、PC から自動で遊ぶための個人用の�
 | [`games/frlg/`](games/frlg/) | ポケモン ファイアレッド（Switch Online）の自動攻略。地図データベース、位置推定、自律移動、戦闘・捕獲・育成 | Claude。詳細は [games/frlg/README.md](games/frlg/README.md)、[仕様書](games/frlg/docs/仕様書.md) |
 | [`games/frlg/early_tools/`](games/frlg/early_tools/) | ファイアレッドの初期の道具（最初の3匹の厳選 `gensen.py`、乱数 `rng_search.py`、裏ID `sid_helper.py` など） | 以前の版。今の本体は `games/frlg/src` |
 | [`games/champions/`](games/champions/) | ポケモンチャンピオンズの対戦の自動化（データ・ダメージ計算・学習した方策） | Codex。引き継ぎは [games/champions/HANDOFF.md](games/champions/HANDOFF.md) |
+| [`firmware/m5stack-pabb2/`](firmware/m5stack-pabb2/) | M5Stack GRAY 用の PABotBase2 互換ファーム（LCD・物理ボタン・スピーカー・緊急停止を足す）。調査・設計・ホストの試作 | Claude。作業中、実機には未書き込み。[README](firmware/m5stack-pabb2/README.md) |
 | [`作業記録.md`](作業記録.md) | 両方の作業の共通の記録（担当・判断・再現手順・検証結果） | 作業の節目ごとに追記する |
 
 新しいゲームは `games/<ゲーム名>/` に足す。複数のゲームで使う部品は `lib/` に置く。
