@@ -1,0 +1,7 @@
+# AutoNSW M5Stack GRAY（フラッシュ 16MB）
+# nvs と phy_init は公式 PABotBase2-ESP32 と同じ位置・大きさ（0x9000 / 24KB、0xF000 / 4KB）。
+# Name,    Type, SubType,  Offset,   Size
+nvs,       data, nvs,      0x9000,   0x6000
+phy_init,  data, phy,      0xf000,   0x1000
+factory,   app,  factory,  0x10000,  0x300000
+coredump,  data, coredump, 0x310000, 0x10000

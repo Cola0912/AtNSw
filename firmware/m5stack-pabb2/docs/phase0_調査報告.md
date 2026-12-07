@@ -87,9 +87,7 @@ fw 2026101400、名前 `PABotBase2-ESP32`、コントローラー 0x1180/0x1181/
   - 16,777,216 バイト、SHA-256 `c42026b8f446b04c8a9a7446b9857b7e13399ab30fc65ebaed8278ecfaa262dc`（同名の `.sha256` と一致。今日も計算し直して一致）
   - 取得: 2026-12-05、`esptool read-flash 0 ALL`、`verify-flash` で一致を確認済み
   - **中身は PABotBase2 を書く前の状態**（Arduino のプログラム、ESP-IDF v4.4.1、2022-04-20）
-- **今の状態（PABotBase2 と、その NVS にあるペアリング情報）のバックアップはまだない。**
-  アプリ部分は公式 BIN と同じ（書き込み後に `verify-flash` で一致）なので、失うと困るのは NVS（0x9000〜0xEFFF）の
-  ペアリング情報だけ。独自ファームを書く前に、全体を読み出しておく必要がある（COM4 を開くので許可が要る）。
+- 今の状態（公式 PABotBase2 を書いた後）のバックアップ: 2026-12-07 に取得（10 章）。
 
 ## 4. ライセンスのまとめ
 
@@ -146,6 +144,25 @@ Windows のタイマーの粗さによる遅れ。予定の時刻は前の終わ
   ASK_RESET で予約を捨てるか、`CQ_COMMAND_FINISHED` の時刻の単位、知らない要求への応答、
   `REQUEST_SESSION_NUM`（0x30）と `PLAYER_LIGHTS` 要求（0x93）の応答の形。実機で公式ファームと比べて確かめる。
 - 公式 PA 本体（SerialPrograms）からの接続は、まだ試していない（実機かホストの仮想 COM が要る）。
-- NVS のペアリング情報の名前空間（`BTstack` と推定）。今の状態のバックアップを取れば、NVS を読んで確かめられる。
+- ~~NVS のペアリング情報の名前空間~~ → `BTstack` と確定（10 章）。ただしリンクキーの保存場所は未解明。
 - 公式ファームのタスクの優先度・コア（BIN からは読めない）。独自ファームでは自分で決める。
 - 基板の版（IMU・画面の種類）。
+
+## 10. 追記（2026-12-07）: 今の状態のバックアップと NVS の中身
+
+利用者の許可を得て、COM4 でフラッシュ全体を読み出した（書き込み・消去はしていない）。
+
+- ファイル: `external/backup/M5Stack-GRAY_<MAC>_full16MB_20261207_pabb2-official.bin`（GitHub に上げない）
+  - 16,777,216 バイト、SHA-256 `d9ec04027dbd9a210c00137ffb91c6ef6817c0712ddf3bb30bff8664da97a644`（同名の `.sha256`）
+  - `esptool read-flash 0 ALL`。921,600bps では 31% でデータ化け（`Corrupt data`）になり失敗、460,800bps で成功（約 6 分 40 秒）。
+    esptool は読み出しの最後にデバイス側の MD5 と照合する。読み出しの後は FRLG の育成が COM4 を使うため、`verify-flash` はしていない。
+- 中身: パーティション表は公式どおり（nvs 0x9000/0x6000、phy_init 0xF000/0x1000、factory 0x10000/1MB）。
+  アプリは `PABotBase2-ESP32-btstack`、版 `8906680-dirty`、ESP-IDF v6.1、2026-10-14 22:41:26 のビルド。0x110000 より後ろはすべて 0xFF。
+- NVS の名前空間は `BTstack` と `phy` の 2 つだけ。
+  - `phy`: 無線の補正値（`cal_data`・`cal_mac`・`cal_version`）
+  - `BTstack`: `SMER`・`SMIR`（BLE のセキュリティマネージャーの鍵）だけ
+  - **Classic のリンクキー（BTstack のリンクキー DB のタグは `B` で始まる）は NVS にない。** 公式ファームが Switch との
+    ペアリングをどこに・どう持っているかは未解明（電源を切っても自動で再接続できた記録はある）。独自ファームは BTstack の
+    リンクキー DB（TLV→NVS）に保存する。
+- 元に戻すときは、この全体バックアップを `write-flash --flash-mode keep --flash-freq keep --flash-size keep 0x0` で書けば、
+  NVS も含めて今の状態にそっくり戻る（COM4、利用者の許可が要る）。
