@@ -1226,6 +1226,31 @@ class TestTrainee(unittest.TestCase):
                 st = c.classify(to_gba(cv2.imread(str(work / name))))
                 self.assertLess(st.scores["yesno_b"], 0.8, name)
 
+    def test_turn_inputs_reach_telemetry(self):
+        """草むらでその場で向きを変える入力も、入力の表示（デバッグ表示）へ送る（2026-12-07: 表示が B の押下だけだった）"""
+        import numpy as np
+        from telemetry.client import NullTelemetry
+        from recognition.screen import ScreenState
+        r, R = self._runner([{"species": "SPECIES_CHARMELEON", "level": 17, "moves": ["MOVE_EMBER"]}])
+        r.tm = NullTelemetry()
+        sent = []
+        r.pad = type("P", (), {"press": lambda self_, b, ms=80, release_ms=120: sent.append(b)})()
+        r.src = type("S", (), {"frame": lambda self_: np.zeros((1080, 1920, 3), np.uint8)})()
+        kinds = iter(["field_or_other", "field_or_other", "battle"])
+        r.cls = type("C", (), {"classify": lambda self_, g: ScreenState(next(kinds))})()
+        r.facing, r.spin_ms, r.spin_release_ms, r.spin_hist, r.trace = "UP", 40, 40, [], []
+        try:
+            r._spin_until_ui(R.Ctx(), max_turns=3)
+        except Exception:
+            pass
+        got = [(b, k) for _, b, _, k in r.tm.inputs]
+        self.assertTrue(sent)
+        self.assertEqual(got[:len(sent)], [(b, "turn") for b in sent])
+        from telemetry.client import Telemetry
+        t = Telemetry(enabled=False)
+        t.input("UP", 133, kind="hold", note="移動", delay=266)
+        self.assertEqual(list(t.inputs)[-1][1:], ("UP", 133, "hold"))
+
     def test_stop_request(self):
         party = [{"species": "SPECIES_CHARMELEON", "level": 16, "moves": ["MOVE_EMBER"]}]
         r, R = self._runner(party)

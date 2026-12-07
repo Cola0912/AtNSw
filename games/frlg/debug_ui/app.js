@@ -81,7 +81,11 @@ function onMsg(m) {
     }
     case "input":
       S.inputs.push(m.input); if (S.inputs.length > 60) S.inputs.shift();
-      pressed[m.input.button] = performance.now() + Math.max(150, m.input.ms || 80);
+      {
+        // 押し始め（delay: 移動の入力はまとめて送られ、順に押される）から押し終わりまで点灯する
+        const t0 = performance.now() + (m.input.delay || 0);
+        (pressedAt[m.input.button] = pressedAt[m.input.button] || []).push([t0, t0 + Math.max(150, m.input.ms || 80)]);
+      }
       return;
     case "battle": S.battle = S.battle && !S.battle.phase ? S.battle : {}; S.battle[m.battle.phase || "move"] = m.battle; break;
     case "stopped": S.stopped = m.stopped; break;
@@ -456,7 +460,7 @@ function renderOcr() {
   $("ocr").innerHTML = h;
 }
 
-const pressed = {};
+const pressedAt = {};   // ボタン → [[押し始め, 押し終わり]]（performance.now の ms）
 const PAD = [["UP", 40, 20], ["DOWN", 40, 76], ["LEFT", 12, 48], ["RIGHT", 68, 48],
   ["A", 250, 48], ["B", 222, 76], ["X", 222, 20], ["Y", 194, 48], ["L", 12, 0, 1], ["R", 250, 0, 1],
   ["ZL", 50, 0, 1], ["ZR", 212, 0, 1], ["MINUS", 112, 20, 1], ["PLUS", 152, 20, 1], ["LSTICK", 100, 76], ["RSTICK", 160, 76]];
@@ -466,12 +470,15 @@ function buildPad() {
 function drawPad() {
   const now = performance.now();
   for (const [n] of PAD) {
-    const el = $("b_" + n); if (el) el.classList.toggle("on", (pressed[n] || 0) > now);
+    const r = (pressedAt[n] || []).filter(([, b]) => b > now);
+    pressedAt[n] = r;
+    const el = $("b_" + n); if (el) el.classList.toggle("on", r.some(([a, b]) => a <= now && now < b));
   }
 }
+const INPUT_KIND = { hold: "移動（押し続け）", turn: "向きを変える" };
 function renderInputs() {
   $("inputs").innerHTML = 
-    S.inputs.slice(-3).reverse().map((i) => `<div class="log"><small>${hhmmss(i.t)}</small> ${esc(i.button)} ${i.ms}ms ${i.kind !== "press" ? esc(i.kind) : ""}</div>`).join("");
+    S.inputs.slice(-3).reverse().map((i) => `<div class="log"><small>${hhmmss(i.t)}</small> ${esc(i.button)} ${i.ms}ms ${i.kind !== "press" ? esc(INPUT_KIND[i.kind] || i.kind) : ""}</div>`).join("");
 }
 function renderLogs() {
   $("logs").innerHTML = S.logs.slice(-10).map((l) => `<div class="log"><small>${hhmmss(l.t)}</small> <span class="c c-${l.cat}">${l.cat}</span>${esc(l.text)}${l.count > 1 ? ` <b>×${l.count}</b>` : ""}</div>`).join("");

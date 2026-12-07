@@ -153,8 +153,12 @@ class Telemetry:
         self.logs.append(rec)
         self._send(rec)
 
-    def input(self, button, ms=80, kind="press", note=""):
+    def input(self, button, ms=80, kind="press", note="", delay=0):
+        """kind: press（1回押す）/ hold（移動で押し続ける）/ turn（その場で向きを変える）。
+        delay: 送ってから押し始めるまでの ms（続けて歩く入力は、まとめて送ったあと順に押される）"""
         rec = {"type": "input", "t": time.time(), "button": button, "ms": ms, "kind": kind, "note": note}
+        if delay:
+            rec["delay"] = int(delay)
         self.inputs.append((rec["t"], button, ms, kind))
         self._send(rec)
 

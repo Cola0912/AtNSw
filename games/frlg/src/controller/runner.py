@@ -1648,6 +1648,15 @@ class Runner:
         ui0 = ctx.ui
         self.trace.append("chain:" + ",".join(f"{d}{n}" for d, n in segs))
         self.pad.queue_holds(holds)
+        try:
+            # 入力の表示（デバッグ表示）にも送る。押し続ける入力は順に押されるので、始まるまでの時間を付ける
+            t0 = 0
+            for btns, ms_ in holds:
+                for b in btns:
+                    self.tm.input(b, ms_, kind="hold", note="移動", delay=t0)
+                t0 += ms_
+        except Exception:
+            pass
         # 歩いている間の見張り
         while self.pad.busy():
             gba = to_gba(self.src.frame())
@@ -2052,6 +2061,10 @@ class Runner:
         for i in range(max_turns):
             d = SPIN_ORDER[(k + i) % 4]
             self.pad.press(d, ms=self.spin_ms, release_ms=self.spin_release_ms)
+            try:
+                self.tm.input(d, self.spin_ms, kind="turn", note="その場で向きを変える")
+            except Exception:
+                pass
             self.spin_dir = f = d
             self.spin_hist.append(d)
             self.trace.append(f"{d}:{self.spin_ms}")
