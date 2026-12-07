@@ -22,6 +22,7 @@ set(CORE_SOURCES
     ${FW_ROOT}/src/core/command_queue.cpp
     ${FW_ROOT}/src/core/pabb2_device.cpp
     ${FW_ROOT}/src/core/keepalive.cpp
+    ${FW_ROOT}/src/core/ns1_pro_protocol.cpp
 )
 
 add_library(pabb2_core STATIC ${PA_SOURCES} ${CORE_SOURCES})
@@ -64,4 +65,20 @@ add_executable(test_keepalive test_keepalive.cpp)
 target_link_libraries(test_keepalive PRIVATE pabb2_core)
 if(MINGW)
     target_link_options(test_keepalive PRIVATE -static)
+endif()
+
+add_executable(test_ns1_pro_protocol test_ns1_pro_protocol.cpp)
+target_link_libraries(test_ns1_pro_protocol PRIVATE pabb2_core)
+if(MINGW)
+    target_link_options(test_ns1_pro_protocol PRIVATE -static)
+endif()
+# BTstack が手元にあれば（external/toolchains/btstack、リポジトリには入れない）、その HID 記述子の解析で長さを確かめる
+set(BTSTACK_ROOT ${FW_ROOT}/../../external/toolchains/btstack CACHE PATH "BTstack の場所（任意）")
+if(EXISTS ${BTSTACK_ROOT}/src/btstack_hid_parser.c)
+    target_sources(test_ns1_pro_protocol PRIVATE
+        ${BTSTACK_ROOT}/src/btstack_hid_parser.c
+        ${BTSTACK_ROOT}/src/btstack_util.c
+    )
+    target_include_directories(test_ns1_pro_protocol PRIVATE ${BTSTACK_ROOT}/src ${CMAKE_CURRENT_LIST_DIR}/btstack_host)
+    target_compile_definitions(test_ns1_pro_protocol PRIVATE BTSTACK_HID_PARSER)
 endif()

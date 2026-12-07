@@ -30,6 +30,7 @@ EXT_MAGIC = b"AutoNSW-M5Ext-1\x00"
 EXT_DEVICE_NAME_PREFIX = "AutoNSW-M5Stack-PABB2"
 
 OP_HELLO = 0xF0
+OP_GET_DIAGNOSTICS = 0xF1
 OP_KEEPALIVE_GET_STATUS = 0xF4
 OP_KEEPALIVE_GET_SETTINGS = 0xF5
 OP_KEEPALIVE_SET_SETTINGS = 0xF6
@@ -38,6 +39,19 @@ OP_KEEPALIVE_RNG_LOCK = 0xF8
 OP_KEEPALIVE_AUTO_PERMIT = 0xF9
 
 CAP_KEEPALIVE = 1 << 0
+CAP_DIAGNOSTICS = 1 << 1
+
+# Switch との接続の段階（firmware/m5stack-pabb2/esp32/main/bt_ns1_backend.h の BtState）
+BT_STATE_NAMES = {
+    0: ("OFF", "Bluetooth を使わない（種類が NONE）"),
+    1: ("STARTING", "Bluetooth の起動中"),
+    2: ("WAITING_PAIR", "ペアリング待ち（持ちかた/順番を変える の画面で見つけてもらう）"),
+    3: ("RECONNECTING", "覚えている Switch へつなぎに行っている"),
+    4: ("HANDSHAKE", "つながった。Switch の初期化に答えている"),
+    5: ("READY", "操作できる"),
+    6: ("SUSPENDED", "Switch の求めで切断中（スリープなど）。PC の入力でつなぎ直す"),
+}
+INPUT_MODE_NAMES = {0x00: "未設定", 0x30: "標準（0x30）", 0x31: "NFC/IR（0x31）", 0x3F: "簡易（0x3F）"}
 
 MODES = {"OFF": 0, "AUTO": 1, "ALWAYS": 2, "RNG_LOCK": 3}
 MODE_NAMES = {v: k for k, v in MODES.items()}
@@ -79,7 +93,9 @@ KEEPALIVE_PROFILES = {
 
 _SETTINGS_FMT = "<IHHBBBBIII16s"   # KeepaliveSettingsWire（40 バイト）
 _STATUS_FMT = "<BBBBIIIiiii"       # KeepaliveStatusWire（32 バイト）
+_DIAG_FMT = "<BBBBIIIIIIIIIBBBBIIIII"   # ControllerDiagnosticsWire（64 バイト）
 assert struct.calcsize(_SETTINGS_FMT) == 40 and struct.calcsize(_STATUS_FMT) == 32
+assert struct.calcsize(_DIAG_FMT) == 64
 
 
 class M5StackExtError(Exception):
@@ -134,6 +150,35 @@ class M5StackExt:
         self.version, self.capabilities = struct.unpack("<II", body[:8])
         self.active = self.version // 100 == EXT_PROTOCOL_VERSION // 100
         return self.active
+
+    # ------------------------------------------------------------ 診断
+    def diagnostics(self) -> dict | None:
+        """Switch との接続の診断。対応していない（ホストの模擬など）ときは None。"""
+        if not self.capabilities & CAP_DIAGNOSTICS:
+            return None
+        body = self._data(self._req(OP_GET_DIAGNOSTICS))
+        if len(body) < 64:
+            return None
+        (state, lights, mode, flags, connects, disconnects, rc_attempts, rc_failures,
+         reports, replies, dropped, subcmds, unknown, last_unknown, disc_reason, conn_status, _r,
+         gap_max, gaps_over, uptime, heap, min_heap) = struct.unpack(_DIAG_FMT, body[:64])
+        name, jp = BT_STATE_NAMES.get(state, (str(state), "不明"))
+        return {
+            "bt_state": name, "bt_state_text": jp, "ready": state == 5,
+            "player_lights": lights,
+            "input_mode": INPUT_MODE_NAMES.get(mode, f"0x{mode:02x}"),
+            "discoverable": bool(flags & 1), "paired": bool(flags & 2),
+            "imu_enabled": bool(flags & 4), "vibration_enabled": bool(flags & 8),
+            "device_info_queried": bool(flags & 16),
+            "connects": connects, "disconnects": disconnects,
+            "reconnect_attempts": rc_attempts, "reconnect_failures": rc_failures,
+            "input_reports": reports, "replies_sent": replies, "replies_dropped": dropped,
+            "subcommands": subcmds, "unknown_subcommands": unknown,
+            "last_unknown_subcommand": last_unknown,
+            "last_disconnect_reason": disc_reason, "last_connect_status": conn_status,
+            "report_gap_max_ms": gap_max / 1000.0, "report_gaps_over_30ms": gaps_over,
+            "uptime_s": uptime / 1000.0, "free_heap": heap, "min_free_heap": min_heap,
+        }
 
     # ------------------------------------------------------------ スリープ防止
     def keepalive_status(self) -> dict:

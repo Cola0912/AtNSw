@@ -35,6 +35,9 @@ public:
     //  ペアリングの最中か（スリープ防止はこの間は入力を出さない）
     virtual bool pairing_in_progress() const{ return false; }
 
+    //  診断（拡張の GET_DIAGNOSTICS で PC へ返す。Ext::ControllerDiagnosticsWire の形）。対応しなければ 0。
+    virtual size_t diagnostics(uint8_t* out, size_t max_bytes) const{ (void)out; (void)max_bytes; return 0; }
+
     //  CONTROLLER_MAC_ADDRESS 用（自分の Bluetooth MAC）
     virtual void controller_mac(uint8_t out[6]) const = 0;
 

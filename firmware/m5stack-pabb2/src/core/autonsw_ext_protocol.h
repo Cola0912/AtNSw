@@ -32,6 +32,7 @@ constexpr uint8_t OPCODE_FIRST                  = 0xF0;
 constexpr uint8_t OPCODE_LAST                   = 0xFE;
 
 constexpr uint8_t OPCODE_HELLO                  = 0xF0;     //  → RET_DATA HelloResponse
+constexpr uint8_t OPCODE_GET_DIAGNOSTICS        = 0xF1;     //  → RET_DATA ControllerDiagnosticsWire（対応しなければ空）
 constexpr uint8_t OPCODE_KEEPALIVE_GET_STATUS   = 0xF4;     //  → RET_DATA KeepaliveStatusWire
 constexpr uint8_t OPCODE_KEEPALIVE_GET_SETTINGS = 0xF5;     //  → RET_DATA KeepaliveSettingsWire
 constexpr uint8_t OPCODE_KEEPALIVE_SET_SETTINGS = 0xF6;     //  KeepaliveSettingsWire → RET_U32 Result
@@ -40,6 +41,7 @@ constexpr uint8_t OPCODE_KEEPALIVE_RNG_LOCK     = 0xF8;     //  RngLock → RET_
 constexpr uint8_t OPCODE_KEEPALIVE_AUTO_PERMIT  = 0xF9;     //  AutoPermit → RET_U32 Result
 
 constexpr uint32_t CAP_KEEPALIVE                = 1u << 0;
+constexpr uint32_t CAP_DIAGNOSTICS              = 1u << 1;
 
 enum Result : uint32_t{
     RESULT_OK                   = 0,
@@ -95,6 +97,40 @@ struct KeepaliveStatusWire{
     int32_t auto_permit_ms_left;    //  -1: 期限なし or 許可なし
 };
 static_assert(sizeof(KeepaliveStatusWire) == 32, "wire size");
+
+//  Switch との接続の診断（実機の確かめ用）。64 バイト
+namespace DiagFlag{
+    constexpr uint8_t DISCOVERABLE      = 1u << 0;
+    constexpr uint8_t PAIRED            = 1u << 1;
+    constexpr uint8_t IMU_ENABLED       = 1u << 2;
+    constexpr uint8_t VIBRATION_ENABLED = 1u << 3;
+    constexpr uint8_t DEVICE_INFO       = 1u << 4;     //  Switch が機器情報を聞いた
+}
+struct ControllerDiagnosticsWire{
+    uint8_t bt_state;               //  0 OFF、1 起動中、2 ペアリング待ち、3 再接続中、4 初期化中、5 操作可能、6 Switch の求めで切断中
+    uint8_t player_lights;
+    uint8_t input_mode;             //  0 未設定、0x30 標準、0x31 NFC/IR、0x3F 簡易
+    uint8_t flags;                  //  DiagFlag
+    uint32_t connects;
+    uint32_t disconnects;
+    uint32_t reconnect_attempts;
+    uint32_t reconnect_failures;
+    uint32_t input_reports;         //  送った 0x30
+    uint32_t replies_sent;          //  送った 0x21
+    uint32_t replies_dropped;       //  送る前に溢れた 0x21
+    uint32_t subcommands;
+    uint32_t unknown_subcommands;
+    uint8_t last_unknown_subcommand;
+    uint8_t last_disconnect_reason; //  HCI の切断の理由
+    uint8_t last_connect_status;    //  最後のつなぎに行った結果（0 は成功）
+    uint8_t reserved;
+    uint32_t report_gap_max_us;     //  0x30 を送る間隔の最大（READY の間）
+    uint32_t report_gaps_over_30ms; //  間隔が 30ms を超えた回数（READY の間）
+    uint32_t uptime_ms;
+    uint32_t free_heap;
+    uint32_t min_free_heap;
+};
+static_assert(sizeof(ControllerDiagnosticsWire) == 64, "wire size");
 
 struct SetMode : PokemonAutomation::PABotBase2::MessageHeader{
     uint8_t mode;

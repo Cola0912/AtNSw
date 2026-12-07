@@ -83,7 +83,7 @@ fw 2026101400、名前 `PABotBase2-ESP32`、コントローラー 0x1180/0x1181/
   I2C SDA 21・SCL 22（IP5306 0x75、MPU6886 0x68、BMM150 0x10）。TF カードが同じ SPI（MISO 19、CS 4）。
   公式資料はフラッシュを 16MB と 4MB の両方で書いていて食い違う。この機器は 16MB（実測）。
   基板の版（IMU が MPU6886 か、画面が IPS か）は実機の起動時に I2C と表示で確かめる。
-- 既存のバックアップ: `external/backup/M5Stack-GRAY_98f4ab6cebb4_full16MB_20261205.bin`
+- 既存のバックアップ: `external/backup/M5Stack-GRAY_<MAC>_full16MB_20261205.bin`
   - 16,777,216 バイト、SHA-256 `c42026b8f446b04c8a9a7446b9857b7e13399ab30fc65ebaed8278ecfaa262dc`（同名の `.sha256` と一致。今日も計算し直して一致）
   - 取得: 2026-12-05、`esptool read-flash 0 ALL`、`verify-flash` で一致を確認済み
   - **中身は PABotBase2 を書く前の状態**（Arduino のプログラム、ESP-IDF v4.4.1、2022-04-20）

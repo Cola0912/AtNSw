@@ -304,7 +304,7 @@ bool PABotBase2Device::handle_extension(const uint8_t* msg, size_t bytes, WallCl
             return false;   //  印や版が合わなければ、標準どおり REQUEST_DROPPED
         }
         m_extension_active = true;
-        Ext::HelloResponse r{Ext::PROTOCOL_VERSION, Ext::CAP_KEEPALIVE};
+        Ext::HelloResponse r{Ext::PROTOCOL_VERSION, Ext::CAP_KEEPALIVE | Ext::CAP_DIAGNOSTICS};
         send_data(PABB2_MESSAGE_OPCODE_RET_DATA, id, &r, sizeof(r));
         return true;
     }
@@ -315,6 +315,15 @@ bool PABotBase2Device::handle_extension(const uint8_t* msg, size_t bytes, WallCl
     }
 
     switch (header.opcode){
+    case Ext::OPCODE_GET_DIAGNOSTICS:{
+        if (bytes != sizeof(MessageHeader)){
+            return false;
+        }
+        uint8_t buffer[sizeof(Ext::ControllerDiagnosticsWire)];
+        size_t n = m_backend.diagnostics(buffer, sizeof(buffer));
+        send_data(PABB2_MESSAGE_OPCODE_RET_DATA, id, buffer, n);
+        return true;
+    }
     case Ext::OPCODE_KEEPALIVE_GET_STATUS:{
         if (bytes != sizeof(MessageHeader)){
             return false;

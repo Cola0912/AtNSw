@@ -83,6 +83,8 @@ def main(exe: str):
         dev, ext = open_ext(url, logs)
         check("拡張の取り決め", ext is not None and ext.active and ext.capabilities & m5stack_ext.CAP_KEEPALIVE,
               f"version={ext.version if ext else '-'}")
+        check("診断の取り決め（ホストの模擬は中身が空 → None）",
+              bool(ext.capabilities & m5stack_ext.CAP_DIAGNOSTICS) and ext.diagnostics() is None)
         dev.set_controller_mode(pabb2.CONTROLLER_NS1_PRO)
         st = ext.keepalive_status()
         check("起動時は OFF", st["mode"] == "OFF" and "スリープ防止が無効" in st["inhibit_reasons"], str(st["inhibit_reasons"]))
