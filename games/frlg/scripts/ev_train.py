@@ -14,6 +14,8 @@
 - 色違い・種類が判定できない相手・戦闘中の判断が要る はい/いいえ（技を覚えるなど）では止まる
 - 進化の画面は B でキャンセルする（ユーザーの方針）
 - HPが減ったら、または先頭のポケモンの主力の攻撃技のPPが 2 以下になったら、近くのポケモンセンターで回復する。レポートは書かない
+- 設定は data/run_settings.json（仮想ゲームは logs/run_settings_dry.json）でも変えられる。戦闘の合間に読み直すので、止めずに
+  目標・逃げる相手・捕獲・覚えない技などを変えられる（キーは src/controller/run_settings.py）。ファイルがあれば起動の指定の上に重ねる
 """
 import argparse
 import datetime
@@ -245,6 +247,7 @@ def main(argv=None):
         runner.heal(gs)
 
     def done():
+        reload_settings()
         field_tasks()
         if need_pc:
             pc_visit()
@@ -450,6 +453,60 @@ def main(argv=None):
     where = a.where or (a.start.split(",")[0] if a.start else None)
     runner.home_map = where
     runner.decline_moves = {x.split(":")[-1] for x in a.decline_move}
+
+    # ---- 設定のファイル（止めずに設定を変える。src/controller/run_settings.py） ----
+    from controller.run_settings import LiveSettings, diff as settings_diff
+    live = LiveSettings(log=log) if a.real else LiveSettings(path=LOGS / "run_settings_dry.json", log=log)
+    recatch_cli = set(recatch)
+    cur = {"target": dict(target), "wanted": sorted(wanted), "decline_moves": list(a.decline_move),
+           "until_move": list(a.until_move), "catch": True, "catch_new": not a.no_catch_new,
+           "catch_many": dict(catch_many), "catch_species": list(catch), "ball_reserve": a.ball_reserve,
+           "flee": sorted(flee), "train_on": sorted(train_on)}
+
+    def apply_settings(new):
+        """new のキーだけ cur を変え、育成が使う値（target・wanted・捕獲・逃げる相手など）を入れ替える"""
+        cur.update(new)
+        target.clear()
+        target.update(cur["target"])
+        wanted.clear()
+        wanted.update(cur["wanted"])
+        a.decline_move = list(cur["decline_moves"])
+        runner.decline_moves = {x.split(":")[-1] for x in a.decline_move}
+        a.until_move = list(cur["until_move"])
+        on = cur["catch"]
+        a.no_catch_new = not (on and cur["catch_new"])
+        catch_many.clear()
+        catch_many.update(cur["catch_many"] if on else {})
+        catch[:] = list(cur["catch_species"]) if on else []
+        recatch.clear()
+        recatch.update(recatch_cli if on else set())
+        a.ball_reserve = cur["ball_reserve"]
+        runner.ball_floor = a.ball_reserve
+        flee.clear()
+        flee.update(cur["flee"])
+        train_on.clear()
+        train_on.update(cur["train_on"])
+
+    def reload_settings():
+        new = live.poll()
+        if new is None:
+            return
+        ch = settings_diff(cur, new)
+        apply_settings(new)
+        if ch:
+            log("設定を読み直した（次の戦闘から使う）: " + " / ".join(ch))
+
+    s0, err0 = live.read()
+    if err0:
+        log(f"設定のファイル {live.path} が正しくないので、起動の指定のまま始める: " + " / ".join(err0))
+    elif s0 is None:
+        live.write(cur)
+        log(f"設定のファイルを起動の指定から作った: {live.path}（書き換えると、戦闘の合間に読み直す）")
+    else:
+        ch = settings_diff(cur, s0)
+        apply_settings(s0)
+        log(f"設定のファイル {live.path} を起動の指定に重ねた" + (": " + " / ".join(ch) if ch else "（違いなし）"))
+    live.poll()          # いまのファイルの更新時刻を覚える（起動直後に同じ内容を読み直さない）
     try:
         if where:
             from controller.runner import Ctx

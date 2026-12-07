@@ -621,6 +621,37 @@ class TestOCR(unittest.TestCase):
         self.assertIsNone(w2.update(g, "battle", gba=g, frame_id=1))
         self.assertIsNone(w2.update(g, "battle", gba=g, frame_id=2))
 
+    def test_run_settings_file(self):
+        """育成の設定のファイル: 正しい値だけ読み、誤りが1つでもあれば前の設定のまま。更新されたときだけ返す"""
+        import json
+        import os
+        import tempfile
+        from controller.run_settings import LiveSettings, validate, diff
+        ok, err = validate({"target": {"Speed": 252, "Attack": 127, "SpAttack": 127}, "catch": False,
+                            "decline_moves": ["SPECIES_BUTTERFREE:MOVE_SUPERSONIC", "MOVE_STUN_SPORE"], "_note": "x"})
+        self.assertEqual(err, [])
+        self.assertEqual(ok["target"]["Attack"], 127)
+        for bad in ({"target": {"Speed": 300}}, {"target": {"Speed": 252, "Attack": 252, "SpAttack": 252}},
+                    {"wanted": ["Spd"]}, {"catch": "no"}, {"until_move": ["MOVE_X"]}, {"map": "MAP_ROUTE1"},
+                    {"catch_many": {"SPECIES_PIKACHU": "X"}}, {"ball_reserve": -1}):
+            self.assertTrue(validate(bad)[1], bad)
+        self.assertEqual(diff({"catch": True}, {"catch": False}), ["catch: true → false"])
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.json"
+            msgs = []
+            live = LiveSettings(path=p, log=msgs.append)
+            self.assertIsNone(live.poll())                                   # ファイルが無い
+            live.write({"target": {"Speed": 252}})
+            self.assertIsNone(live.poll())                                   # 自分で書いた直後は読み直さない
+            p.write_text(json.dumps({"target": {"Speed": 100}}), encoding="utf-8")
+            os.utime(p, (1, 1))
+            self.assertEqual(live.poll(), {"target": {"Speed": 100}})
+            self.assertIsNone(live.poll())                                   # 変わっていない
+            p.write_text("{壊れた", encoding="utf-8")
+            os.utime(p, (2, 2))
+            self.assertIsNone(live.poll())
+            self.assertIn("前の設定のまま", msgs[-1])
+
     def test_move_used_with_kougeki(self):
         """技名の後ろに「こうげき」が付く文（2026-12-07 育成23 の実機の画面）"""
         if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
