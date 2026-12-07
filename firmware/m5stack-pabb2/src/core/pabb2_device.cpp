@@ -1,9 +1,11 @@
 /*  pabb2_device.cpp — 説明は pabb2_device.h を参照 */
 
+#include <stdint.h>
 #include <string.h>
 #include "Common/PABotBase2/PABotBase2_MessageProtocol.h"
 #include "Common/PABotBase2/Controllers/PABotBase2_Controller_NS1_OemController.h"
 #include "Common/SerialPABotBase/SerialPABotBase_Protocol_IDs.h"
+#include "autonsw_ext_protocol.h"
 #include "pabb2_device.h"
 
 namespace AutoNSW{
@@ -25,6 +27,7 @@ PABotBase2Device::PABotBase2Device(
     , m_backend(backend)
     , m_identity(identity)
     , m_queue(backend, *this)
+    , m_keepalive(backend)
 {
     connection.add_reset_listener(*this);
 }
@@ -41,6 +44,14 @@ void PABotBase2Device::process(WallClock now){
         m_outbox_size = 0;
         m_extension_active = false;     //  取り決めはセッションごと
         m_queue.on_session_reset(now);
+        m_keepalive.on_session_lost();  //  AUTO の許可もセッションごと
+    }
+
+    size_t packets = m_connection.packets_received();
+    if (packets != m_packets_seen){
+        m_packets_seen = packets;
+        m_has_pc_packet = true;
+        m_last_pc_packet = now;
     }
 
     //  受信: 組み立て直されたストリームを読み、完全なメッセージを順に処理する。
@@ -70,7 +81,24 @@ void PABotBase2Device::process(WallClock now){
     }
 
     m_queue.tick(now);
+    m_keepalive.tick(now, keepalive_conditions(now));
     flush_outbox();
+}
+
+KeepaliveConditions PABotBase2Device::keepalive_conditions(WallClock now) const{
+    KeepaliveConditions c;
+    OemController_Status st = m_backend.status();
+    c.bt_connected = (st.status & 0x03) == 0x03;    //  接続済みかつ操作可能
+    c.bt_pairing = m_backend.pairing_in_progress();
+    c.command_running = m_queue.running();
+    c.queue_not_empty = m_queue.size() > 0;
+    c.emergency_stop = m_queue.stopped();
+    c.safety_inhibit = m_safety_inhibit;
+    c.firmware_updating = m_firmware_updating;
+    c.extension_active = m_extension_active;
+    c.pc_traffic_recent = m_has_pc_packet
+        && now - m_last_pc_packet < PokemonAutomation::milliseconds_to_duration(m_keepalive.settings().pc_idle_release_ms);
+    return c;
 }
 
 void PABotBase2Device::handle_message(const uint8_t* msg, size_t bytes, WallClock now){
@@ -147,6 +175,7 @@ void PABotBase2Device::handle_message(const uint8_t* msg, size_t bytes, WallCloc
 
     //  ---- コマンドキュー ----
     case PABB2_MESSAGE_OPCODE_CQ_CANCEL:
+        m_keepalive.on_pc_input(now);
         m_queue.cancel(now);
         return;
     case PABB2_MESSAGE_OPCODE_CQ_REPLACE_ON_NEXT:
@@ -161,6 +190,7 @@ void PABotBase2Device::handle_message(const uint8_t* msg, size_t bytes, WallCloc
         memcpy(&cmd, msg, sizeof(cmd));
         OemController_State0x30 state = OemController_State0x30_NEUTRAL_STATE;
         state.buttons = cmd.buttons;
+        m_keepalive.on_pc_input(now);   //  スリープ防止の入力より先に、PC の入力を通す
         m_queue.push(id, cmd.milliseconds, state, now);
         return;
     }
@@ -171,6 +201,7 @@ void PABotBase2Device::handle_message(const uint8_t* msg, size_t bytes, WallCloc
         }
         Message_Command_NS1_OemController_FullState cmd;
         memcpy(&cmd, msg, sizeof(cmd));
+        m_keepalive.on_pc_input(now);
         m_queue.push(id, cmd.milliseconds, cmd.state, now);
         return;
     }
@@ -206,6 +237,11 @@ void PABotBase2Device::handle_message(const uint8_t* msg, size_t bytes, WallCloc
     }
 
     default:
+        if (header.opcode >= Ext::OPCODE_FIRST && header.opcode <= Ext::OPCODE_LAST
+            && handle_extension(msg, bytes, now)
+        ){
+            return;
+        }
         break;
     }
 
@@ -213,6 +249,171 @@ void PABotBase2Device::handle_message(const uint8_t* msg, size_t bytes, WallCloc
     m_counters.requests_dropped++;
     MessageHeader dropped{sizeof(MessageHeader), PABB2_MESSAGE_OPCODE_REQUEST_DROPPED, id};
     send_raw(&dropped, sizeof(dropped));
+}
+
+//  ---- 拡張（autonsw_ext_protocol.h）----
+
+static void settings_to_wire(const KeepaliveSettings& s, Ext::KeepaliveSettingsWire& w){
+    memset(&w, 0, sizeof(w));
+    w.interval_ms = s.interval_ms;
+    w.hold_ms = s.hold_ms;
+    w.tilt = s.tilt;
+    w.stick = (uint8_t)s.stick;
+    w.direction = (uint8_t)s.direction;
+    w.input_allowed = s.input_allowed ? 1 : 0;
+    w.allow_during_safety_stop = s.allow_during_safety_stop ? 1 : 0;
+    w.pc_idle_release_ms = s.pc_idle_release_ms;
+    w.recent_input_guard_ms = s.recent_input_guard_ms;
+    w.settle_ms = s.settle_ms;
+    memcpy(w.profile, s.profile, sizeof(w.profile));
+}
+static void wire_to_settings(const Ext::KeepaliveSettingsWire& w, KeepaliveSettings& s){
+    s.interval_ms = w.interval_ms;
+    s.hold_ms = w.hold_ms;
+    s.tilt = w.tilt;
+    s.stick = (KeepaliveStick)w.stick;
+    s.direction = (KeepaliveDirection)w.direction;
+    s.input_allowed = w.input_allowed != 0;
+    s.allow_during_safety_stop = w.allow_during_safety_stop != 0;
+    s.pc_idle_release_ms = w.pc_idle_release_ms;
+    s.recent_input_guard_ms = w.recent_input_guard_ms;
+    s.settle_ms = w.settle_ms;
+    memcpy(s.profile, w.profile, sizeof(s.profile));
+    s.profile[sizeof(s.profile) - 1] = '\0';
+}
+static int32_t clamp_i32(int64_t v){
+    if (v > INT32_MAX) return INT32_MAX;
+    if (v < INT32_MIN) return INT32_MIN;
+    return (int32_t)v;
+}
+
+bool PABotBase2Device::handle_extension(const uint8_t* msg, size_t bytes, WallClock now){
+    MessageHeader header;
+    memcpy(&header, msg, sizeof(header));
+    const uint8_t id = header.id;
+
+    if (header.opcode == Ext::OPCODE_HELLO){
+        Ext::Hello hello;
+        if (bytes != sizeof(hello)){
+            return false;
+        }
+        memcpy(&hello, msg, sizeof(hello));
+        if (memcmp(hello.magic, Ext::MAGIC, sizeof(Ext::MAGIC)) != 0
+            || hello.client_version / 100 != Ext::PROTOCOL_VERSION / 100
+        ){
+            return false;   //  印や版が合わなければ、標準どおり REQUEST_DROPPED
+        }
+        m_extension_active = true;
+        Ext::HelloResponse r{Ext::PROTOCOL_VERSION, Ext::CAP_KEEPALIVE};
+        send_data(PABB2_MESSAGE_OPCODE_RET_DATA, id, &r, sizeof(r));
+        return true;
+    }
+
+    //  取り決めの前は、拡張の要求をすべて標準の REQUEST_DROPPED で返す。
+    if (!m_extension_active){
+        return false;
+    }
+
+    switch (header.opcode){
+    case Ext::OPCODE_KEEPALIVE_GET_STATUS:{
+        if (bytes != sizeof(MessageHeader)){
+            return false;
+        }
+        KeepaliveStatus s = m_keepalive.status(now);
+        KeepaliveConditions c = keepalive_conditions(now);
+        Ext::KeepaliveStatusWire w{};
+        w.mode = (uint8_t)s.mode;
+        w.mode_before_lock = (uint8_t)s.mode_before_lock;
+        w.flags = (s.enabled ? Ext::StatusFlag::ENABLED : 0)
+            | (s.pulse_active ? Ext::StatusFlag::PULSE_ACTIVE : 0)
+            | (s.auto_permitted ? Ext::StatusFlag::AUTO_PERMITTED : 0)
+            | (c.bt_connected ? Ext::StatusFlag::BT_CONNECTED : 0)
+            | (c.extension_active ? Ext::StatusFlag::EXTENSION_ACTIVE : 0)
+            | (c.emergency_stop ? Ext::StatusFlag::EMERGENCY_STOP : 0);
+        w.inhibit = s.inhibit;
+        w.pulses = s.pulses;
+        w.pulses_aborted = s.pulses_aborted;
+        w.ms_since_last_pulse = clamp_i32(s.ms_since_last_pulse);
+        w.ms_since_last_activity = clamp_i32(s.ms_since_last_activity);
+        w.ms_until_next = clamp_i32(s.ms_until_next);
+        w.auto_permit_ms_left = clamp_i32(s.auto_permit_ms_left);
+        send_data(PABB2_MESSAGE_OPCODE_RET_DATA, id, &w, sizeof(w));
+        return true;
+    }
+    case Ext::OPCODE_KEEPALIVE_GET_SETTINGS:{
+        if (bytes != sizeof(MessageHeader)){
+            return false;
+        }
+        Ext::KeepaliveSettingsWire w;
+        settings_to_wire(m_keepalive.settings(), w);
+        send_data(PABB2_MESSAGE_OPCODE_RET_DATA, id, &w, sizeof(w));
+        return true;
+    }
+    case Ext::OPCODE_KEEPALIVE_SET_SETTINGS:{
+        if (bytes != sizeof(MessageHeader) + sizeof(Ext::KeepaliveSettingsWire)){
+            return false;
+        }
+        Ext::KeepaliveSettingsWire w;
+        memcpy(&w, msg + sizeof(MessageHeader), sizeof(w));
+        KeepaliveSettings s;
+        wire_to_settings(w, s);
+        bool exact = m_keepalive.set_settings(s, now);
+        send_u32(PABB2_MESSAGE_OPCODE_RET_U32, id, exact ? Ext::RESULT_OK : Ext::RESULT_CLAMPED);
+        return true;
+    }
+    case Ext::OPCODE_KEEPALIVE_SET_MODE:{
+        Ext::SetMode req;
+        if (bytes != sizeof(req)){
+            return false;
+        }
+        memcpy(&req, msg, sizeof(req));
+        uint32_t result;
+        if (req.mode > (uint8_t)KeepaliveMode::RNG_LOCK){
+            result = Ext::RESULT_INVALID;
+        }else if (m_keepalive.mode() == KeepaliveMode::RNG_LOCK && req.mode != (uint8_t)KeepaliveMode::RNG_LOCK){
+            result = Ext::RESULT_RNG_LOCKED;
+        }else if (req.mode == (uint8_t)KeepaliveMode::ALWAYS && !(req.flags & 1)){
+            result = Ext::RESULT_NEEDS_USER_EXPLICIT;
+        }else{
+            result = m_keepalive.set_mode((KeepaliveMode)req.mode, (req.flags & 1) != 0, now)
+                ? Ext::RESULT_OK : Ext::RESULT_INVALID;
+        }
+        send_u32(PABB2_MESSAGE_OPCODE_RET_U32, id, result);
+        return true;
+    }
+    case Ext::OPCODE_KEEPALIVE_RNG_LOCK:{
+        Ext::RngLock req;
+        if (bytes != sizeof(req)){
+            return false;
+        }
+        memcpy(&req, msg, sizeof(req));
+        uint32_t result = Ext::RESULT_OK;
+        switch (req.action){
+        case 1: m_keepalive.lock_rng(now); break;
+        case 0: m_keepalive.unlock_rng(true, now); break;
+        case 2: m_keepalive.unlock_rng(false, now); break;
+        default: result = Ext::RESULT_INVALID;
+        }
+        send_u32(PABB2_MESSAGE_OPCODE_RET_U32, id, result);
+        return true;
+    }
+    case Ext::OPCODE_KEEPALIVE_AUTO_PERMIT:{
+        Ext::AutoPermit req;
+        if (bytes != sizeof(req)){
+            return false;
+        }
+        memcpy(&req, msg, sizeof(req));
+        if (req.permit){
+            m_keepalive.permit_auto(req.lease_ms, now);
+        }else{
+            m_keepalive.revoke_auto();
+        }
+        send_u32(PABB2_MESSAGE_OPCODE_RET_U32, id, Ext::RESULT_OK);
+        return true;
+    }
+    default:
+        return false;
+    }
 }
 
 //  ---- コマンドキューからの通知 ----

@@ -20,6 +20,7 @@
 #include "Common/PABotBase2/ReliableConnectionLayer/PABotBase2FW_ReliableStreamConnection.h"
 #include "controller_backend.h"
 #include "command_queue.h"
+#include "keepalive.h"
 
 namespace AutoNSW{
 
@@ -55,10 +56,19 @@ public:
 
     CommandQueue& command_queue(){ return m_queue; }
     const CommandQueue& command_queue() const{ return m_queue; }
+    Keepalive& keepalive(){ return m_keepalive; }
+    const Keepalive& keepalive() const{ return m_keepalive; }
     const DeviceCounters& counters() const{ return m_counters; }
 
     //  拡張（AutoNSW との取り決め）が済んでいるか。PA 接続時は常に false。
     bool extension_active() const{ return m_extension_active; }
+
+    //  安全監視（安全停止・色違いでの停止など）とファーム更新の状態。スリープ防止が見る。
+    void set_safety_inhibit(bool inhibit){ m_safety_inhibit = inhibit; }
+    void set_firmware_updating(bool updating){ m_firmware_updating = updating; }
+
+    //  スリープ防止に渡す今の状況（LCD の表示にも使う）
+    KeepaliveConditions keepalive_conditions(WallClock now) const;
 
     //  コンソールとの切断を PC に知らせる（Bluetooth 層から呼ぶ）
     void notify_console_disconnect(uint32_t reason);
@@ -73,6 +83,7 @@ private:
     void on_session_reset() noexcept override;
 
     void handle_message(const uint8_t* msg, size_t bytes, WallClock now);
+    bool handle_extension(const uint8_t* msg, size_t bytes, WallClock now);
     void send_ret(uint8_t id);
     void send_u32(uint8_t opcode, uint8_t id, uint32_t value);
     void send_data(uint8_t opcode, uint8_t id, const void* data, size_t bytes);
@@ -85,11 +96,19 @@ private:
     ControllerBackend& m_backend;
     DeviceIdentity m_identity;
     CommandQueue m_queue;
+    Keepalive m_keepalive;
     DeviceCounters m_counters;
 
     uint32_t m_logging_flag = 0;
     bool m_extension_active = false;
     bool m_reset_pending = false;
+    bool m_safety_inhibit = false;
+    bool m_firmware_updating = false;
+
+    //  PC からパケットが最後に届いた時刻（拡張なしの PC が通信中かの判断に使う）
+    size_t m_packets_seen = 0;
+    bool m_has_pc_packet = false;
+    WallClock m_last_pc_packet{};
 
     //  受信したストリームからメッセージを切り出すバッファ
     static constexpr size_t RX_BUFFER = 512;

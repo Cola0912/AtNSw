@@ -6,6 +6,7 @@
  *
  *  使い方: pabb2_host_device <port> <state_log_path> [estop_after_commands]
  *    estop_after_commands を与えると、その数のコマンドを受けたあとで緊急停止する（試験用）。
+ *  PC（TCP の接続）がいない間も動き続ける（スリープ防止の ALWAYS の試験のため）。
  */
 #ifdef _WIN32
 #include <winsock2.h>
@@ -36,51 +37,75 @@ using namespace PokemonAutomation;
 using namespace AutoNSW;
 
 //  ---- 実機の UART の代わり ----
-class TcpStream : public UnreliableStreamConnectionPolling{
+//  UART は PC が開いていなくても存在し、デバイスは PC の有無に関係なく動き続ける。
+//  これに合わせ、PC（TCP の接続）がいない間は受信が空になるだけで、送信は捨てる。
+//  実機と同じく、デバイスからは PC がポートを閉じたことは分からない（ログにだけ残す）。
+class UartLikeTcp : public UnreliableStreamConnectionPolling{
 public:
-    explicit TcpStream(SOCKET s) : m_socket(s){}
-    bool closed() const{ return m_closed; }
+    UartLikeTcp(SOCKET listener, FILE* log) : m_listener(listener), m_log(log){}
 
     size_t unreliable_send(const void* data, size_t bytes) noexcept override{
+        if (m_client == INVALID_SOCKET){
+            return bytes;   //  誰も聞いていない UART へ書いたのと同じ
+        }
         const char* p = (const char*)data;
         size_t left = bytes;
-        while (left > 0 && !m_closed){
-            int n = ::send(m_socket, p, (int)left, 0);
+        while (left > 0){
+            int n = ::send(m_client, p, (int)left, 0);
             if (n <= 0){
-                m_closed = true;
-                break;
+                drop_client();
+                return bytes;
             }
             p += n;
             left -= (size_t)n;
         }
-        return bytes - left;
+        return bytes;
     }
     size_t unreliable_recv(void* data, size_t max_bytes, const WallDuration& timeout) noexcept override{
-        if (m_closed || max_bytes == 0){
+        if (max_bytes == 0){
             return 0;
         }
+        SOCKET s = m_client != INVALID_SOCKET ? m_client : m_listener;
         fd_set set;
         FD_ZERO(&set);
-        FD_SET(m_socket, &set);
+        FD_SET(s, &set);
         auto us = std::chrono::duration_cast<std::chrono::microseconds>(timeout).count();
         timeval tv;
         tv.tv_sec = (long)(us / 1000000);
         tv.tv_usec = (long)(us % 1000000);
-        int r = select((int)m_socket + 1, &set, nullptr, nullptr, &tv);
+        int r = select((int)s + 1, &set, nullptr, nullptr, &tv);
         if (r <= 0){
             return 0;
         }
-        int n = ::recv(m_socket, (char*)data, (int)max_bytes, 0);
+        if (m_client == INVALID_SOCKET){
+            m_client = accept(m_listener, nullptr, nullptr);
+            if (m_client != INVALID_SOCKET){
+                int nodelay = 1;
+                setsockopt(m_client, IPPROTO_TCP, 1 /* TCP_NODELAY */, (const char*)&nodelay, sizeof(nodelay));
+                fprintf(m_log, "CONNECT %u\n", CommandQueue::device_timestamp(current_time()));
+                fflush(m_log);
+            }
+            return 0;
+        }
+        int n = ::recv(m_client, (char*)data, (int)max_bytes, 0);
         if (n <= 0){
-            m_closed = true;
+            drop_client();
             return 0;
         }
         return (size_t)n;
     }
 
 private:
-    SOCKET m_socket;
-    bool m_closed = false;
+    void drop_client(){
+        closesocket(m_client);
+        m_client = INVALID_SOCKET;
+        fprintf(m_log, "DISCONNECT %u\n", CommandQueue::device_timestamp(current_time()));
+        fflush(m_log);
+    }
+
+    SOCKET m_listener;
+    SOCKET m_client = INVALID_SOCKET;
+    FILE* m_log;
 };
 
 //  ---- Switch の代わり ----
@@ -187,41 +212,24 @@ int main(int argc, char** argv){
         "AutoNSW-M5Stack-PABB2 (host-sim)",
     };
 
-    //  PC 側の開き直しを模して、切れたら次の接続を待つ。通信層とメッセージ層は接続ごとに
-    //  作り直す（PC は開くたびに ASK_RESET で張り直すので、実機で作り直さないのと同じ結果）。
-    //  コントローラーの種別は SimBackend が持ち越す。
+    //  実機と同じく、通信層・メッセージ層・スリープ防止は起動から終わりまで 1 つだけ。
+    //  PC が開き直したときは、PC が送る ASK_RESET でセッションが張り直される。
+    UartLikeTcp stream(listener, log);
+    PABotBase2::ReliableStreamConnectionFW connection(stream);
+    PABotBase2Device device(connection, backend, identity);
+
     while (true){
-        SOCKET s = accept(listener, nullptr, nullptr);
-        if (s == INVALID_SOCKET){
-            break;
+        connection.run_recv_events(milliseconds_to_duration(1));
+        connection.run_send_events(milliseconds_to_duration(0));
+        WallClock now = current_time();
+        device.process(now);
+        if (estop_after >= 0 && !device.command_queue().stopped()
+            && (long)(device.command_queue().finished_count() + device.command_queue().size()) >= estop_after
+        ){
+            device.command_queue().emergency_stop("test: estop_after_commands", now);
+            fprintf(log, "ESTOP %u\n", SimBackend::ms());
+            fflush(log);
         }
-        int nodelay = 1;
-        setsockopt(s, IPPROTO_TCP, 1 /* TCP_NODELAY */, (const char*)&nodelay, sizeof(nodelay));
-        fprintf(log, "CONNECT %u\n", SimBackend::ms());
-        fflush(log);
-
-        TcpStream stream(s);
-        PABotBase2::ReliableStreamConnectionFW connection(stream);
-        PABotBase2Device device(connection, backend, identity);
-
-        while (!stream.closed()){
-            connection.run_recv_events(milliseconds_to_duration(1));
-            connection.run_send_events(milliseconds_to_duration(0));
-            WallClock now = current_time();
-            device.process(now);
-            if (estop_after >= 0 && !device.command_queue().stopped()
-                && (long)(device.command_queue().finished_count() + device.command_queue().size()) >= estop_after
-            ){
-                device.command_queue().emergency_stop("test: estop_after_commands", now);
-                fprintf(log, "ESTOP %u\n", SimBackend::ms());
-                fflush(log);
-            }
-        }
-        //  PC との通信が切れたら入力を離す（Phase 9 の方針: 押されたままにしない）
-        device.command_queue().cancel(current_time());
-        fprintf(log, "DISCONNECT %u\n", SimBackend::ms());
-        fflush(log);
-        closesocket(s);
     }
     return 0;
 }

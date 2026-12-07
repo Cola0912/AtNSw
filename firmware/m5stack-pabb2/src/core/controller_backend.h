@@ -32,6 +32,9 @@ public:
     //  REQUEST_STATUS 用（接続・操作可能・ペアリング済み、プレイヤーランプ、相手の MAC）
     virtual OemController_Status status() const = 0;
 
+    //  ペアリングの最中か（スリープ防止はこの間は入力を出さない）
+    virtual bool pairing_in_progress() const{ return false; }
+
     //  CONTROLLER_MAC_ADDRESS 用（自分の Bluetooth MAC）
     virtual void controller_mac(uint8_t out[6]) const = 0;
 

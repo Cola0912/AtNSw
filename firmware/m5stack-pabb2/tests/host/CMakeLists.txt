@@ -21,6 +21,7 @@ set(PA_SOURCES
 set(CORE_SOURCES
     ${FW_ROOT}/src/core/command_queue.cpp
     ${FW_ROOT}/src/core/pabb2_device.cpp
+    ${FW_ROOT}/src/core/keepalive.cpp
 )
 
 add_library(pabb2_core STATIC ${PA_SOURCES} ${CORE_SOURCES})
@@ -57,4 +58,10 @@ add_executable(test_command_queue test_command_queue.cpp)
 target_link_libraries(test_command_queue PRIVATE pabb2_core)
 if(MINGW)
     target_link_options(test_command_queue PRIVATE -static)
+endif()
+
+add_executable(test_keepalive test_keepalive.cpp)
+target_link_libraries(test_keepalive PRIVATE pabb2_core)
+if(MINGW)
+    target_link_options(test_keepalive PRIVATE -static)
 endif()
