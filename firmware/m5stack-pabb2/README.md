@@ -22,7 +22,8 @@ FRLG 専用にせず、どのゲームでも使える共通部品として作る
 - 拡張に診断（`GET_DIAGNOSTICS` 0xF1。Switch との接続の段階・回数・送る間隔など）を足した。結合試験 34/34 合格。
 - 実機の確かめの道具 `tools/hw_check.py` と手順 [docs/実機確認手順.md](docs/実機確認手順.md) を用意した。
 - 今の M5Stack（公式ファーム）のフラッシュ全体のバックアップを取った（2026-12-07、`external/backup/`）。
-- まだないもの: LCD・ボタン・スピーカー、拡張の残り（テレメトリー・一時停止など）。
+- LCD の表示（4 ページ）と物理ボタン（A・B でページ送り、C で緊急停止、緊急停止中の C 長押しで解除）を作り、実機で確かめた（[仕様書](docs/仕様書.md) の 6 章）。
+- まだないもの: LCD の設定メニュー・スピーカー、拡張の残り（テレメトリー・一時停止など）。
 - 2026-12-07 に実機に書き込み、Switch 2 でペアリング・ボタン・スティック・送る間隔（約 16ms）・電源の入れ直しの後の自動の再接続を確かめた
   （[仕様書](docs/仕様書.md) の 7.2）。Switch のスリープのときの動きと PA での接続は未確認。公式ファームに戻すときは手順書の 9。
 
@@ -30,11 +31,11 @@ FRLG 専用にせず、どのゲームでも使える共通部品として作る
 
 | 場所 | 中身 |
 |---|---|
-| `src/core/` | ESP-IDF に依らない論理（メッセージ層 `pabb2_device`、`command_queue`、Switch 側の境界 `controller_backend.h`、スリープ防止 `keepalive`、拡張の定義 `autonsw_ext_protocol.h`、表示の省電力 `display_power.h`、NS1 Pro の振る舞い `ns1_pro_protocol`） |
-| `esp32/` | ESP-IDF のプロジェクト（`main/`・`components/btstack_config/`・`partitions.csv`・`sdkconfig.defaults`）。`src/core` と PA の通信層をそのまま使い、`main/bt_ns1_backend` で BTstack につなぐ |
+| `src/core/` | ESP-IDF に依らない論理（メッセージ層 `pabb2_device`、`command_queue`、Switch 側の境界 `controller_backend.h`、スリープ防止 `keepalive`、拡張の定義 `autonsw_ext_protocol.h`、表示の省電力 `display_power.h`、NS1 Pro の振る舞い `ns1_pro_protocol`、ボタン `buttons.h`、使う字だけのフォント `u8g2_subset`） |
+| `esp32/` | ESP-IDF のプロジェクト（`main/`・`components/btstack_config/`・`partitions.csv`・`sdkconfig.defaults`）。`src/core` と PA の通信層をそのまま使い、`main/bt_ns1_backend` で BTstack につなぐ。LCD は `main/ui_task` |
 | `tools/` | `hw_check.py`（実機の確かめ）・`input_check.py`（本体設定の動作チェックの画面で使う入力）。どちらも FRLG の育成が動いていたら COM4 を開かない |
 | `src/platform/common/` | PA の通信層が読む非公開のファイルの代わり（`PabbTime.h`・`LocalMutex.h`・`Tools/ResetListener.h`・`PABotBase2_Config.h`） |
-| `tests/host/` | ホストの試験（CRC32C、コマンドキュー、スリープ防止、NS1 Pro の振る舞い、`pabb2.py` との相互接続、拡張との結合） |
+| `tests/host/` | ホストの試験（CRC32C、コマンドキュー、スリープ防止、NS1 Pro の振る舞い、ボタン、フォント、`pabb2.py` との相互接続、拡張との結合） |
 | `third_party/pa_arduino_source/` | PA の Arduino-Source から写したファイル（MIT、無改変）。取得元は `UPSTREAM.md` |
 | `docs/` | 調査報告・設計方針・仕様書・実機確認手順 |
 
@@ -49,7 +50,7 @@ cmake -S firmware/m5stack-pabb2/tests/host -B $env:TEMP\m5pabb2-host -G Ninja -D
 cmake --build $env:TEMP\m5pabb2-host
 ```
 ```powershell
-& "$env:TEMP\m5pabb2-host\test_crc32_basic.exe"; & "$env:TEMP\m5pabb2-host\test_command_queue.exe"; & "$env:TEMP\m5pabb2-host\test_keepalive.exe"; & "$env:TEMP\m5pabb2-host\test_ns1_pro_protocol.exe"
+& "$env:TEMP\m5pabb2-host\test_crc32_basic.exe"; & "$env:TEMP\m5pabb2-host\test_command_queue.exe"; & "$env:TEMP\m5pabb2-host\test_keepalive.exe"; & "$env:TEMP\m5pabb2-host\test_ns1_pro_protocol.exe"; & "$env:TEMP\m5pabb2-host\test_buttons.exe"; & "$env:TEMP\m5pabb2-host\test_u8g2_subset.exe"
 ```
 ```powershell
 python firmware/m5stack-pabb2/tests/host/test_pabb2_interop.py "$env:TEMP\m5pabb2-host\pabb2_host_device.exe"
@@ -67,6 +68,7 @@ python firmware/m5stack-pabb2/tests/host/test_keepalive_interop.py "$env:TEMP\m5
 | ESP-IDF | `external/toolchains/esp-idf-v6.1` | v6.1（公式ファームと同じ） |
 | ESP-IDF の道具（コンパイラーなど） | `external/toolchains/espressif`（`IDF_TOOLS_PATH`） | xtensa-esp-elf-gcc 15.2.0 |
 | BTstack | `external/toolchains/btstack` | v1.8.3（2026-10-23） |
+| LovyanGFX | `external/toolchains/LovyanGFX` | v1.3.1（LCD の描画と日本語フォント） |
 
 ```powershell
 $env:IDF_TOOLS_PATH='F:\AutoNSW\external\toolchains\espressif'; . F:\AutoNSW\external\toolchains\esp-idf-v6.1\export.ps1
@@ -81,6 +83,7 @@ idf.py -C firmware/m5stack-pabb2/esp32 -B $env:TEMP\m5pabb2-esp32 -DSDKCONFIG="$
 
 ESP32 のビルドは BTstack を `external/toolchains/btstack` から読む（環境変数 `BTSTACK_ROOT` で変えられる）。
 ホストの試験も、そこに BTstack があれば HID 記述子の大きさを BTstack の解析器で確かめる（`-DBTSTACK_ROOT=` で変えられる）。
+LovyanGFX も同じく `external/toolchains/LovyanGFX` から読む（`LOVYANGFX_ROOT`）。無いと ESP32 のビルドは止まる。ホストの試験は、あれば本物のフォントでも確かめる。
 
 相互接続試験は、模擬デバイスを 127.0.0.1 の TCP で動かし、`pabb2.py` の `serial.Serial` を試験の中だけ
 `socket://` に差し替えてつなぐ。`pabb2.py` 自体は変えない。
@@ -90,4 +93,4 @@ ESP32 のビルドは BTstack を `external/toolchains/btstack` から読む（�
 - 実機への書き込み・消去・読み出し（COM4 を開く操作）は、利用者の許可を得てから。FRLG の自動操作が動いている間は COM4 を開かない。
 - 書き込みの前に、今のフラッシュ全体をバックアップする（`external/backup/`、GitHub に上げない）。
 - 公式ファームの BIN は書き換えない・取り込まない。
-- 外部のソースを使うときは、ライセンスと著作権表示を残す（PA: MIT。BTstack: 個人の非商用のみ）。
+- 外部のソースを使うときは、ライセンスと著作権表示を残す（PA: MIT。BTstack: 個人の非商用のみ。LovyanGFX: MIT・BSD-2-Clause、IPA フォントは IPA フォントライセンス）。

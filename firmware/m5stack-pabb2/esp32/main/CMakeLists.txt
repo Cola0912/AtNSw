@@ -7,6 +7,7 @@ idf_component_register(
         "main.cpp"
         "uart_stream.cpp"
         "bt_ns1_backend.cpp"
+        "ui_task.cpp"
         "${PA_ROOT}/Common/CRC32/pabb_CRC32.c"
         "${PA_ROOT}/Common/ControllerStates/NintendoSwitch_OemController_State.cpp"
         "${PA_ROOT}/Common/PABotBase2/ReliableConnectionLayer/PABotBase2_PacketParser.cpp"
@@ -17,6 +18,7 @@ idf_component_register(
         "${FW_ROOT}/src/core/pabb2_device.cpp"
         "${FW_ROOT}/src/core/keepalive.cpp"
         "${FW_ROOT}/src/core/ns1_pro_protocol.cpp"
+        "${FW_ROOT}/src/core/u8g2_subset.cpp"
     INCLUDE_DIRS
         "."
         "${PA_ROOT}"
@@ -29,6 +31,8 @@ idf_component_register(
         bt
         esp_phy
         nvs_flash
+        esp_driver_gpio
+        LovyanGFX
 )
 
 # PABB2_FIRMWARE: PA の通信層をデバイス側として組む（PabbTime.h などを読む）

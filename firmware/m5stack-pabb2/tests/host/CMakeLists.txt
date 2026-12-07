@@ -23,6 +23,7 @@ set(CORE_SOURCES
     ${FW_ROOT}/src/core/pabb2_device.cpp
     ${FW_ROOT}/src/core/keepalive.cpp
     ${FW_ROOT}/src/core/ns1_pro_protocol.cpp
+    ${FW_ROOT}/src/core/u8g2_subset.cpp
 )
 
 add_library(pabb2_core STATIC ${PA_SOURCES} ${CORE_SOURCES})
@@ -67,6 +68,22 @@ if(MINGW)
     target_link_options(test_keepalive PRIVATE -static)
 endif()
 
+add_executable(test_u8g2_subset test_u8g2_subset.cpp)
+target_link_libraries(test_u8g2_subset PRIVATE pabb2_core)
+if(MINGW)
+    target_link_options(test_u8g2_subset PRIVATE -static)
+endif()
+# LovyanGFX が手元にあれば（external/toolchains/LovyanGFX、リポジトリには入れない）、本物の IPA ゴシック 16 でも確かめる
+set(LOVYANGFX_ROOT "${FW_ROOT}/../../external/toolchains/LovyanGFX" CACHE PATH "LovyanGFX のソース（無ければ作り物のフォントだけで試験）")
+if(EXISTS "${LOVYANGFX_ROOT}/src/lgfx/Fonts/IPA/lgfx_font_japan.c")
+    target_sources(test_u8g2_subset PRIVATE "${LOVYANGFX_ROOT}/src/lgfx/Fonts/IPA/lgfx_font_japan.c")
+    target_compile_definitions(test_u8g2_subset PRIVATE HAVE_LGFX_FONT_JAPAN)
+endif()
+add_executable(test_buttons test_buttons.cpp)
+target_link_libraries(test_buttons PRIVATE pabb2_core)
+if(MINGW)
+    target_link_options(test_buttons PRIVATE -static)
+endif()
 add_executable(test_ns1_pro_protocol test_ns1_pro_protocol.cpp)
 target_link_libraries(test_ns1_pro_protocol PRIVATE pabb2_core)
 if(MINGW)

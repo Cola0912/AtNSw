@@ -16,6 +16,15 @@ if(NOT EXISTS "$ENV{BTSTACK_ROOT}/src/btstack.h")
     message(FATAL_ERROR "BTstack が見つからない: $ENV{BTSTACK_ROOT}")
 endif()
 
+# LovyanGFX（LCD の描画。MIT / BSD-2-Clause）。既定は external/toolchains/LovyanGFX（リポジトリには入れない）。
+if(NOT DEFINED LOVYANGFX_ROOT)
+    get_filename_component(LOVYANGFX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../external/toolchains/LovyanGFX" ABSOLUTE)
+endif()
+if(NOT EXISTS "${LOVYANGFX_ROOT}/src/LovyanGFX.hpp")
+    message(FATAL_ERROR "LovyanGFX が見つからない: ${LOVYANGFX_ROOT}")
+endif()
+list(APPEND EXTRA_COMPONENT_DIRS "${LOVYANGFX_ROOT}")
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 include($ENV{BTSTACK_ROOT}/port/esp32/components/btstack/cmake/BTstack_project.cmake)
 project(autonsw_m5stack_pabb2)
