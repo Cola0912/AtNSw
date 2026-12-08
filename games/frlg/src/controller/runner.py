@@ -757,7 +757,9 @@ class Runner:
                 if pol == "fight" and main and act != main:
                     # 先頭の育てる途中のポケモン（キャタピー）から、主に戦うポケモンへ入れ替える。
                     # 入れ替えは相手の行動より先なので、キャタピーは攻撃を受けない。両方が場に出たので経験値は分け合う
-                    if self._switch_to(ctx, main, why="努力値の相手。経験値を分けるため先頭から入れ替える"):
+                    why_ = ("均等なレベル上げ。先頭の育てるポケモンと経験値を分けるため入れ替える" if self.balancing
+                            else "努力値の相手。経験値を分けるため先頭から入れ替える")
+                    if self._switch_to(ctx, main, why=why_):
                         return
                     pol = "run"
                     ctx.avoid = True
