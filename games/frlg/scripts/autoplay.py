@@ -802,7 +802,11 @@ def main(argv=None):
                         done_ = True
                         break
                     except Stop as e:
-                        if "野生戦の上限" in str(e) or "草むら" in str(e):
+                        if "野生戦の上限" in str(e):
+                            # 上限まで戦った: ほかのマップでは続けず、ストーリーを進めてトレーナー戦でも育てる
+                            log(f"  均等なレベル上げ: {gmap} で上限まで戦った（{e}）。ストーリーを進めてトレーナー戦でも育てる")
+                            break
+                        if "草むら" in str(e):
                             log(f"  均等なレベル上げ: {gmap} では続けられない（{e}）")
                             continue
                         raise
