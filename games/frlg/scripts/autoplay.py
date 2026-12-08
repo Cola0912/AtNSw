@@ -707,8 +707,21 @@ def main(argv=None):
             log(f"  均等なレベル上げ: 図鑑のために捕まえた {skip} は育てない")
         top = max((p_.get("level") or 0 for p_ in party if p_.get("role") != "dex"), default=0)
         target = top - a.balance_gap
-        weak = sorted((i for i, p_ in enumerate(party) if (p_.get("level") or 0) < target and p_.get("role") != "dex"),
-                      key=lambda i: party[i].get("level") or 0)
+        # メイン（role "main"。リザード）は最優先で、ほかの育てるポケモンのいちばん高いレベルまで上げる
+        # （2026-12-09 ユーザー「リザードがメインだからリザードを優先的に育成して」）。ほかは そのあとで top − gap まで
+        main_sp = next((p_["species"] for p_ in party if p_.get("role") == "main"), None)
+        main_target = max((p_.get("level") or 0 for p_ in party if p_.get("role") not in ("dex", "main")), default=0)
+
+        def goal_of(p_):
+            return main_target if p_.get("role") == "main" else target
+
+        def queue(pl):
+            """育てる順: メインが目標に届いていなければメインを先に、あとはレベルの低い順"""
+            q = [i for i, p_ in enumerate(pl) if p_.get("role") != "dex" and (p_.get("level") or 0) < goal_of(p_)]
+            return sorted(q, key=lambda i: (pl[i].get("role") != "main", pl[i].get("level") or 0))
+        weak = queue(party)
+        if weak and party[weak[0]].get("role") == "main":
+            log(f"  均等なレベル上げ: メインの {main_sp}（Lv{party[weak[0]].get('level')}）を先に Lv{main_target} まで上げる")
         if not weak:
             log(f"  均等なレベル上げ: 全員 Lv{target} 以上（最高 Lv{top}、差 {a.balance_gap} まで）。不要")
             return
@@ -761,12 +774,14 @@ def main(argv=None):
         try:
             for _ in range(len(party)):
                 pl = load_party()
-                lows = sorted((i for i, p_ in enumerate(pl) if (p_.get("level") or 0) < target and p_.get("role") != "dex"),
-                              key=lambda i: pl[i].get("level") or 0)
+                lows = queue(pl)
                 if not lows:
                     break
                 i = lows[0]
                 sp_ = pl[i]["species"]
+                goal = goal_of(pl[i])
+                others = [k for k, p_ in enumerate(pl) if k != i and p_.get("role") != "dex"] or [k for k in range(len(pl)) if k != i]
+                strong = pl[max(others, key=lambda k: pl[k].get("level") or 0)]["species"]
                 to_front(i)
                 runner.main_species = strong
                 runner.trainees = {load_party()[0]["species"]}
@@ -774,13 +789,13 @@ def main(argv=None):
                 done_ = False
                 for lvmax, gmap in cands:
                     log(f"  均等なレベル上げ: {sp_}（Lv{load_party()[0].get('level')}）を先頭にして {gmap}（野生 最高 Lv{lvmax}）で "
-                        f"Lv{target} まで。倒すのは {strong}")
+                        f"Lv{goal} まで。倒すのは {strong}")
                     try:
-                        runner.tm.set(next_action=f"均等なレベル上げ {sp_} → Lv{target}（{gmap}）")
+                        runner.tm.set(next_action=f"均等なレベル上げ {sp_} → Lv{goal}（{gmap}）")
                     except Exception:
                         pass
                     try:
-                        runner.grind(gmap, gs_, lambda: (load_party()[0].get("level") or 0) >= target,
+                        runner.grind(gmap, gs_, lambda: (load_party()[0].get("level") or 0) >= goal,
                                      max_battles=a.balance_battles)
                         done_ = True
                         break
@@ -799,10 +814,11 @@ def main(argv=None):
             runner.balancing = None
             runner.main_species, runner.trainees = old_main, old_trainees
             pl = load_party()
-            si = max(range(len(pl)), key=lambda i: pl[i].get("level") or 0)
+            mi = next((k for k, p_ in enumerate(pl) if p_.get("role") == "main"), None)
+            si = mi if mi is not None else max(range(len(pl)), key=lambda i: pl[i].get("level") or 0)
             if si != 0:
                 to_front(si)
-                log(f"  {pl[si]['species']}（いちばん強い）を先頭に戻した")
+                log(f"  {pl[si]['species']}（{'メイン' if mi is not None else 'いちばん強い'}）を先頭に戻した")
         runner.heal(gs_)
         if here and runner.pos and runner.pos[0] != here:
             log(f"  均等なレベル上げを終えた（{here} から {runner.pos[0]} へ動いた。次の手順の goto で戻る）")
