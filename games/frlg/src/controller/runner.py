@@ -10,6 +10,7 @@
 - 野生のポケモンとの戦闘は、色違いかどうかの判定がまだ無いので止まる（色違いを逃げないため）
 """
 import json
+import re
 import time
 
 import cv2
@@ -2599,8 +2600,39 @@ class Runner:
                 p.write_text(json.dumps(lst, ensure_ascii=False, indent=1), encoding="utf-8")
         self.log(f"  ポケモンを手に入れる手順（{key}）は、色違いの乱数調整のため後回し（rng_pending.json に記録）。先へ進む")
 
+    @staticmethod
+    def once_only(op):
+        """1回しか使えないもの（教え技など）の手順か。理由の文、違えば None。
+        2026-12-09 ユーザー「リザードに勝手に教え技使っただろ。1回しか使えない物は勝手に使わないで欲しい」
+        （手順の 4ばんどうろ の メガトンキックの教え技で、はい と答えて覚えさせていた）"""
+        sc = op.get("script") or ""
+        texts = " ".join(a.get("text") or "" for a in op.get("answers") or [])
+        if re.search(r"Tutor(?!ial)", sc) or "CanOnlyBeLearnedOnce" in texts or "OnlyOnce" in texts:
+            return f"教え技（{sc}）は1回しか使えない"
+        return None
+
+    def _defer_once(self, op, why):
+        """1回しか使えない手順を使わずに、ユーザーが決める一覧（data/story_replay/once_pending.json）に書く"""
+        from common.paths import DATA
+        p = DATA / "story_replay" / "once_pending.json"
+        try:
+            lst = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            lst = []
+        key = op.get("script")
+        if not any(e.get("script") == key for e in lst):
+            lst.append({"script": key, "map": op.get("map"), "x": op.get("x"), "y": op.get("y"), "why": why,
+                        "added": time.strftime("%Y-%m-%d %H:%M:%S"), "note": "使うか・誰に使うかはユーザーが決める"})
+            if not self.dry_run:
+                p.write_text(json.dumps(lst, ensure_ascii=False, indent=1), encoding="utf-8")
+        self.log(f"  {why}。勝手に使わない（once_pending.json に記録）。先へ進む")
+
     def run_op(self, op, gs, allow_gift=False, allow_menu=False):
         kind = op["op"]
+        once = self.once_only(op)
+        if once:
+            self._defer_once(op, once)
+            return "skipped"
         if op.get("static_encounter") and op.get("catch_static") and not op.get("gift_mon"):
             if self.balls is not None and self.balls <= 1:
                 raise Stop(f"固定シンボル（{op.get('script')}）を捕まえる前に、モンスターボールの残りが {self.balls}（記録）。止まる")

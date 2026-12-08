@@ -1781,6 +1781,20 @@ class TestBattleAI(unittest.TestCase):
             self.assertFalse(r._tactical_switch(ctx2, 1.0))
             self.assertEqual(r.switched_to, [])
 
+    def test_once_only_tutor_skipped(self):
+        """1回しか使えない教え技の手順は使わない（2026-12-09 メガトンキックを勝手に覚えさせた）。チュートリアルは別"""
+        import controller.runner as R
+        op = {"op": "talk", "map": "MAP_ROUTE4", "x": 49, "y": 3, "script": "Route4_EventScript_MegaKickTutor",
+              "answers": [{"yes": True, "text": "Text_MegaKickTeach"}, {"yes": True, "text": "Text_MoveCanOnlyBeLearnedOnce"}]}
+        self.assertIn("教え技", R.Runner.once_only(op))
+        self.assertIsNone(R.Runner.once_only({"op": "step_on", "script": "ViridianCity_EventScript_TutorialTriggerRight"}))
+        r = R.Runner.__new__(R.Runner)
+        r.logs = []
+        r.log = r.logs.append
+        r.dry_run = True
+        self.assertEqual(r.run_op(op, None), "skipped")
+        self.assertIn("勝手に使わない", " ".join(r.logs))
+
     def test_note_switch_order(self):
         """入れ替えは戦闘中の手持ち画面の先頭と k 番目の交換。2回目の入れ替えでも並びが分かる"""
         from unittest import mock
