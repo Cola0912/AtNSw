@@ -78,6 +78,19 @@ def resolve(r, w, g, runner, gs):
                 if best is None or cost < best[0]:
                     best = (cost, sx, sy, face)
         if best is None:
+            # カウンター越し（人の隣がカウンターなら、その向こうのマスから話しかけられる）
+            for (dx, dy), face in DIRS.items():
+                cx, cy, sx, sy = nx - dx, ny - dy, nx - 2 * dx, ny - 2 * dy
+                if not (m.inside(sx, sy) and m.inside(cx, cy)) or m.collision[sy, sx]:
+                    continue
+                if w.bname.get(int(m.behavior[cy, cx]), "") != "MB_COUNTER":
+                    continue
+                p = runner.plan((mid, sx, sy), gs)
+                if p.get("found"):
+                    cost = p.get("cost", len(p.get("steps", [])))
+                    if best is None or cost < best[0]:
+                        best = (cost, sx, sy, face)
+        if best is None:
             raise SystemExit(f"{r['script']} の隣に行けるマスが無い（{mid} {nx},{ny}）")
         _, sx, sy, face = best
         op = {"op": "talk", "target": "npc", "map": mid, "x": sx, "y": sy, "face": face, "script": r["script"], **base}
