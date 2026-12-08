@@ -651,6 +651,18 @@ class Runner:
                 ctx.answers.insert(0, False)
             elif q in ("forget_q", "giveup_q", "want_learn"):
                 mv = ctx.learning
+                if mv is None:
+                    # 「あたらしく」までの表示途中の文で want_learn を受け取り、技の名前が入らないことがある
+                    # （2026-12-09 実機: バタフリーの かぜおこし で止まった）。最近の文から読み直す
+                    from recognition.text_events import parse as _te_parse
+                    for t_ in reversed(self.text.recent(8)):
+                        hit = next((e_ for e_ in _te_parse(t_) if e_.get("type") == "want_learn" and e_.get("move")), None)
+                        if hit:
+                            mv = ctx.learning = hit["move"]
+                            if hit.get("species") and not getattr(self, "_last_leveled", None):
+                                self._last_leveled = self._resolve(hit["species"], ctx)
+                            self.log(f"  覚えようとしている技を最近の文から読み直した: {mv}")
+                            break
                 if q != "want_learn" and mv and mv in getattr(self, "decline_moves", set()):
                     # 覚えないと決めた技（--decline-move）: 「わすれさせますか?」→ いいえ、「あきらめますか?」→ はい
                     ans = (q == "giveup_q")
