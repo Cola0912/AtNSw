@@ -1234,6 +1234,18 @@ class Runner:
             raise Stop("場のポケモンが倒れた。この戦闘で入れ替えたあとなので手持ち画面の並びが分からない。止まる")
         party = {uid_of(p_): p_ for p_ in load_party()}
         main = self._main()
+        if not self.dry_run and any(self.member_hp.get(u) is None for u in order):
+            # HP が分からない手持ちがいる（起動し直したあと）: 開いている手持ち画面の HP バーを読む
+            # （2026-12-09 実機: 起動し直した直後にリザードが倒れ、全員の HP が分からず止まった。画面には全員の HP が出ていた）
+            try:
+                from recognition import menus as _m, ocr as _o
+                ps0 = _m.party_screen(_o.sample_gba(self.src.frame(), off=(0, 0)))
+                for k_, sl in enumerate((ps0 or {}).get("slots") or []):
+                    if k_ < len(order) and sl.get("present") and sl.get("hp_frac") is not None                             and self.member_hp.get(order[k_]) is None:
+                        self.member_hp[order[k_]] = sl["hp_frac"]
+                        self.log(f"  手持ち画面で {order[k_]} の HP {sl['hp_frac']:.0%} を読んだ")
+            except Exception as e_:
+                self.log(f"  手持ち画面の HP を読めない: {e_!r}")
 
         def ok(u):
             h = self.member_hp.get(u)

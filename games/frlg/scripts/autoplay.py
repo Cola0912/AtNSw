@@ -389,6 +389,9 @@ def main(argv=None):
                     help="段階を終えるたびに、手持ちのいちばん高いレベル − --balance-gap に届かないポケモンを、"
                          "先頭に置いて通ったマップの草むらで育てる（2026-12-08 ユーザー「パーティをバランスよくレベル上げてね」）")
     ap.add_argument("--balance-gap", type=int, default=5, help="均等なレベル上げで許すレベルの差")
+    ap.add_argument("--no-heal-first", action="store_true",
+                    help="始めに回復しない（実機で手持ちの HP の記録が無いときは、既定で始めに回復する。2026-12-09 起動し直した直後に、"
+                         "毒で HP の減ったリザードがトレーナー戦で倒れた）")
     ap.add_argument("--heal-first", action="store_true",
                     help="始めにポケモンセンターで回復する（起動し直したあとは手持ちの HP が分からず、倒れたままでも回復しない）")
     ap.add_argument("--balance-battles", type=int, default=60,
@@ -841,8 +844,8 @@ def main(argv=None):
         if a.where:
             from controller.runner import Ctx
             runner.wait_field(Ctx(), prior=[a.where])
-        if a.heal_first and a.real:
-            log("  始めに回復する（--heal-first）")
+        if a.real and not a.no_heal_first and (a.heal_first or not runner.member_hp):
+            log("  始めに回復する（手持ちの HP・状態異常の記録が無い）")
             runner.heal(stage_gs(stages[0]))
         for k, st in enumerate(stages):
             n0 = len(runner.trace)
