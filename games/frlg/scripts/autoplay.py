@@ -730,6 +730,12 @@ def main(argv=None):
             save_party(pl)
 
         old_main, old_trainees = runner.main_species, set(runner.trainees)
+        from battle.brain import uid_of
+        if any(uid_of(p_) not in runner.member_hp for p_ in party):
+            # 起動し直したあとは手持ちの HP が分からず、いちばん強いポケモンへ入れ替えられない（毎回逃げるだけになる）。
+            # 先に回復して HP を確かめる（2026-12-09 実機: 再開後のオニスズメが入れ替えられずに逃げ続けた）
+            log("  均等なレベル上げ: 手持ちの HP が分からないポケモンがいる。先に回復する")
+            runner.heal(gs_)
         try:
             for _ in range(len(party)):
                 pl = load_party()
