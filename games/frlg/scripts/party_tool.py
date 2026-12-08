@@ -205,6 +205,32 @@ class PartyTool:
         return after
 
 
+    # ---------- フィールドで使う技（フラッシュ など） ----------
+    def pick_submenu(self, name):
+        """開いている小メニューで name にカーソルを合わせる（読めた小メニューを返す）"""
+        sub = self.wait_for(lambda: menus.party_submenu(self.gba()), what="小メニュー")
+        if name not in sub["items"]:
+            raise Stop(f"小メニューに「{name}」が無い: {sub['items']}")
+        for _ in range(10):
+            if sub["cursor_text"] == name:
+                return sub
+            if sub["cursor"] is None:
+                raise Stop(f"小メニューのカーソルが読めない: {sub}")
+            self.press("DOWN" if sub["items"].index(name) > sub["cursor"] else "UP")
+            sub = self.wait_for(lambda: menus.party_submenu(self.gba()), what="小メニュー")
+        raise Stop(f"カーソルを「{name}」に合わせられない: {sub}")
+
+    def field_move(self, slot, name):
+        """フィールドで slot 番目（0 始まり）のポケモンの技 name（小メニューの表示、例 フラッシュ）を使う。
+        小メニューでは、覚えているフィールドの技が つよさをみる より上に並ぶ（pokefirered party_menu.c SetPartyMonFieldSelectionActions）"""
+        self.open_party()
+        self.move_cursor(slot)
+        self.press("A", settle=0.6)
+        self.pick_submenu(name)
+        self.press("A", settle=1.0)
+        # 手持ち画面が閉じて技の演出 → フィールドに戻る。メニューが残っていれば B で閉じる
+        return self.close_party()
+
     # ---------- 性格（つよさをみる → トレーナーメモ） ----------
     def nature(self, slot):
         """slot 番目（0 始まり）の性格を、つよさをみる の画面のトレーナーメモで読む。読んだら手持ち画面へ戻る。

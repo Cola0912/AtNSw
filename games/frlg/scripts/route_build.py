@@ -98,6 +98,16 @@ def resolve(r, w, g, runner, gs):
             tids = n.get("trainer_ids") or []
             op["trainers"], op["battle"] = tids, tids
         return op
+    if k == "mart":
+        # 店員に話しかける位置（カウンター越し）を talk_npc と同じに決めて、買う手順にする
+        op = resolve({**r, "op": "talk_npc"}, w, g, runner, gs)
+        op["op"] = "mart"
+        for k_ in ("item", "index", "price", "qty"):
+            op[k_] = r[k_]
+        return op
+    if k == "dex_gate":
+        mid, x, y = runner.pos
+        return {"op": "dex_gate", "map": mid, "x": x, "y": y, "n": r["n"], "maps": r.get("maps", []), **base}
     if k == "talk":
         return {"op": "talk", "target": r.get("target", "npc"), "map": r["map"], "x": r["x"], "y": r["y"],
                 "face": r["face"], "script": r.get("script"), **base}
@@ -106,6 +116,9 @@ def resolve(r, w, g, runner, gs):
         return {"op": "step_on", "map": mid, "x": x, "y": y, "script": r["script"], **base}
     if k in ("goto", "enter"):
         return {"op": k, "map": r["map"], "x": r["x"], "y": r["y"], **base}
+    if k == "field_move":
+        mid, x, y = (r["map"], r["x"], r["y"]) if "map" in r else runner.pos
+        return {"op": "field_move", "map": mid, "x": x, "y": y, **{k_: v for k_, v in r.items() if k_ not in ("op", "map", "x", "y")}, **base}
     if k in ("vermilion_trash", "teach_hm"):
         # 実機では画面を読みながら進める特別な手順（runner）。位置は書いたまま
         return {"op": k, "map": r["map"], "x": r["x"], "y": r["y"], **{k_: v for k_, v in r.items() if k_ not in ("op",)}, **base}

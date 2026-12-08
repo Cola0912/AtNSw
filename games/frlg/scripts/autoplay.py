@@ -152,6 +152,73 @@ def setup_catching(runner, a, log):
 
     runner.level_hook = level_hook
 
+    def dex_hook(op, gs):
+        """図鑑の捕まえた数が op["n"] に届くまで、op["maps"] のうち未登録の種類がいちばん多い草むらで捕まえる"""
+        from recognition.battle import encounter_species
+        need = op["n"]
+        if dex.count() >= need:
+            log(f"  図鑑の捕まえた数 {dex.count()}（必要 {need}）: 足りている")
+            return
+        best, best_new = None, []
+        for m_ in op.get("maps") or []:
+            new_ = [sp for sp in encounter_species(m_) if not dex.has(sp)]
+            if len(new_) > len(best_new):
+                best, best_new = m_, new_
+        if best is None:
+            raise Stop(f"図鑑の捕まえた数が {dex.count()}（必要 {need}）。{op.get('maps')} に未登録の種類がいない")
+        log(f"  図鑑の捕まえた数 {dex.count()}（必要 {need}）→ {best} で捕まえる（未登録 {best_new}）")
+        try:
+            runner.tm.set(next_action=f"図鑑を {need} 匹に（{best}）")
+        except Exception:
+            pass
+
+        def done():
+            if dex.count() >= need:
+                return True
+            if runner.balls is not None and runner.balls <= runner.ball_floor:
+                raise Stop(f"ボールが予備（{runner.ball_floor} 個）まで減った。図鑑は {dex.count()}/{need}")
+            if not any(not dex.has(sp) for sp in encounter_species(best)):
+                raise Stop(f"{best} の未登録の種類を捕まえ終えたが、図鑑は {dex.count()}/{need}")
+            return False
+        runner.grind(best, gs, done, max_battles=150)
+        log(f"  図鑑の捕まえた数 {dex.count()}。回復してから進む")
+        runner.heal(gs)
+
+    runner.dex_hook = dex_hook
+
+    def mart_hook(op, pos):
+        """店員の前（向き済み）で買う。ボールなら記録の数を足す"""
+        from mart_tool import MartTool, Stop as MartStop
+        try:
+            n = MartTool(runner.src, runner.pad, log=log, pos=pos, loc=runner.loc).buy(op.get("index", 0), op["price"], op["qty"])
+        except MartStop as e:
+            raise Stop(f"ショップ: {e}")
+        log(f"  買った: {op.get('item')} × {n}")
+        if n and op.get("item") == "ITEM_POKE_BALL":
+            runner.balls = (runner.balls or 0) + n
+            tally["balls"] = runner.balls
+            save_tally()
+        runner.pos = list(pos)
+
+    runner.mart_hook = mart_hook
+
+    def field_move_hook(op):
+        """手持ちの画面から、その技を覚えているポケモン（記録の順番）の技を使う"""
+        from party_tool import PartyTool, Stop as PartyStop
+        party = load_party()
+        slots = [i for i, p_ in enumerate(party) if op["move"] in (p_.get("moves") or [])]
+        if op.get("mon"):
+            slots.sort(key=lambda i: party[i].get("species") != op["mon"])
+        if not slots:
+            raise Stop(f"{op['move']} を覚えているポケモンが記録に無い")
+        try:
+            PartyTool(runner.src, runner.pad, log=log).field_move(slots[0], op.get("name") or op["move"])
+        except PartyStop as e:
+            raise Stop(f"{op.get('name')} を使えない: {e}")
+        log(f"  {party[slots[0]].get('species')} の {op.get('name')} を使った")
+
+    runner.field_move_hook = field_move_hook
+
 
 def load_procedures():
     """攻略の記録から作った手順（procedure.json、クチバまで）に、自分で書いた道のりの手順（procedure_own.json、

@@ -169,6 +169,10 @@ class Runner:
         self.level_hook = None           # (ジムリーダー・ライバルの識別子, 状態) を受け取り、レベルが足りなければ上げる
         self.leveling = False            # レベル上げの最中（野生とは戦う）
         self.teach_hook = None           # 実機でひでんマシン・わざマシンを覚えさせる（scripts/teach_tool.py）
+        self.mart_hook = None            # 実機: ショップで買う（scripts/mart_tool.py）。op と立っている位置を渡す
+        self.flash_active = False        # フラッシュを使った（洞窟の外に出ると消える）
+        self.field_move_hook = None      # 実機: 手持ちの画面からフィールドの技（フラッシュ）を使う（party_tool）
+        self.dex_hook = None             # 実機: 図鑑の捕まえた数が足りなければ近くで捕まえる（dex_gate の手順）
         self.nurses = _nurse_tiles(world)
         self.event_settle = 0.0 if dry_run else 2.0   # 話しかけ・イベントのあと、フィールドが続くのを待つ秒数
         self.last_gba = None
@@ -268,6 +272,11 @@ class Runner:
         except Exception as e:      # 文字が読めなくても進行は止めない（判断は画面の種類で行う）
             self.log(f"  文字の読み取りで例外: {e!r}")
         t_cls = time.perf_counter()
+        if st.kind in ("black", "field_or_other") and not strict:
+            dk = self._dark_guess(gba, expect)
+            if dk is not None:
+                self._publish(frame, gba, st, "field", dk, [], t_obs, t_cap, t_cls, note="暗い洞窟（予想位置）")
+                return "field", dk
         if st.kind != "field_or_other":
             self._publish(frame, gba, st, st.kind, None, [], t_obs, t_cap, t_cls)
             return st.kind, st
@@ -308,6 +317,8 @@ class Runner:
                      f"{h.map_id} ({h.x}, {h.y})")
             h = type(h)(h.map_id, h.x, h.y, FIELD_ACCEPT, h.offset)
         if h and h.score >= FIELD_ACCEPT and abs(h.offset[0]) <= STILL_OFFSET and abs(h.offset[1] + 1) <= STILL_OFFSET:
+            if self.flash_active and self.w.maps[h.map_id].header.get("is_outdoor"):
+                self.flash_active = False        # 外に出るとフラッシュは消える（overworld.c）
             if h.map_id != self.last_saved_map:
                 self.last_saved_map = h.map_id
                 try:
@@ -320,6 +331,40 @@ class Runner:
             return "field", h
         self._publish(frame, gba, st, "unknown", h, all_hits, t_obs, t_cap, t_cls)
         return "unknown", h
+
+    def _auto_flash(self):
+        """暗い洞窟に入ったら（回復で外に出て戻ったときも）フラッシュを使ってから歩く"""
+        if self.flash_active or not self.pos:
+            return
+        m = self.w.maps.get(self.pos[0])
+        if m is None or not m.header.get("requires_flash") or not self.knows("MOVE_FLASH"):
+            return
+        if self.dry_run:
+            self.log("  （仮想ゲーム）暗い洞窟なので フラッシュ を使ったとみなす")
+        elif self.field_move_hook:
+            self.log("  暗い洞窟なので フラッシュ を使う")
+            self.field_move_hook({"move": "MOVE_FLASH", "name": "フラッシュ"})
+        else:
+            return
+        self.flash_active = True
+
+    def _dark_guess(self, gba, expect):
+        """フラッシュを使う前の暗い洞窟（イワヤマトンネル。主人公のまわりの小さな円しか見えない）では
+        地形の照合ができないので、真ん中だけ明るく四隅が真っ暗なら、予想位置にいるとみなす。
+        フラッシュの手順（field_move）の位置まで、着いてすぐの1マスだけで使う想定"""
+        e = expect or self.pos
+        if not e or self.flash_active:
+            return None
+        m = self.w.maps.get(e[0])
+        if m is None or not m.header.get("requires_flash"):
+            return None
+        center = float(gba[64:96, 104:136].mean())
+        corners = max(float(gba[:24, :32].mean()), float(gba[:24, -32:].mean()),
+                      float(gba[-24:, :32].mean()), float(gba[-24:, -32:].mean()))
+        if center < 30 or corners > 12:
+            return None
+        from recognition.localize import Hit
+        return Hit(e[0], e[1], e[2], FIELD_ACCEPT, (0, -1))
 
     def _publish(self, frame, gba, st, kind, h, hits, t_obs, t_cap, t_cls, note=""):
         """認識1回分をデバッグ表示へ送り、未知・低一致の画面をデータセットに渡す。
@@ -1638,6 +1683,7 @@ class Runner:
         for _ in range(self.max_steps):
             if tuple(self.pos) == tuple(goal):
                 return True
+            self._auto_flash()
             r = self.plan(goal, gs, allow_coord)
             if not r.get("found"):
                 raise Stop(f"経路なし {self.pos} → {goal}: {r.get('reason')} {r.get('blocking_npc_candidates', '')}")
@@ -1972,6 +2018,43 @@ class Runner:
                 self.teach_hook(op)
             else:
                 raise Stop(f"{op['item']}（{op['move']}）を覚えさせる仕組みが無い")
+        elif kind == "mart":
+            # 店員の前に立って向き、買う（実機は画面の文と合計金額を確かめながら）
+            self.goto(goal, gs, ctx)
+            self.face(op["face"])
+            if self.dry_run:
+                self.log(f"  （仮想ゲーム）{op.get('item')} を {op.get('qty')} の多い順に買えるだけ買うとみなす")
+            elif self.mart_hook:
+                self.mart_hook(op, goal)
+            else:
+                raise Stop("ショップで買う仕組みが無い")
+        elif kind == "field_move":
+            # 手持ちの画面から技を使う（フラッシュ: 洞窟を明るくする。外に出ると消える overworld.c）
+            self.goto(goal, gs, ctx)
+            if not self.knows(op["move"]):
+                raise Stop(f"{op['move']} を覚えているポケモンがいない")
+            if self.dry_run:
+                self.log(f"  （仮想ゲーム）{op['move']} を使ったとみなす")
+            elif self.field_move_hook:
+                self.field_move_hook(op)
+                self.pos = list(goal)
+            if op["move"] == "MOVE_FLASH":
+                self.flash_active = True
+            else:
+                raise Stop(f"{op['move']} を使う仕組みが無い")
+            sim = getattr(self.src, "sim", None)
+            for f in op.get("flags_set", []):
+                gs.flags.add(f)
+                if sim is not None:
+                    sim.gs.flags.add(f)
+        elif kind == "dex_gate":
+            # 図鑑で捕まえた数が n に届いていること（2番道路の研究員の フラッシュ は 10 匹）
+            if self.dry_run:
+                self.log(f"  （仮想ゲーム）図鑑の捕まえた数が {op['n']} に届いているとみなす（実機では足りなければ {op.get('maps')} で捕まえる）")
+            elif self.dex_hook:
+                self.dex_hook(op, gs)
+            else:
+                raise Stop(f"図鑑の捕まえた数を {op['n']} にする仕組みが無い")
         return "done"
 
     # ---------- クチバジムのゴミ箱 ----------
