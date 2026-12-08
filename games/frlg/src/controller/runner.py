@@ -687,6 +687,16 @@ class Runner:
                 self.log("  ボックスへ送った文の上に はい/いいえ の枠が残っている。B で送る")
                 self.press("B")
                 return
+            if ctx.in_battle == "wild" and not self.static_catch and any(
+                    "つかいますか" in t_ for t_ in self.text.recent(3)):
+                # 場のポケモンが倒れた:「つぎの ポケモンを つかいますか?」に はい（いいえ は逃げる。まきつく などで
+                # 逃げられないと手持ち画面が開く）。次のポケモンを選んで出す
+                cur = getattr(st, "cursor", None)
+                if cur != "yes":
+                    self.press("UP")
+                self.press("A")
+                self._send_out(ctx)
+                return
             if ctx.in_battle and not ctx.answers:
                 raise Stop("戦闘中に手順に無い はい/いいえ。判断が要るので止まる（最近の文: "
                            + " / ".join(self.text.recent(4)) + "）")
@@ -1054,6 +1064,74 @@ class Runner:
             ctx.seen.add(species)
         return True
 
+    def _send_out(self, ctx):
+        """野生戦で場のポケモンが倒れたあと（「つぎの ポケモンを つかいますか?」に はい・逃げられずに手持ち画面が開いた）、
+        次に出すポケモンを手持ち画面で選ぶ。主に戦うポケモン（HPが分かっていて半分以上）を優先し、
+        いなければ HP が分かっていて半分以上のうちレベルがいちばん高いポケモン。出せたら True。
+        選べなければ Stop（2026-12-09 実機 4ばんどうろ: まきつくで逃げられないオニスズメが倒れ、手持ち画面で止まった）"""
+        fainted = ctx.active or self._field_lead()
+        if fainted:
+            self.member_hp[fainted] = 0.0
+        order = self._battle_order(ctx)
+        if not order:
+            raise Stop("場のポケモンが倒れた。この戦闘で入れ替えたあとなので手持ち画面の並びが分からない。止まる")
+        party = {uid_of(p_): p_ for p_ in load_party()}
+        main = self._main()
+
+        def ok(u):
+            h = self.member_hp.get(u)
+            return u != fainted and h is not None and h >= 0.5 and not party.get(u, {}).get("fainted")
+        pick = main if main in order and ok(main) else None
+        if pick is None:
+            c = [u for u in order if ok(u)]
+            pick = max(c, key=lambda u: party.get(u, {}).get("level") or 0) if c else None
+        if pick is None:
+            raise Stop("場のポケモンが倒れた。HP が分かっていて半分以上ある手持ちがいないので、次に出すポケモンを選べない。止まる")
+        k = order.index(pick)
+        self.log(f"  場の {fainted} が倒れた。次に {pick}（手持ちの {k} 番目）を出す")
+        if self.dry_run:
+            for _ in range(k):
+                self.press("DOWN")
+            self.press("A")
+            self.press("A")
+        else:
+            from recognition import menus, ocr
+
+            def party_ps():
+                return menus.party_screen(ocr.sample_gba(self.src.frame(), off=(0, 0)))
+
+            def wait(fn, timeout=3.0):
+                t0 = time.monotonic()
+                while time.monotonic() - t0 < timeout:
+                    r = fn()
+                    if r:
+                        return r
+                    time.sleep(0.15)
+                return None
+            ps = wait(party_ps, timeout=5.0)
+            if not ps:
+                raise Stop("場のポケモンが倒れたあと、手持ち画面が開かない。止まる")
+            for _ in range(len(order) + 2):
+                if ps and ps["selected"] == k:
+                    break
+                self.press("DOWN")
+                self.sleep(0.3)
+                ps = party_ps()
+            if not ps or ps["selected"] != k:
+                raise Stop(f"倒れたあとの手持ち画面で、カーソルを {k} 番目に合わせられない（{ps and ps['selected']}）。止まる")
+            self.press("A")
+            sub = wait(lambda: menus.party_submenu(to_gba(self.src.frame())), timeout=2.0)
+            if not sub or sub["cursor_text"] not in ("たたかわせる", "いれかえる"):
+                raise Stop(f"倒れたあとの手持ち画面の小メニューのカーソルが「たたかわせる」でない（{sub and sub['items']}）。止まる")
+            self.press("A")
+            self.sleep(1.0)
+        ctx.switched = True
+        ctx.active = pick
+        ctx.training = False
+        if ctx.seen is not None:
+            ctx.seen.add(pick)
+        return True
+
     def _press_switch(self, k):
         """戦闘コマンド → ポケモン → 下を k 回 → 選ぶ → いれかえる。入れ替えを選べたら True。
         実機では画面を読んで確かめながら押す（手持ち画面が開いた・カーソルが k 番目・小メニューのカーソルが いれかえる）。
@@ -1378,6 +1456,11 @@ class Runner:
                 ctx.result = "caught"
             elif t == "opp_fainted" and ctx.in_battle == "wild":
                 ctx.result = "defeated"
+            elif t == "fainted" and ctx.in_battle == "wild" and not self.static_catch:
+                # 野生戦で倒れた: 次の「つぎの ポケモンを つかいますか?」で はい と答えて次を出す（_send_out）
+                self.log(f"  文: 手持ちの {e.get('name')} が倒れた。次のポケモンを出す")
+                if ctx.active or self._field_lead():
+                    self.member_hp[ctx.active or self._field_lead()] = 0.0
             elif t == "fainted":
                 raise Stop(f"手持ちの {e.get('name')} が倒れた。次の手（交代・逃げる）を判断するため止まる（最近の文: "
                            + " / ".join(self.text.recent(4)) + "）")
@@ -1734,6 +1817,14 @@ class Runner:
             last = None
             if kind == "unknown" and ctx.in_battle:
                 unknown += 1
+                if unknown in (8, 30) and ctx.in_battle == "wild" and not self.static_catch and not self.dry_run:
+                    # 倒れたあと逃げようとして逃げられず、手持ち画面が開いた（「にげられない!」のあと）
+                    from recognition import menus, ocr
+                    if menus.party_screen(ocr.sample_gba(self.src.frame(), off=(0, 0))):
+                        self.log("  戦闘中に手持ち画面が開いている（倒れたあと）。次のポケモンを選ぶ")
+                        self._send_out(ctx)
+                        unknown = 0
+                        continue
                 if unknown > 120:
                     raise Stop("戦闘中に判定できない画面が続く")
                 self.handle_ui(kind, x, ctx)
