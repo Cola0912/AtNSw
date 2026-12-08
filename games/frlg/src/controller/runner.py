@@ -118,6 +118,8 @@ class Ctx:
     weaken: int = 0                                 # 捕まえる前に弱らせた回数
     switched: bool = False                          # 手持ちを入れ替えた（1戦1回まで）
     learning: str | None = None                     # 覚えようとしている技（「〜を おぼえたい」の文）
+    forget_slot: int | None = None                  # 「わすれさせますか?」に はい と答えた後、技の画面で選ぶ位置（0〜3）
+    forget_wait: int = 0                            # 技の画面が出るのを待った回数
     switch_mt: float = 0.0                          # 入れ替えを始めた時刻（time.monotonic）。これより前に見えた「〜は どうする?」は古い
     training: bool = False                          # 育てる途中のポケモンが自分で戦っている
     train_turns: int = 0                            # 育てる戦いで攻撃したターン数
@@ -595,6 +597,26 @@ class Runner:
                     self.log(f"  {mv} は覚えない（--decline-move）: 「{'あきらめますか' if ans else 'わすれさせますか'}」に"
                              f" {'はい' if ans else 'いいえ'}")
                     ctx.answers.insert(0, ans)
+                elif q != "want_learn" and mv:
+                    # どの技を忘れるか（覚えないか）を技の値うちで決める（battle/learn.py。ひでん技は忘れない）
+                    from battle.learn import choose_forget
+                    lu = getattr(self, "_last_leveled", None)
+                    mon = next((p_ for p_ in load_party() if uid_of(p_) == lu), None) if lu else None
+                    if mon is None or len(mon.get("moves") or []) < 4:
+                        raise Stop(f"技を覚える・忘れるかの問い（{mv}）。覚えるポケモンか、その技が記録から分からないので止まる（最近の文: "
+                                   + " / ".join(self.text.recent(4)) + "）")
+                    k = choose_forget(mon["species"], mon["moves"], mv)
+                    if k is None:
+                        ans = (q == "giveup_q")
+                        self.log(f"  {mon['species']} は {mv} を覚えない（今の技 {mon['moves']} の方がよい）: "
+                                 f"{'あきらめますか' if ans else 'わすれさせますか'} に {'はい' if ans else 'いいえ'}")
+                        ctx.answers.insert(0, ans)
+                    elif q == "forget_q":
+                        self.log(f"  {mon['species']} は {mon['moves'][k]}（{k + 1} 番目）を忘れて {mv} を覚える")
+                        ctx.answers.insert(0, True)
+                        ctx.forget_slot, ctx.forget_wait = k, 0
+                    else:
+                        ctx.answers.insert(0, False)       # あきらめない → もう一度「わすれさせますか?」
                 else:
                     raise Stop(f"技を覚える・忘れるかの問い（{mv or '技が読めない'}）。どの技を忘れるかは判断が要るので止まる（最近の文: "
                                + " / ".join(self.text.recent(4)) + "）")
@@ -751,6 +773,18 @@ class Runner:
             self.press(self._battle_key(ctx))
         elif kind == "black":
             self.sleep(0.2)
+        elif ctx.in_battle and ctx.forget_slot is not None:
+            # 技の画面（つよさをみる の技のページ。カーソルは 1 番目）: 画面が落ち着くのを待ってから、忘れる技へ下げて A
+            ctx.forget_wait += 1
+            if ctx.forget_wait < 4:
+                self.sleep(0.4)
+                return
+            k, ctx.forget_slot = ctx.forget_slot, None
+            for _ in range(k):
+                self.press("DOWN")
+                self.sleep(0.25)
+            self.press("A")
+            self.sleep(1.0)
         elif ctx.in_battle:
             # 戦闘中・戦闘直後の判定できない画面（能力の上がり幅の表示、進化の画面など）を送る。
             # 進化の画面で B を押すと進化がキャンセルされる。evolve_ok なら A（キャタピーの進化など）

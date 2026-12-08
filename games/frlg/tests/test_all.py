@@ -1766,6 +1766,18 @@ class TestBlackNotUi(unittest.TestCase):
         self.assertEqual(ctx.ui, 0)
 
 
+class TestChooseForget(unittest.TestCase):
+    """レベルアップの5つ目の技: ひでん技は忘れない・弱い技だけ入れ替える（2026-12-08）"""
+
+    def test_choose(self):
+        from battle.learn import choose_forget
+        cm = ["MOVE_SCRATCH", "MOVE_CUT", "MOVE_EMBER", "MOVE_METAL_CLAW"]
+        self.assertIsNone(choose_forget("SPECIES_CHARMELEON", cm, "MOVE_SCARY_FACE"))
+        self.assertEqual(choose_forget("SPECIES_CHARMELEON", cm, "MOVE_FLAMETHROWER"), 0)
+        hm = ["MOVE_CUT", "MOVE_FLASH", "MOVE_SURF", "MOVE_STRENGTH"]
+        self.assertIsNone(choose_forget("SPECIES_CHARMELEON", hm, "MOVE_FLAMETHROWER"))
+
+
 class TestSpinTiles(unittest.TestCase):
     """回転床（ロケット団アジト）: 乗るとその向きに滑り、止まる床か壁で止まる（2026-12-08）"""
 
