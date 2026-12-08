@@ -1148,6 +1148,17 @@ class Runner:
         使ったら True。安全な技が無い・相手のHPが読めない・上限回数なら False（そのままボールを投げる）"""
         if ctx.weaken >= self.max_weaken:
             return False
+        try:
+            from battle import data as bdata_
+            lv_ = ctx.mon.get("level") or 1
+            if "MOVE_TELEPORT" in bdata_.wild_moves(ctx.mon["species"], lv_):
+                # テレポートを覚えている野生（ケーシィ）は最初のターンに逃げる。弱らせず・入れ替えずに、すぐ投げる
+                # （2026-12-09 ケーシィ 2 匹とも、入れ替え・弱らせるあいだに逃げられた）
+                if ctx.weaken == 0 and not ctx.switched:
+                    self.log(f"  {ctx.mon['species']} はテレポートで逃げるので、弱らせずにすぐボールを投げる")
+                return False
+        except Exception:
+            pass
         opp = opp_hp_fraction(self.last_gba)
         party = load_party()
         if not party or opp is None:
@@ -1694,6 +1705,9 @@ class Runner:
                 self._stage_event(e, ctx)
             elif t == "fled":
                 ctx.result = "fled"
+            elif t == "opp_fled" and ctx.in_battle == "wild":
+                ctx.result = "opp_fled"
+                self.log("  文: 野生のポケモンが逃げた（捕まえていない）")
             elif t == "caught":
                 ctx.result = "caught"
             elif t == "opp_fainted" and ctx.in_battle == "wild":
@@ -2029,7 +2043,9 @@ class Runner:
                     self.log(f"  技の問いの途中（技 {ctx.learning}・問い {ctx.last_q}）でフィールドと判定した（位置 {x.map_id} "
                              f"({x.x},{x.y}) 一致 {x.score:.2f}）")
                 if ctx.in_battle == "wild" and ctx.mon:
-                    guess = "fled" if ctx.fled else ("caught" if ctx.catching else "defeated")
+                    # 捕まえたと見込むのはボールを投げたときだけ（投げずに終わった = 相手が逃げた・倒した）
+                    guess = "fled" if ctx.fled else ("caught" if ctx.catching and ctx.throws else
+                                                     ("escaped" if ctx.catching else "defeated"))
                     res = ctx.result or guess
                     if ctx.result and ctx.result != guess:
                         self.log(f"  文で確かめた結果 {ctx.result}（入力からの見込みは {guess}）")
