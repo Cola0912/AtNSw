@@ -363,6 +363,7 @@ def setup_catching(runner, a, log):
     runner.item_hook = item_hook
 
     shopped = set()
+    BALL_STOCK = 10
 
     def shop_hook(center_map, gs_):
         """ポケモンセンターで回復したあと、同じ町のショップで回復の道具を買い足す（bag.json の数が少ない分）。
@@ -373,6 +374,11 @@ def setup_catching(runner, a, log):
             return
         bag = IT.load_bag()
         want = IT.shopping_list(mart, bag)
+        items_ = IT.mart_lists().get(mart) or []
+        if "ITEM_POKE_BALL" in items_ and runner.balls is not None and runner.balls < BALL_STOCK:
+            # ボールが少なければ先に買う（図鑑埋め・秘伝技要員。回復の道具より先）
+            want = [("ITEM_POKE_BALL", items_.index("ITEM_POKE_BALL"), IT.prices().get("ITEM_POKE_BALL", 200),
+                     BALL_STOCK - runner.balls)] + want
         if not want:
             return
         shopped.add(mart)
@@ -380,9 +386,9 @@ def setup_catching(runner, a, log):
         for it, idx, price, n in want:
             op = {"op": "mart", "target": "npc", "map": mart, "x": 2, "y": 5, "face": "UP", "script": f"{mart}_Clerk",
                   "answers": [], "item": it, "index": idx, "price": price, "qty": [n]}
-            before = sum(IT.load_bag().values())
+            before = (sum(IT.load_bag().values()), runner.balls)
             runner.run_op(op, gs_, allow_menu=True)
-            if sum(IT.load_bag().values()) == before:
+            if (sum(IT.load_bag().values()), runner.balls) == before:
                 log("  買えなかった（お金が足りない）。買い足すのをやめる")
                 break
 

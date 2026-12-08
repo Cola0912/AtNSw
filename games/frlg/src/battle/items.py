@@ -40,8 +40,9 @@ CURE = {"ITEM_ANTIDOTE": {"psn", "tox"}, "ITEM_PARALYZE_HEAL": {"par"}, "ITEM_AW
         "ITEM_RAWST_BERRY": {"brn"}, "ITEM_ASPEAR_BERRY": {"frz"}}
 
 # 買っておく数（店にあれば。上から順に、お金が足りる分だけ）。HP の道具は強いほうを優先して1種類だけ持つ
-STOCK_HP = (("ITEM_HYPER_POTION", 6), ("ITEM_SUPER_POTION", 8), ("ITEM_POTION", 8))
-STOCK_CURE = (("ITEM_ANTIDOTE", 3), ("ITEM_PARALYZE_HEAL", 3), ("ITEM_AWAKENING", 2), ("ITEM_BURN_HEAL", 2))
+# 2026-12-09 実機のおこづかい 9016 円。ボール（図鑑埋め）を先に買うので、回復の道具は控えめに
+STOCK_HP = (("ITEM_HYPER_POTION", 4), ("ITEM_SUPER_POTION", 5), ("ITEM_POTION", 6))
+STOCK_CURE = (("ITEM_ANTIDOTE", 3), ("ITEM_PARALYZE_HEAL", 2), ("ITEM_AWAKENING", 2), ("ITEM_BURN_HEAL", 2))
 
 
 @lru_cache(maxsize=1)

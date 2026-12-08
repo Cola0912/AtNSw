@@ -174,15 +174,16 @@ class MartTool:
 
 
     def say_no(self):
-        """はい/いいえ で いいえ（B）を選び、品の一覧に戻るまで文を送る"""
+        """はい/いいえ で いいえ（B）を選び、品の一覧に戻る。
+        B 1回で一覧に戻り、下の枠には品の説明文が出る（2026-12-09 実機）。以前は説明文を「まだ文が出ている」と見て
+        B をもう一度押し、店を閉じていた。確かめの文（なりますが・よろしい）か個数の窓が残っているときだけ押し直す"""
         self.press("B", settle=1.0)
-        for _ in range(3):
-            t3 = self.text()
-            if not t3 or "いくつ" in t3:
-                break
-            self.press("B", settle=0.8)
-        if "いくつ" in (self.text() or ""):
-            self.press("B", settle=0.8)       # 個数の窓を閉じて一覧へ
+        for _ in range(2):
+            t3 = self.text() or ""
+            if any(w in t3 for w in ("なります", "よろしい", "いくつ")):
+                self.press("B", settle=0.8)
+                continue
+            break
 
 
 def qty_in_text(text, price):
