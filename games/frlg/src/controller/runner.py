@@ -58,6 +58,10 @@ MAX_CHAIN = 40                     # 1回の予約で歩く最大マス数
 HOLD_EARLY_MS = 60          # 長押しは n マス分よりこれだけ早く離す
 TURN_MS = 60                # 向きが違うとき、向き変更の分だけ長く押す（実機の値は未確認。足りなければ閉ループで補う）
 OPPOSITE = {"UP": "DOWN", "DOWN": "UP", "LEFT": "RIGHT", "RIGHT": "LEFT"}
+# フラグが立つと台本（setmetatile）で通れるようになるマス。地図の衝突は変わらないので経路探索に教える
+FLAG_OPENS = {
+    "FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES": ("MAP_VERMILION_CITY_GYM", [(4, 6), (5, 6), (6, 6), (4, 7), (5, 7), (6, 7)]),
+}
 
 
 def hold_ms(n, d, facing):
@@ -164,12 +168,15 @@ class Runner:
         self.on_battle_end = None        # (野生/トレーナー, 場に出た自分のポケモン, 相手の種類) を受け取る
         self.level_hook = None           # (ジムリーダー・ライバルの識別子, 状態) を受け取り、レベルが足りなければ上げる
         self.leveling = False            # レベル上げの最中（野生とは戦う）
+        self.teach_hook = None           # 実機でひでんマシン・わざマシンを覚えさせる（scripts/teach_tool.py）
         self.nurses = _nurse_tiles(world)
         self.event_settle = 0.0 if dry_run else 2.0   # 話しかけ・イベントのあと、フィールドが続くのを待つ秒数
         self.last_gba = None
         self.costs = Costs(encounter=encounter_cost)
         self.caps = Caps()
         self.run_ok = True               # シューズがあれば走る（False で常に歩く）
+        self.temp_hidden = set()         # (マップ, 人の番号) その場で消した木・岩（マップを出ると戻る）
+        self.assume_moves = set()        # 仮想ゲーム用: 覚えたとみなす技（ひでんマシンを覚えさせた手順のあと）
         self.can_run = False
         self.dry_run = dry_run
         self.pos = None              # 最後に確かめた位置 (map, x, y)
@@ -1576,11 +1583,39 @@ class Runner:
         mid, x, y = self.pos
         m = self.w.maps[mid]
         elev = int(m.elevation[y, x])
-        opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked))
+        self.temp_hidden = {k for k in self.temp_hidden if k[0] == mid}    # 切った木はマップを出ると戻る
+        opened = {(m_, x_, y_) for f_, (m_, tiles) in FLAG_OPENS.items() if f_ in getattr(gs, "flags", set())
+                  for x_, y_ in tiles}
+        opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked),
+                       hidden_npcs=set(self.temp_hidden), open_tiles=opened)
         self.can_run = self.run_ok and "FLAG_SYS_B_DASH" in getattr(gs, "flags", set())
-        caps = Caps(run=self.can_run, surf=self.caps.surf, cut=self.caps.cut, rock_smash=self.caps.rock_smash)
+        flags = getattr(gs, "flags", set())
+        cut = self.caps.cut or ("FLAG_BADGE02_GET" in flags and self.knows("MOVE_CUT"))
+        smash = self.caps.rock_smash or ("FLAG_BADGE06_GET" in flags and self.knows("MOVE_ROCK_SMASH"))
+        caps = Caps(run=self.can_run, surf=self.caps.surf, cut=cut, rock_smash=smash)
         r = find_route(self.w, State(mid, x, y, elev, False), goal[0], (goal[1], goal[2]), self.costs, caps, opts)
         return r
+
+    def knows(self, move):
+        """手持ちのだれかがその技を覚えているか（記録の技。仮想ゲームでは assume_moves も見る）"""
+        if move in self.assume_moves:
+            return True
+        return any(move in (p_.get("moves") or []) for p_ in load_party())
+
+    def field_obstacle(self, step, gs):
+        """経路の いあいぎり の木・いわくだき の岩を、向いて A → はい で消す（マップを出るまで消えたまま）"""
+        d = step["dir"]
+        mid, x, y = step["map_id"], step["x"], step["y"]
+        self.face(d)
+        self.press("A")
+        self.wait_field(Ctx(answers=[True, True]), settle_s=self.event_settle)
+        for n in self.w.maps[mid].npcs:
+            if (n["x"], n["y"]) == (x, y):
+                self.temp_hidden.add((mid, n["npc_index"]))
+                sim = getattr(self.src, "sim", None)
+                if sim is not None and sim.state.map_id == mid:
+                    sim.dyn_hidden.add(n["npc_index"])      # 仮想ゲーム: 手持ちの技を知らないので、ここで消す
+        self.log(f"  {('いあいぎり' if step['action'] == 'cut' else 'いわくだき')} で {x},{y} を通れるようにした")
 
     def run_tile(self, step):
         """その1マスを走れるか（ランニングシューズがあり、マップが走るのを許し、床が走れない種類でない）。
@@ -1608,6 +1643,9 @@ class Runner:
                 raise Stop(f"経路なし {self.pos} → {goal}: {r.get('reason')} {r.get('blocking_npc_candidates', '')}")
             moves = [s for s in r["steps"] if s["dir"]]
             d = moves[0]["dir"]
+            if moves[0]["action"] in ("cut", "smash"):
+                self.field_obstacle(moves[0], gs)
+                continue
             if self.chain_ok and self.facing == d:
                 res = self._walk_chain(moves, ctx, stop_on_ui)
                 if res == "ui_stop":
@@ -1922,7 +1960,94 @@ class Runner:
                 self.log(f"  トレーナー戦が起きなかった（{op.get('script')}）。撃破済みか、視線の判定違い")
         elif kind in ("enter", "goto"):
             self.goto(goal, gs, ctx)
+        elif kind == "vermilion_trash":
+            self.vermilion_trash(gs)
+        elif kind == "teach_hm":
+            if self.knows(op["move"]):
+                self.log(f"  {op['move']} はもう覚えている")
+            elif self.dry_run:
+                self.log(f"  （仮想ゲーム）{op['item']} で {op['move']} を覚えたとみなす")
+                self.assume_moves.add(op["move"])
+            elif self.teach_hook:
+                self.teach_hook(op)
+            else:
+                raise Stop(f"{op['item']}（{op['move']}）を覚えさせる仕組みが無い")
         return "done"
+
+    # ---------- クチバジムのゴミ箱 ----------
+    TRASH_MAP = "MAP_VERMILION_CITY_GYM"
+
+    @staticmethod
+    def trash_neighbors(i):
+        """1つ目のスイッチ i（1〜15、横5×縦3）の隣で、2つ目になりうるゴミ箱（field_specials.c SetVermilionTrashCans）"""
+        r, c = divmod(i - 1, 5)
+        out = []
+        for dr, dc in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            rr, cc = r + dr, c + dc
+            if 0 <= rr < 3 and 0 <= cc < 5:
+                out.append(rr * 5 + cc + 1)
+        return out
+
+    def _trash_check(self, i, gs):
+        """ゴミ箱 i を調べ、出た文から結果を返す: first / second / reset / trash / unknown"""
+        x, y = 1 + 2 * ((i - 1) % 5), 10 + 2 * ((i - 1) // 5)
+        self.goto((self.TRASH_MAP, x, y + 1), gs, Ctx())     # ゴミ箱の下のマスから上を向いて調べる
+        self.face("UP")
+        n0 = len(self.text.history)
+        self.press("A")
+        self.wait_field(Ctx(), settle_s=self.event_settle)
+        if self.dry_run:
+            return "unknown"
+        new = " ".join(r["text"] for r in list(self.text.history)[n0:])
+        self.log(f"  ゴミ箱 {i}（{x},{y}）: {new or '（文が読めない）'}")
+        if "2つめ" in new or "ふたつめ" in new or "２つめ" in new:
+            return "second"
+        if "もどっ" in new or "リセット" in new:
+            return "reset"
+        if "スイッチ" in new:
+            return "first"
+        if "ゴミ" in new or "ない" in new:
+            return "trash"
+        return "unknown"
+
+    def vermilion_trash(self, gs):
+        """クチバジムの2つのスイッチを探す。1つ目は15個のどれか（ランダム）、2つ目はその隣のどれか。
+        2つ目を外すと両方が選び直しになるので、1つ目から探し直す（2026-12-08）"""
+        if self.dry_run:
+            self.log("  ゴミ箱のしかけ: 仮想ゲームではスイッチの場所が決まらないので、解けたものとする")
+            gs.flags.add("FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES")
+            sim = getattr(self.src, "sim", None)
+            if sim is not None:
+                sim.gs.flags.add("FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES")
+                for x_, y_ in FLAG_OPENS["FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES"][1]:
+                    sim.metatile_coll[(x_, y_)] = 0       # 台本の SetBeamsOff と同じ（扉が消える）
+            return
+        order = list(range(1, 16))
+        for attempt in range(12):
+            first = None
+            for i in order:
+                r = self._trash_check(i, gs)
+                if r == "first":
+                    first = i
+                    break
+                if r == "unknown":
+                    raise Stop(f"ゴミ箱 {i} の文が読めない。しかけの状態が分からないので止まる")
+            if first is None:
+                raise Stop("15 個のゴミ箱を調べても1つ目のスイッチが無かった（読み違えのおそれ）")
+            for j in self.trash_neighbors(first):
+                r = self._trash_check(j, gs)
+                if r == "second":
+                    self.log(f"  ゴミ箱のしかけを解いた（1つ目 {first}、2つ目 {j}、{attempt + 1} 回目）")
+                    gs.flags.add("FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES")
+                    return
+                if r == "reset":
+                    self.log(f"  2つ目は {j} ではなかった。スイッチが選び直された。最初から探す")
+                    break
+                if r != "trash":
+                    raise Stop(f"ゴミ箱 {j} の結果が分からない（{r}）")
+            else:
+                raise Stop(f"1つ目 {first} の隣をすべて調べても2つ目が無い（読み違えのおそれ）")
+        raise Stop("ゴミ箱のしかけが 12 回やっても解けない")
 
     def collect_items(self, map_id, gs):
         """そのマップの道具（落ちている・隠し・もらえる）を、取れるものから全部取る。取った道具の一覧を返す"""

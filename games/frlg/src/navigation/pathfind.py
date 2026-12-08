@@ -92,6 +92,7 @@ class Options:
     vars: dict = field(default_factory=dict)   # 既知のVAR値。座標イベントの VAR==値 なら起動するとみなしそのマスを避ける
     allow_coord: set = field(default_factory=set)   # (map_id, x, y) 起動する座標イベントでも踏んでよいマス（イベントを起こす目的地）
     blocked_tiles: set = field(default_factory=set)  # (map_id, x, y) 実際に進めなかったマス（その場にいるNPCなど）
+    open_tiles: set = field(default_factory=set)     # (map_id, x, y) 台本の setmetatile で通れるようになったマス（クチバジムの扉など）
 
 
 @dataclass(frozen=True)
@@ -299,11 +300,12 @@ class Planner:
                     ns = State(tm.map_id, tx, ty, update_elevation(s.elev, ce, te), s.surf)
                     yield ns, Step(ns, "coord_blocked", dn, self.opts.npc_penalty, "座標イベントが起動")
                 continue
-            if w.unsupported[tb]:
+            if w.unsupported[tb] and (tm.map_id, tx, ty) not in self.opts.open_tiles:
                 self.unsupported_hits.add((tm.map_id, tx, ty, w.bname.get(tb, tb)))
                 continue
-            impass = tm.collision[ty, tx] != 0 or w.is_(OPPOSITE_BLOCK[d], cb) or w.is_(TARGET_BLOCK[d], tb) \
-                or (tm.map_id, tx, ty) in self.opts.blocked_tiles
+            opened = (tm.map_id, tx, ty) in self.opts.open_tiles
+            impass = (tm.collision[ty, tx] != 0 and not opened) or w.is_(OPPOSITE_BLOCK[d], cb) \
+                or (w.is_(TARGET_BLOCK[d], tb) and not opened) or (tm.map_id, tx, ty) in self.opts.blocked_tiles
             mism = (not impass) and elevation_mismatch(s.elev, te)
             obj = tobjs.get((tx, ty))
             obj_hit = (not impass and not mism and obj is not None

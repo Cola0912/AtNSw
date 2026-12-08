@@ -618,6 +618,8 @@ class Sim:
             t = self.front()
             if t and t[0].map_id == st.map_id and self.metatile_coll.get((t[1], t[2])):
                 return "bump", None
+        # 台本の setmetatile で通れるようになったマス（クチバジムの扉など）は、地図の衝突が 1 でも通す
+        self.planner.opts.open_tiles = {(st.map_id, x, y) for (x, y), v in self.metatile_coll.items() if not v}
         step = None
         for ns, s in self.planner.neighbors(st):
             if s.direction == DIR_NAME[d]:

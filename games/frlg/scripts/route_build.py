@@ -93,6 +93,9 @@ def resolve(r, w, g, runner, gs):
         return {"op": "step_on", "map": mid, "x": x, "y": y, "script": r["script"], **base}
     if k in ("goto", "enter"):
         return {"op": k, "map": r["map"], "x": r["x"], "y": r["y"], **base}
+    if k in ("vermilion_trash", "teach_hm"):
+        # 実機では画面を読みながら進める特別な手順（runner）。位置は書いたまま
+        return {"op": k, "map": r["map"], "x": r["x"], "y": r["y"], **{k_: v for k_, v in r.items() if k_ not in ("op",)}, **base}
     raise SystemExit(f"知らない手順 {k}")
 
 
@@ -148,6 +151,20 @@ def main(argv=None):
                 op["state_before"] = sid(js)
                 log(f"[{name} {i}] {op['op']} {op['map']} ({op['x']},{op['y']}) {op.get('script') or ''}")
                 runner.run_op(op, gs, allow_gift=a.allow_gift)
+                if op["op"] == "teach_hm" and op.get("move"):
+                    runner.assume_moves.add(op["move"])
+                if op.get("script") in ("EventScript_CutTree", "EventScript_RockSmash") and r.get("op") == "talk_npc":
+                    # 仮想ゲームは手持ちの技を知らない（checkpartymove が分からない）。実機では いあいぎり で消える
+                    _, n_ = find_npc(w, op["script"], op["map"]) if False else (None, None)
+                    for n2 in w.maps[op["map"]].npcs:
+                        if n2.get("script") == op["script"] and n2.get("flag") and n2["flag"] != "0":
+                            nx_, ny_ = g.sim.npc_pos(op["map"], n2)
+                            if abs(nx_ - op["x"]) + abs(ny_ - op["y"]) == 1:
+                                g.sim.gs.flags.add(n2["flag"])
+                                log(f"  （仮想ゲーム）{op['script']} の {nx_},{ny_} を消した（{n2['flag']}）")
+                for f_ in gs.flags - g.sim.gs.flags:
+                    if f_.startswith("FLAG_FOUND_BOTH_VERMILION"):
+                        g.sim.gs.flags.add(f_)          # 特別な手順が状態に足したもの（仮想ゲームにも反映）
                 m = w.maps[g.pos[0]]
                 op["expect_after"] = list(g.pos[:3]) + [int(m.elevation[g.pos[2], g.pos[1]]), False]
                 ops.append(op)
