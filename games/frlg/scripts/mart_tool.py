@@ -76,7 +76,10 @@ class MartTool:
     def at_field(self):
         g = to_gba(self.src.frame())
         if self.pos:
-            return self.loc.score_at(g, *self.pos) >= 0.7 and not ocr.read_gba(g)[0]
+            # 文字が読めたら会話中とみなす。ただし床・棚の模様を低い確からしさで字と読むことがある
+            # （2026-12-08 ニビの店 (2,5): 「?ワ?」0.57 と読んで、フィールドなのに止まった）ので、確からしさ 0.75 以上だけ
+            text, score = ocr.read_gba(g)[:2]
+            return self.loc.score_at(g, *self.pos) >= 0.7 and not (text.strip() and score >= 0.75)
         return self.cls.classify(g).kind.startswith("field")
 
     def close_all(self):
