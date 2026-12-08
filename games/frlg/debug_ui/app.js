@@ -42,7 +42,6 @@ const sp = (s) => {
   return k;
 };
 const hhmmss = (t) => (t ? new Date(t * 1000).toLocaleTimeString("ja-JP") : "—");
-const UNIMPL = '<span class="tag unimpl">未実装</span>';
 const UNK = '<span class="tag unk">UNKNOWN</span>';
 
 // ---------------- 通信 ----------------
@@ -61,7 +60,7 @@ function onMsg(m) {
     case "snapshot":
       S.frame = m.frame; S.battle = m.battle; S.logs = m.logs || []; S.inputs = m.inputs || [];
       if (m.ocr_state) S.ocrState = m.ocr_state;
-      Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped });
+      Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped, obs: m.obs });
       break;
     case "frame":
       S.frame = m.frame;
@@ -95,7 +94,7 @@ function onMsg(m) {
     case "stopped": S.stopped = m.stopped; break;
     case "ocr_state": S.ocrState = m.ocr_state; break;
     case "status":
-      Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped });
+      Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped, obs: m.obs });
       break;
   }
   dirty = true;
@@ -198,14 +197,14 @@ function renderStatus() {
     ["Claude への引き継ぎ", S.stopped ? '<span class="low">待ち（停止中）</span>' : "不要"],
     ["frame_id", f.frame_id ?? "—"],
     ["COM4", lastIn ? `入力送信 ${inAge.toFixed(1)} 秒前` : UNK],
-    ["ESP32", UNIMPL],
-    ["OBS 接続", UNIMPL],
+    ["M5Stack（ESP32）", padCell(st.pad)],
+    ["OBS 接続", obsCell(S.obs)],
     ["映像", geom ? `${geom.capture_w}x${geom.capture_h}、カメラ ${esc(st.camera ?? "?")}` : UNK],
     ["認識の回数", fps ? `${fps.toFixed(1)} 回/秒` : "—"],
-    ["入力遅延", "約 0.2 秒（実測、常時計測は未実装）"],
+    ["入力遅延", latencyCell(f.perf && f.perf.latency)],
     ["マップ", esc((f.pos && f.pos[0]) || "—")],
     ["X, Y", f.pos ? `${f.pos[1]}, ${f.pos[2]}` : "—"],
-    ["向き", f.facing ? esc(f.facing) : `${UNK}${UNIMPL}`],
+    ["向き", facingCell(f)],
     ["画面の分類", esc(f.screen || "—")],
     ["目的", esc(st.goal || "—")],
     ["次の行動", esc(st.next_action || "—")],
@@ -213,6 +212,45 @@ function renderStatus() {
     ["場のポケモン", esc(sp(f.active) || "—")],
   ];
   $("status").innerHTML = rows.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join("");
+}
+const DIR_JA = { UP: "↑ 上", DOWN: "↓ 下", LEFT: "← 左", RIGHT: "→ 右" };
+const ago = (t) => (t ? `${Math.max(0, Date.now() / 1000 - t).toFixed(0)} 秒前` : "");
+function padCell(p) {
+  // M5Stack（ESP32 の自作ファーム）: 起動時と 60 秒ごと（入力を送っていないとき）に接続状態を問い合わせた結果
+  if (!p) return `${UNK}<small>（自動攻略から未受信）</small>`;
+  const conn = p.error ? `<span class="fail">問い合わせ失敗</span>`
+    : p.connected == null ? "" : p.connected && p.ready ? '<span class="ok">Switch と接続・操作可</span>'
+    : p.connected ? '<span class="low">接続（準備中）</span>' : '<span class="fail">Switch と未接続</span>';
+  return `${conn} <small>${esc(p.name || "?")} fw ${esc(p.firmware ?? "?")}・${esc(p.port || "")}`
+    + `${p.keepalive ? "・スリープ防止 " + esc(p.keepalive) : ""}（${ago(p.t)}）</small>`;
+}
+function obsCell(o) {
+  // デバッグサーバーが 15 秒ごとに OBS へつないで読むだけ（設定は変えない）
+  if (!o) return `${UNK}<small>（確認待ち）</small>`;
+  if (!o.ok) return `<span class="fail">つながらない</span> <small>${esc(o.error || "")}（${ago(o.t)}）</small>`;
+  const yn = (v, on, off) => (v == null ? "?" : v ? on : off);
+  return `<span class="ok">接続</span> <small>OBS ${esc(o.version)}・シーン ${esc(o.scene)}・仮想カメラ ${yn(o.virtualcam, "出力中", '<span class="fail">停止</span>')}`
+    + `・表示ソース ${yn(o.browser_source, "あり", '<span class="fail">なし</span>')}${o.record ? "・録画中" : ""}${o.stream ? "・配信中" : ""}`
+    + `・応答 ${fmt(o.rtt_ms, 0)} ms（${ago(o.t)}）</small>`;
+}
+function latencyCell(l) {
+  // 向きの合った歩きの入力を送ってから、撮影した画面全体が動き出すまで（M5Stack・Switch・キャプチャーの遅れの合計）
+  if (!l) return `<span class="unk">未計測</span><small>（歩くと測る。参考: 以前の実測 約 0.2 秒）</small>`;
+  return `<b>${(l.median / 1000).toFixed(2)} 秒</b> <small>（中央値、直近 ${l.n} 回・最小 ${l.min} / 最大 ${l.max} ms・最後 ${l.last} ms）</small>`;
+}
+function facingCell(f) {
+  // runner の向き（入力から決めた値）と、画面の主人公の絵から読んだ向き
+  const fr = f.facing, fi = f.facing_img;
+  const rec = typeof fr === "string" ? DIR_JA[fr] || esc(fr)
+    : Array.isArray(fr) ? `旋回中（${fr.map((d) => DIR_JA[d] || d).join("・")} のどれか）` : null;
+  let img = "";
+  if (fi) {
+    img = fi.dir ? `${DIR_JA[fi.dir]} <small>（画像 一致度 ${fmt(fi.score, 2)}・差 ${fmt(fi.margin, 2)}）</small>`
+      : `<span class="unk">画像では不明</span> <small>（最良 ${DIR_JA[fi.best] || "?"} ${fmt(fi.score, 2)} / しきい値 ${fi.accept}）</small>`;
+    if (fi.dir && typeof fr === "string" && fi.dir !== fr) img += ' <span class="fail">記録と食い違い</span>';
+  }
+  if (!rec && !img) return f.screen === "field" ? UNK : `<span class="unk">—</span><small>（フィールドでない）</small>`;
+  return [rec ? `記録 ${rec}` : `記録 ${UNK}`, img].filter(Boolean).join("　");
 }
 function loopRate() {
   const t = S.frameTimes; if (t.length < 2) return null;
@@ -252,7 +290,8 @@ function renderPerf() {
     <tr><td>認識1回の合計</td><td class="num">${ms(t.total)}</td></tr>
     <tr><td>テレメトリー送信</td><td class="num">${ms(p.send_ms, 3)}</td></tr>
     <tr><td>結果が届くまで</td><td class="num">${lag != null ? (lag * 1000).toFixed(0) + " ms" : "—"}</td></tr>
-    <tr><td>映像との時間差</td><td class="num">${UNIMPL}</td></tr></table>
+    <tr><td>映像との時間差（撮影からの経過）</td><td class="num">${ms(f.frame_age_ms)}</td></tr>
+    <tr><td>入力遅延（中央値）</td><td class="num">${f.perf && f.perf.latency ? ms(f.perf.latency.median, 0) : "—"}</td></tr></table>
     <small>送信 ${p.sent ?? "—"} / 破棄 ${p.dropped ?? "—"}　表示の受信 ${S.rxFrames}</small>`;
 }
 
@@ -378,6 +417,13 @@ function renderBattle() {
   for (const ph of ["encounter", "move", "stay", "switch"]) if (all[ph]) h += battleSection(all[ph]);
   $("battle").innerHTML = h;
 }
+const BALL_JA = { ITEM_POKE_BALL: "モンスターボール", ITEM_GREAT_BALL: "スーパーボール", ITEM_ULTRA_BALL: "ハイパーボール" };
+function catchLine(c) {
+  // battle.catch（pokefirered の Cmd_handleballthrow と同じ式）。最大HPは個体値15の推定
+  if (!c || !c.balls) return "";
+  const parts = Object.entries(c.balls).map(([k, v]) => `${BALL_JA[k] || k} <b>${(v * 100).toFixed(1)}%</b>`);
+  return `<div>捕獲確率の推定（1 回）: ${parts.join("　")} <small>（捕獲率 ${c.rate}・HP ${pct(c.hp_frac)}・Lv ${c.level}${c.conds.length ? "・" + esc(c.conds.join("/")) : ""}。${esc(c.note)}）</small></div>`;
+}
 function battleSection(b) {
   const old = b.t ? (Date.now() / 1000 - b.t) : null;
   let h = `<div><small>${{ encounter: "相手の判定", move: "技の選択", stay: "居続ける判断", switch: "交代の判断" }[b.phase] || b.phase}　${hhmmss(b.t)}（${old != null ? old.toFixed(0) : "?"} 秒前）</small></div>`;
@@ -402,7 +448,7 @@ function battleSection(b) {
       h += `<tr class="${ch ? "ok" : ""}"><td>${ch ? "▶ " : ""}${sp(r.move)}</td><td class="num">${dmg}</td><td class="num">${r.opp_hp ?? "?"}</td><td class="num">${pct(r.acc)}</td>
         <td class="num">${fmt(r.ko, 2)}</td><td class="num">${fmt(r.ko2, 2)}</td><td class="num">${r.turns == null ? "—" : fmt(r.turns, 2) + " ターン"}</td><td class="num">${eff}</td><td class="num">${r.pp_left ?? "?"}</td></tr>`;
     }
-    h += `</table><div>方針: ${esc(b.policy)}　逃走: ${esc(b.flee)}　捕獲: ${esc(b.catch)}　ターン ${b.turn ?? "—"}</div>
+    h += `</table><div>方針: ${esc(b.policy)}　逃走: ${esc(b.flee)}　捕獲: ${esc(b.catch)}　ターン ${b.turn ?? "—"}</div>${catchLine(b.catch_prob)}
       <div>選択理由: ${esc(b.reason)}</div><div><small>倒すまでのターン数は命中・急所（1/16）・乱数（85〜100%）込みの期待値。相手の個体値は野生 15・トレーナーはデータの値（推定）</small></div>`;
   } else if (b.phase === "stay") {
     const inc = b.incoming || [];
@@ -422,7 +468,7 @@ function battleSection(b) {
         <td>${c.move ? `${sp(c.move)} ${e.max_crit ?? "?"}（相手の残り少なめ ${e.hp ?? "?"}）` : "—"}</td>
         <td class="${c.ok ? "ok" : "fail"}">${c.ok ? "可" : "不可"}: ${esc(c.reason)}</td></tr>`;
     }
-    h += `</table><div>捕獲確率の推定: ${UNIMPL}</div>`;
+    h += `</table>${catchLine(b.catch_prob) || "<div>捕獲確率の推定: —（トレーナー戦・レベル不明）</div>"}`;
   }
   return h;
 }
@@ -519,6 +565,39 @@ function drawMinimap() {
   const meta = S.mapMeta[mid] || {};
   g.fillStyle = "rgba(80,140,255,0.8)";
   for (const [wx, wy] of meta.warps || []) g.fillRect(cx + wx * T + 2, cy + wy * T + 2, T - 4, T - 4);
+  // 予定の経路（runner が計画した、このマップの中の歩くマス）
+  const route = S.frame?.state?.route;
+  if (route && route.map === mid && (route.steps || []).length) {
+    g.strokeStyle = "rgba(0,255,200,0.9)"; g.lineWidth = 3; g.beginPath();
+    g.moveTo(cx + (px + 0.5) * T, cy + (py + 0.5) * T);
+    for (const [sx, sy] of route.steps) g.lineTo(cx + (sx + 0.5) * T, cy + (sy + 0.5) * T);
+    g.stroke();
+    if (route.goal && route.goal[0] === mid) {
+      g.strokeStyle = "#0fc"; g.lineWidth = 2;
+      g.strokeRect(cx + route.goal[1] * T + 1, cy + route.goal[2] * T + 1, T - 2, T - 2);
+    }
+  }
+  // 人（初期位置。動く人は今いる場所と違うことがある）: トレーナーは橙、ほかは白
+  for (const n of meta.npcs || []) {
+    g.fillStyle = n.kind === "trainer" ? "rgba(255,150,40,0.95)" : "rgba(240,240,240,0.85)";
+    g.beginPath(); g.arc(cx + (n.x + 0.5) * T, cy + (n.y + 0.5) * T, T * 0.32, 0, Math.PI * 2); g.fill();
+  }
+  // 道具: 落ちている物は赤、隠し道具は紫、もらう物は黄。取った物は灰色の×
+  for (const it of meta.items || []) {
+    const x0 = cx + it.x * T, y0 = cy + it.y * T;
+    if (it.got) {
+      g.strokeStyle = "rgba(150,150,150,0.8)"; g.lineWidth = 1.5; g.beginPath();
+      g.moveTo(x0 + 3, y0 + 3); g.lineTo(x0 + T - 3, y0 + T - 3); g.moveTo(x0 + T - 3, y0 + 3); g.lineTo(x0 + 3, y0 + T - 3); g.stroke();
+      continue;
+    }
+    g.fillStyle = it.kind === "hidden" ? "#c6f" : it.kind === "gift" ? "#fe4" : "#f44";
+    g.beginPath(); g.moveTo(x0 + T / 2, y0 + 1); g.lineTo(x0 + T - 1, y0 + T / 2); g.lineTo(x0 + T / 2, y0 + T - 1); g.lineTo(x0 + 1, y0 + T / 2); g.fill();
+  }
+  // 回復地点: ジョーイさん（中で話しかける所）と、そらをとぶの着地点
+  for (const h of meta.heal || []) {
+    const x0 = cx + h.x * T, y0 = cy + h.y * T;
+    g.fillStyle = "#3f6"; g.fillRect(x0 + T / 2 - 1.5, y0 + 2, 3, T - 4); g.fillRect(x0 + 2, y0 + T / 2 - 1.5, T - 4, 3);
+  }
   // 位置の候補（同じマップのもの）
   for (const cand of (L.candidates || []).slice(0, 5)) {
     if (cand.map !== mid) continue;
@@ -530,8 +609,12 @@ function drawMinimap() {
   g.strokeRect(cx + px * T - 1, cy + py * T - 1, T + 2, T + 2);
   g.fillStyle = "#fff"; g.font = "12px sans-serif";
   g.fillText(`${mid.replace("MAP_", "")} (${px},${py})`, 4, 14);
-  $("loc").innerHTML = `<div>赤: 位置（${L.ok ? "画像で確認" : "最後に確かめた位置"}）</div><div>黄: 位置推定の候補</div>
-    <div>青: ワープ（マップDBから投影）</div><div>経路・NPC・道具・回復地点: ${UNIMPL}</div>`;
+  const nItems = (meta.items || []).filter((i) => !i.got).length;
+  $("loc").innerHTML = `<div>赤枠: 位置（${L.ok ? "画像で確認" : "最後に確かめた位置"}）　黄枠: 位置推定の候補　青: ワープ</div>
+    <div><span style="color:#0fc">━</span> 予定の経路${route && route.map === mid ? `（${route.steps.length} マス）` : "（なし）"}
+    　<span style="color:#fa4">●</span> トレーナー　<span style="color:#eee">●</span> 人（初期位置）</div>
+    <div><span style="color:#f44">◆</span> 道具　<span style="color:#c6f">◆</span> 隠し道具　<span style="color:#fe4">◆</span> もらう物（未取得 ${nItems}）
+    　<span style="color:#3f6">✚</span> 回復地点</div>`;
 }
 
 // ---------------- 詳細（GBA 画像と認識範囲の切り出し） ----------------

@@ -4,10 +4,11 @@
 
 流れ（pokefirered src/shop.c）:
   A（話す）→「かいにきた／うりにきた／なんでもない」→ A（かいにきた）→ 品の一覧（カーソルは先頭）→ 品へ下に index 回 → A
-  →「いくつ？」個数の窓（1 から。上で +1、最大を超えると 1 に戻る）→ 上を qty-1 回 → A
-  →「〜こで 〜えんに なります よろしいですか？」はい/いいえ → 文の合計金額が qty×price と合うときだけ はい
+  →「いくつ？」個数の窓（1 から。上で +1・下で -1、最大を超えると回り込む）→ 下を1回（最大）→ A
+  →「〜こで 〜えんに なりますが？」はい/いいえ → 文から最大の個数を読む。欲しい数以下なら はい、
+    多ければ いいえ で一覧に戻り、上を 欲しい数-1 回 押して選び直す
   → お礼（10 こ以上のボールは プレミアボールのおまけ）→ B で一覧・メニューを閉じてフィールドへ
-- 合計が合わない（お金が足りず個数が回り込んだ・読み違え）ときは いいえ を選び、次に少ない個数で試す
+- 個数×値段＝合計 の組が文から読めないときは いいえ を選んで止まる
 - 期待と違う画面になったら B で閉じて止まる（Stop）
 """
 import argparse
@@ -103,55 +104,94 @@ class MartTool:
         t0 = time.monotonic()
         while not self.at_field():
             if time.monotonic() - t0 > 2.0:
-                raise Stop(f"フィールドでない（{self.kind()}）。店員の前に立ってから始める")
+                # 前の実行が店の画面（個数の確かめ・一覧）の途中で止まっていることがある。B で閉じて（はい/いいえ は
+                # いいえ になる）フィールドに戻れたら続ける
+                self.log("  フィールドでない。B で店の画面を閉じてみる")
+                self.close_all()
+                break
             time.sleep(0.2)
         self.press("A", settle=1.0)
-        if not self.wait_text(("ごよう", "いらっしゃい", "なにを", "おもとめ"), timeout=5.0):
+        if not self.wait_text(("ごよう", "いらっしゃい", "なにを", "おもとめ", "ようこそ", "おさがし"), timeout=5.0):
             self.close_all()
             raise Stop(f"店員の文が出ない（読めた文: {self.texts[-3:]}）")
         time.sleep(0.8)                      # 文の最後まで出て、かいにきた のメニューが出るのを待つ
         self.press("A", settle=1.5)          # かいにきた（カーソルは先頭）
         for _ in range(index):
             self.press("DOWN", settle=0.3)
+        want = max(qtys)
+        # 個数の窓は 1 から始まり、上で +1・下で -1、最大（お金で買える数と 99 の小さいほう）を超えると回り込む。
+        # 最大が分からないまま上を押すと回り込んで違う個数になる（2026-12-08 ニビ: 2952円で 20 こ を狙い 6 こ になった）。
+        # まず下を1回押して最大の個数を出し、合計の文から最大を読む。それが欲しい数以下ならそのまま買い、
+        # 多ければ いいえ で一覧に戻り、上を want-1 回（回り込まない）押して選び直す
         bought = 0
-        for q in qtys:
+        target = None
+        for attempt in range(2):
             self.press("A", settle=1.0)      # 品を選ぶ
-            if not self.wait_text(("いくつ",), timeout=3.0):
+            t0 = self.wait_text(("いくつ", "たりない"), timeout=3.0)
+            if t0 and "たりない" in t0:
+                self.log("  お金が足りない（1 こ も買えない）")
+                break
+            if not t0:
                 self.close_all()
                 raise Stop(f"個数を聞く文が出ない（読めた文: {self.texts[-3:]}）")
-            for _ in range(q - 1):
-                self.press("UP", settle=0.15)
+            if target is None:
+                self.press("DOWN", settle=0.3)    # 1 → 最大
+            else:
+                for _ in range(target - 1):
+                    self.press("UP", settle=0.15)
             time.sleep(0.3)
             self.press("A", settle=1.0)
             t = self.wait_text(("よろしい", "なります"), timeout=3.0)
-            total = q * price
-            if t and str(total) in digits(t):
-                self.log(f"  {q} こ（{total} 円）で よいかを聞かれた → はい")
-                self.press("A", settle=1.5)  # はい（カーソルは はい）
-                th = self.wait_text(("ありがとう", "まいど", "おまけ"), timeout=3.0)
-                if not th:
-                    self.close_all()
-                    raise Stop(f"買ったあとのお礼の文が出ない（読めた文: {self.texts[-3:]}）。買えたかは UNKNOWN")
-                bought = q
-                # お礼・おまけの文を送る（一覧に戻るまで）
-                for _ in range(4):
-                    t2 = self.text()
-                    if not any(w in t2 for w in ("ありがとう", "まいど", "おまけ", "プレミア", "うけとった")):
-                        break
-                    self.press("A", settle=0.8)
-                break
-            # 合わない: いいえ を選んで一覧に戻り、次の個数で試す
-            self.log(f"  {q} こ の合計 {total} 円が文（{t}）と合わない。いいえ を選んで次へ")
-            self.press("B", settle=1.0)
-            for _ in range(3):
-                t3 = self.text()
-                if not t3 or "いくつ" in t3:
+            n = qty_in_text(t, price)
+            if n is None:
+                self.log(f"  合計の文が読めない（{t!r}）。いいえ を選んで止める")
+                self.say_no()
+                self.close_all()
+                raise Stop(f"個数の確かめの文が読めない（{t!r}）")
+            if target is None:
+                target = min(want, n)
+                self.log(f"  買える最大は {n} こ → {target} こ 買う")
+            if n != target:
+                self.log(f"  文の個数 {n} が {target} と違う。いいえ を選んで選び直す")
+                self.say_no()
+                continue
+            self.log(f"  {n} こ（{n * price} 円）で よいかを聞かれた → はい")
+            self.press("A", settle=1.5)  # はい（カーソルは はい）
+            th = self.wait_text(("ありがとう", "まいど", "おまけ"), timeout=3.0)
+            if not th:
+                self.close_all()
+                raise Stop(f"買ったあとのお礼の文が出ない（読めた文: {self.texts[-3:]}）。買えたかは UNKNOWN")
+            bought = n
+            # お礼・おまけの文を送る（一覧に戻るまで）
+            for _ in range(4):
+                t2 = self.text()
+                if not any(w in t2 for w in ("ありがとう", "まいど", "おまけ", "プレミア", "うけとった")):
                     break
-                self.press("B", settle=0.8)
-            if "いくつ" in (self.text() or ""):
-                self.press("B", settle=0.8)       # 個数の窓を閉じて一覧へ
+                self.press("A", settle=0.8)
+            break
         self.close_all()
         return bought
+
+
+    def say_no(self):
+        """はい/いいえ で いいえ（B）を選び、品の一覧に戻るまで文を送る"""
+        self.press("B", settle=1.0)
+        for _ in range(3):
+            t3 = self.text()
+            if not t3 or "いくつ" in t3:
+                break
+            self.press("B", settle=0.8)
+        if "いくつ" in (self.text() or ""):
+            self.press("B", settle=0.8)       # 個数の窓を閉じて一覧へ
+
+
+def qty_in_text(text, price):
+    """「〜 ですね 6こで 1200円に なりますが?」から個数を読む。個数×値段＝合計になる数の組だけを信じる"""
+    nums = [int(x) for x in re.findall(r"[0-9]+", (text or "").translate(ZEN))]
+    for i in range(len(nums) - 1):
+        if nums[i] >= 1 and nums[i] * price == nums[i + 1]:
+            return nums[i]
+    return None
 
 
 def main(argv=None):

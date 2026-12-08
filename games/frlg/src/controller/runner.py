@@ -296,6 +296,14 @@ class Runner:
             from controller.safety import Verdict
             self._safety_stop(Verdict(False, f"映像を取得できない（{e}）", alt="stop"))
         t_cap = time.perf_counter()
+        # デバッグ表示の M5Stack（ESP32）の欄: 60 秒ごと、入力を送っていないときだけ接続状態を問い合わせる
+        if not self.dry_run and hasattr(self.pad, "status") and time.monotonic() - getattr(self, "_pad_status_t", -1e9) > 60:
+            try:
+                if not self.pad.busy():
+                    self._pad_status_t = time.monotonic()
+                    self.tm.set(pad=self.pad.status(query=True))
+            except Exception:
+                pass
         if self.safety_frames:
             v = self.safety.on_frame(frame, len(self.trace))
             if not v.ok:
@@ -447,8 +455,21 @@ class Runner:
                 dets.append(det("opp_name_gender", NAME_BOX, "gba", None, None, "battle.wild_gender", "info", group="battle"))
                 dets.append(det("opp_sprite", REGION, "gba", None, None, "battle.MonRecognizer", "info", group="battle"))
             ctx = self._ctx
+            # 表示用に、主人公の向きを絵でも読む（入力から決めた self.facing の確かめ。進行には使わない）。5 回/秒まで
+            now_ = time.monotonic()
+            if kind == "field" and not self.dry_run and now_ - getattr(self, "_facing_t", 0.0) >= 0.2:
+                self._facing_t = now_
+                try:
+                    from recognition.facing import read_facing
+                    self._facing_img = read_facing(gba)
+                except Exception:
+                    self._facing_img = None
+            elif kind != "field":
+                self._facing_img = None
             self.tm.frame(frame, gba, screen=kind, screen_scores=scores, screen_thresholds=th, detections=dets,
                           localization=loc, pos=self.pos, facing=self.facing, note=note,
+                          facing_img=getattr(self, "_facing_img", None),
+                          frame_age_ms=getattr(self.src, "last_age_ms", None),
                           in_battle=getattr(ctx, "in_battle", None), active=getattr(ctx, "active", None),
                           wild=getattr(ctx, "mon", None),
                           party_live={"member_hp": self.member_hp, "member_hp_exact": self.member_hp_exact,
@@ -816,7 +837,8 @@ class Runner:
                                            f"{TURN_TIE}ターン以内なら PP の残りが多い技"),
                                    flee="不要", catch=("捕獲中" if ctx.catching else "対象外"),
                                    turn=ctx.train_turns, first=first, stages=self._stages(),
-                                   opp_level_src=opp.get("level_src"), opp_trainer=opp.get("trainer"))
+                                   opp_level_src=opp.get("level_src"), opp_trainer=opp.get("trainer"),
+                                   catch_prob=self._catch_prob(ctx, opp))
                 except Exception:
                     pass
                 if mv:
@@ -1156,9 +1178,24 @@ class Runner:
         """交代の判断をデバッグ表示へ送る（候補ごとのHP・被ダメージの見積もり・可否と理由）"""
         try:
             self.tm.battle(phase="switch", why=why, candidates=cands, chosen=chosen, opp=ctx.mon, opp_hp=opp_hp,
-                           catch_prob=None)
+                           catch_prob=self._catch_prob(ctx, ctx.mon or {}, opp_hp))
         except Exception:
             pass
+
+    def _catch_prob(self, ctx, opp, hp_frac=None):
+        """野生の相手を いまボールで捕まえられる確率（表示用。battle.catch。トレーナー戦では出さない）"""
+        if ctx.in_battle != "wild" or not opp or not opp.get("species"):
+            return None
+        try:
+            from battle.catch import catch_table
+            if hp_frac is None:
+                hp_frac = opp_hp_fraction(self.last_gba) if self.last_gba is not None else None
+            lv = opp.get("level")
+            if not lv:
+                return None
+            return catch_table(opp["species"], hp_frac, lv, getattr(self, "opp_conds", []) or [])
+        except Exception:
+            return None
 
     def throw_ball(self, ctx):
         """戦闘コマンドから モンスターボールを投げる。
@@ -1936,6 +1973,7 @@ class Runner:
         flew = False
         for _ in range(self.max_steps):
             if tuple(self.pos) == tuple(goal):
+                self.tm.set(route=None)
                 return True
             if not flew and not stop_on_ui and self.pos[0] != goal[0] and self.can_fly(gs):
                 # 外のマップに出た最初の 1 回だけ考える（建物の中からは とべない。出口を出たところで決める）。
@@ -1952,6 +1990,12 @@ class Runner:
             if not r.get("found"):
                 raise Stop(f"経路なし {self.pos} → {goal}: {r.get('reason')} {r.get('blocking_npc_candidates', '')}")
             moves = [s for s in r["steps"] if s["dir"]]
+            try:
+                # デバッグ表示のミニマップに、いまのマップの中の予定の経路を出す（先の 150 マスまで）
+                self.tm.set(route={"goal": list(goal), "map": self.pos[0],
+                                   "steps": [[s_["x"], s_["y"]] for s_ in moves[:150] if s_.get("map_id") == self.pos[0]]})
+            except Exception:
+                pass
             d = moves[0]["dir"]
             if moves[0]["action"] in ("cut", "smash"):
                 self.field_obstacle(moves[0], gs)
@@ -2052,7 +2096,8 @@ class Runner:
             t0 = 0
             for btns, ms_ in holds:
                 for b in btns:
-                    self.tm.input(b, ms_, kind="hold", note="移動", delay=t0)
+                    # 続けて歩く最初の入力（向きは合っている）で、押してから画面が動き出すまでを測る（入力遅延の常時計測）
+                    self.tm.input(b, ms_, kind="hold", note="移動", delay=t0, probe=(t0 == 0 and b != "B"))
                 t0 += ms_
         except Exception:
             pass

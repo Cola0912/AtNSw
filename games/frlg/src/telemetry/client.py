@@ -66,6 +66,9 @@ class Telemetry:
         self.dropped = 0
         self.pump = None                          # 画像専用スレッド
         self.send_ms = 0.0
+        self.grab = None                          # 最新の GBA 画面を返す関数（入力遅延の計測に使う）
+        self.latency = deque(maxlen=30)           # 入力遅延の実測（ms）
+        self._probing = False
 
     # ---------- 送信 ----------
     def _send(self, msg):
@@ -111,7 +114,8 @@ class Telemetry:
         if gba is not None and self.pump is None and now - self._last_image >= 1.0 / IMAGE_HZ:
             self._last_image = now
             out["gba_jpeg"] = _jpeg_b64(gba)
-        out["perf"] = {"send_ms": round(self.send_ms, 3), "sent": self.sent, "dropped": self.dropped}
+        out["perf"] = {"send_ms": round(self.send_ms, 3), "sent": self.sent, "dropped": self.dropped,
+                       "latency": self.latency_stats()}
         self._send(out)
 
     def image(self, gba):
@@ -126,6 +130,7 @@ class Telemetry:
         import threading
         if self.sock is None or self.pump is not None:
             return
+        self.grab = grab
         stop = threading.Event()
 
         def loop():
@@ -153,14 +158,57 @@ class Telemetry:
         self.logs.append(rec)
         self._send(rec)
 
-    def input(self, button, ms=80, kind="press", note="", delay=0):
+    def input(self, button, ms=80, kind="press", note="", delay=0, probe=False):
         """kind: press（1回押す）/ hold（移動で押し続ける）/ turn（その場で向きを変える）。
-        delay: 送ってから押し始めるまでの ms（続けて歩く入力は、まとめて送ったあと順に押される）"""
+        delay: 送ってから押し始めるまでの ms（続けて歩く入力は、まとめて送ったあと順に押される）。
+        probe: この入力で画面全体が動く（向きの合った歩き）ので、押してから画面が変わるまでを測る"""
         rec = {"type": "input", "t": time.time(), "button": button, "ms": ms, "kind": kind, "note": note}
         if delay:
             rec["delay"] = int(delay)
         self.inputs.append((rec["t"], button, ms, kind))
         self._send(rec)
+        if probe and not delay:
+            self._probe(time.monotonic())
+
+    # ---------- 入力遅延の常時計測 ----------
+    PROBE_DIFF = 30            # 画素の変化とみなす差（0〜255）
+    PROBE_FRAC = 0.08          # 画面のこの割合が変わったら「動き出した」（水・花の動きは 1〜2% ほど）
+    PROBE_MAX_S = 0.8
+
+    def _probe(self, t_send):
+        """別のスレッドで、送った直後の画面と比べて大きく変わるまでの時間を測る。
+        測るのは「ボタンを送ってから、撮影した画面に動きが映るまで」（M5Stack・Switch・キャプチャーの遅れの合計）"""
+        if self.grab is None or self._probing:
+            return
+        import threading
+        self._probing = True
+
+        def run():
+            try:
+                import numpy as np
+                ref = self.grab()
+                if ref is None:
+                    return
+                ref = ref.astype(np.int16)
+                while time.monotonic() - t_send < self.PROBE_MAX_S:
+                    g = self.grab()
+                    if g is not None and g.shape == ref.shape:
+                        frac = float((np.abs(g.astype(np.int16) - ref).max(axis=2) > self.PROBE_DIFF).mean())
+                        if frac >= self.PROBE_FRAC:
+                            self.latency.append(round((time.monotonic() - t_send) * 1000, 1))
+                            return
+                    time.sleep(0.008)
+            except Exception:
+                pass
+            finally:
+                self._probing = False
+        threading.Thread(target=run, daemon=True, name="telemetry-latency").start()
+
+    def latency_stats(self):
+        v = sorted(self.latency)
+        if not v:
+            return None
+        return {"n": len(v), "last": self.latency[-1], "median": v[len(v) // 2], "min": v[0], "max": v[-1]}
 
     def battle(self, **data):
         self._send({"type": "battle", "t": time.time(), **data})

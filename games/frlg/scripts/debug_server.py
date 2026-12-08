@@ -51,6 +51,7 @@ class Hub:
         self.ocr = deque(maxlen=20)
         self._ocr_pos = 0
         self.ocr_state = None        # 文の見張りのいまの状態（表示途中の文・文字ごとの候補・確定の根拠）
+        self.obs = None              # OBS の接続の状態（obs_poll。読むだけ）
         self.load_last()
 
     # ---------- 受信 ----------
@@ -140,7 +141,7 @@ class Hub:
         link, age = self.link()
         return {"type": "status", "t": time.time(), "link": link, "age": age, "rx": self.rx,
                 "last_rx": self.last_rx, "stopped": self.stopped, "records": self.records,
-                "ocr": list(self.ocr), "clients": len(self.clients)}
+                "ocr": list(self.ocr), "clients": len(self.clients), "obs": self.obs}
 
     def snapshot(self):
         return {"type": "snapshot", "frame": self.frame, "battle": self.battle, "logs": list(self.logs)[-30:],
@@ -234,6 +235,49 @@ async def ticker(hub):
         if n % 10 == 0 and hub.frame is not None:
             hub.save_last()
         hub.broadcast(hub.status())
+
+
+OBS_POLL_S = 15.0
+
+
+async def obs_poll(hub):
+    """OBS（obs-websocket v5）に 15 秒ごとにつなぎ、状態を読むだけ（シーン・ソース・設定は変えない）。
+    パスワードは OBS の設定ファイルから読み、表示にも記録にも出さない"""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    while True:
+        t0 = time.time()
+        info = {"t": t0, "ok": False}
+        obs = None
+        try:
+            from obs_setup import OBS, BROWSER
+            obs = await asyncio.wait_for(OBS.connect(), 5.0)
+            v = await asyncio.wait_for(obs.req("GetVersion"), 3.0)
+            info.update(ok=True, version=v.get("obsVersion"), ws_version=v.get("obsWebSocketVersion"))
+            sc = await asyncio.wait_for(obs.req("GetCurrentProgramScene"), 3.0)
+            info["scene"] = sc.get("currentProgramSceneName") or sc.get("sceneName")
+            for key, rtype in (("virtualcam", "GetVirtualCamStatus"), ("stream", "GetStreamStatus"),
+                               ("record", "GetRecordStatus")):
+                try:
+                    info[key] = bool((await asyncio.wait_for(obs.req(rtype), 3.0)).get("outputActive"))
+                except Exception:
+                    info[key] = None
+            try:
+                lst = (await asyncio.wait_for(obs.req("GetInputList", {"inputKind": "browser_source"}), 3.0)).get("inputs", [])
+                info["browser_source"] = any(i.get("inputName") == BROWSER for i in lst)
+            except Exception:
+                info["browser_source"] = None
+            info["rtt_ms"] = round((time.time() - t0) * 1000, 1)
+        except Exception as e:
+            # 例外の文にパスワードは入らない（接続先・要求の名前だけ）。念のため短くする
+            info["error"] = type(e).__name__ + (f": {str(e)[:80]}" if not isinstance(e, asyncio.TimeoutError) else "（応答なし）")
+        finally:
+            if obs is not None:
+                try:
+                    await obs.ws.close()
+                except Exception:
+                    pass
+        hub.obs = info
+        await asyncio.sleep(OBS_POLL_S)
 
 
 TOKEN_PATH = DATA / "debug_ui_token.txt"      # data/ は公開リポジトリに入らない
@@ -371,10 +415,40 @@ def make_app(hub, token=None):
                 if isinstance(o, dict):
                     return [o.get("x"), o.get("y")]
                 return [getattr(o, "x", None), getattr(o, "y", None)]
+            npcs, heal = [], []
+            for n_ in (m.npcs or []):
+                if not isinstance(n_, dict) or n_.get("x") is None:
+                    continue
+                gfx = str(n_.get("graphics_id") or "")
+                if "ITEM_BALL" in gfx:
+                    continue                      # 落ちている道具は items で出す
+                kind = "trainer" if (n_.get("trainer_type") not in (None, "TRAINER_TYPE_NONE", "0")) else "npc"
+                npcs.append({"x": n_["x"], "y": n_["y"], "kind": kind,
+                             "gfx": gfx.replace("OBJ_EVENT_GFX_", ""), "script": n_.get("script")})
+                if gfx.endswith("_NURSE"):
+                    heal.append({"x": n_["x"], "y": n_["y"], "kind": "nurse"})
+            items = []
+            try:
+                from navigation.items import pickups, load_collected
+                got = load_collected()
+                for it in pickups(mid):
+                    items.append({"x": it["target"][0], "y": it["target"][1], "kind": it["kind"], "item": it["item"],
+                                  "got": it["key"] in got})
+            except Exception:
+                pass
+            try:
+                if not hasattr(app, "_heal"):
+                    from navigation.fly import _heal_locations   # pokefirered の heal_locations.json（そらをとぶの着地点）
+                    app._heal = list(_heal_locations().values())
+                for h_ in app._heal:
+                    if h_.get("map") == mid:
+                        heal.append({"x": h_.get("x"), "y": h_.get("y"), "kind": "heal_location"})
+            except Exception:
+                pass
             return web.json_response({"map": mid, "width": m.width, "height": m.height,
                                       "warps": [list(k) for k in (m.warps or {})] if isinstance(m.warps, dict)
                                       else [xy(w_) for w_ in (m.warps or [])],
-                                      "npcs": [xy(n_) for n_ in (m.npcs or [])]})
+                                      "npcs": npcs, "items": items, "heal": heal})
         except Exception as e:
             return web.json_response({"map": mid, "error": repr(e)})
 
@@ -397,6 +471,7 @@ def make_app(hub, token=None):
                 app._names = {"species": jp_of_species(), "moves": mv,
                               "pp": {k: v.get("pp") for k, v in moves().items()},
                               "base_hp": {k: v["base"]["HP"] for k, v in species().items()},
+                              "catch_rate": {k: v.get("catch") for k, v in species().items()},
                               "evo_level": {k: v for k, ev in evolutions().items()
                                             for m, v, _ in ev if m == "EVO_LEVEL" and isinstance(v, int)}}
             except Exception as e:
@@ -536,6 +611,7 @@ async def main_async(port, udp_port, lan=False):
     if lan:
         print(f"ほかの機器から: http://<この PC の IP>:{port}/ （合言葉なしは見るだけの制限モード。"
               f"操作もするなら ?k=合言葉 か画面の入力欄で。合言葉は {TOKEN_PATH}）", flush=True)
+    asyncio.ensure_future(obs_poll(hub))
     await ticker(hub)
 
 

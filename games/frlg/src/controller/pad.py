@@ -119,6 +119,27 @@ class RealPad(Pad):
     def busy(self):
         return bool(self.d._cmd_pending)
 
+    def status(self, query=False):
+        """デバッグ表示用の M5Stack（ESP32）の情報。query=True なら機器に接続状態を問い合わせる（押している最中は呼ばない）"""
+        i = self.d.info
+        out = {"port": self.d.port, "name": i.name, "firmware": i.firmware, "protocol": i.protocol,
+               "t": time.time()}
+        if query:
+            try:
+                st = self.d.get_status()
+                out.update(connected=st["connected"], ready=st["ready"], paired=st["paired"],
+                           player_lights=st.get("player_lights"))
+            except Exception as e:
+                out["error"] = repr(e)[:120]
+            try:
+                from m5stack_ext import M5StackExt
+                ext = M5StackExt.attach(self.d)
+                if ext is not None:
+                    out["keepalive"] = ext.keepalive_status().get("mode")
+            except Exception:
+                pass
+        return out
+
     def cancel(self):
         self.d.cancel_all()
         self.d.send_state(30, 0)

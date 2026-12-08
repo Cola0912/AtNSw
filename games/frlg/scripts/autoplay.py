@@ -314,13 +314,25 @@ class RealSource:
         self.cap = Capture(index)
 
     def frame(self):
-        return self.cap.frame(max_age=0.15)
+        f = self.cap.frame(max_age=0.15)
+        # 撮影スレッドがこの画像を読み込んでからの経過（デバッグ表示の「映像との時間差」。カメラ内部の遅れは含まない）
+        try:
+            self.last_age_ms = round((time.monotonic() - self.cap._t) * 1000, 1)
+        except Exception:
+            self.last_age_ms = None
+        return f
 
     def close(self):
         self.cap.close()
 
 
 def main(argv=None):
+    # ログに「¥」など cp932 に無い字が入っても止まらない（2026-12-08 ニビの店で UnicodeEncodeError で落ちた）
+    for f_ in (sys.stdout, sys.stderr):
+        try:
+            f_.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--stages", default="story1-story3")
     ap.add_argument("--start-op", type=int, default=0)
