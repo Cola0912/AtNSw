@@ -339,6 +339,8 @@ def main(argv=None):
     ap.add_argument("--dex-sweep", action="store_true",
                     help="段階を終えるたびに、通ったマップの草むらで図鑑に無い種類を捕まえる（ボールに余裕があるとき）")
     ap.add_argument("--sweep-battles", type=int, default=40, help="図鑑埋めで1つのマップで戦う回数の上限")
+    ap.add_argument("--all-trainers", action="store_true",
+                    help="段階を終えるたびに、通ったマップのまだ戦っていないトレーナーと戦う（ジムリーダー・ライバル・ボスは除く）")
     ap.add_argument("--defer-rng", action="store_true",
                     help="もらう・固定シンボルのポケモンの手順で止まらず、後回しの一覧（rng_pending.json）に書いて先へ進む")
     ap.add_argument("--hm-slaves", action="store_true",
@@ -504,6 +506,70 @@ def main(argv=None):
               "qty": [q for q in (30, 20, 15, 10, 5) if q <= max(want, 5)]}
         runner.run_op(op, gs_, allow_menu=True)
 
+    EXTRA_DEFEATED = DATA / "story_replay" / "defeated_extra.json"
+
+    def extra_defeated():
+        try:
+            return set(json.loads(EXTRA_DEFEATED.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            return set()
+
+    def trainer_sweep(st):
+        """2026-12-08 ユーザー「NPC戦は不都合がなければ全て道中で終わらせて欲しい」。段階で通ったマップの、まだ戦っていない
+        トレーナーに話しかけて戦う（近い順）。ジムリーダー・ライバル・ボスは手順のとおりに戦うので除く。
+        行けない（段差の向こう・まだ開かない扉など）トレーナーは見送り、次にそのマップを通ったときにまた試す"""
+        DIRS_ = {(0, -1): "UP", (0, 1): "DOWN", (-1, 0): "LEFT", (1, 0): "RIGHT"}
+        SKIP = ("TRAINER_LEADER_", "TRAINER_RIVAL_", "TRAINER_BOSS_", "TRAINER_CHAMPION", "TRAINER_ELITE_FOUR_")
+        gs_ = stage_gs(st)
+        done_ = extra_defeated()
+        beaten = set(getattr(gs_, "defeated_trainers", set())) | done_
+        gs_.defeated_trainers = set(beaten)
+        flags = getattr(gs_, "flags", set())
+        todo = []
+        for m_ in stage_maps(st):
+            m = w.maps.get(m_)
+            if m is None:
+                continue
+            for n in m.npcs:
+                tids = n.get("trainer_ids") or []
+                if not tids or any(t.startswith(SKIP) for t in tids) or all(t in beaten for t in tids):
+                    continue
+                if n.get("flag") not in (None, "0") and n["flag"] in flags:
+                    continue                    # 旗で消えている人（ロケット団の去ったあとなど）
+                todo.append((m_, n, tids))
+        if not todo:
+            return
+        log(f"  トレーナー: まだ戦っていない {len(todo)} 人と戦う（{sorted({t[0] for t in todo})}）")
+        while todo:
+            best = None
+            for k, (m_, n, tids) in enumerate(todo):
+                m = w.maps[m_]
+                for (dx, dy), face in DIRS_.items():
+                    sx, sy = n["x"] - dx, n["y"] - dy          # 人から見て face と逆の側に立つ
+                    if not m.inside(sx, sy) or m.collision[sy, sx]:
+                        continue
+                    r = runner.plan((m_, sx, sy), gs_)
+                    if r.get("found") and (best is None or r["cost"] < best[0]):
+                        best = (r["cost"], k, sx, sy, face)
+            if best is None:
+                log(f"  トレーナー: 残り {[t[1]['script'] for t in todo]} は今は行けない。次に通ったときに試す")
+                return
+            _, k, sx, sy, face = best
+            m_, n, tids = todo.pop(k)
+            op = {"op": "talk", "target": "npc", "map": m_, "x": sx, "y": sy, "face": face, "script": n["script"],
+                  "answers": [], "battle": tids, "trainers": tids, "note": "道中のトレーナー（ユーザーの指示で全員と戦う）"}
+            log(f"[トレーナー] {n['script']}（{tids}）{m_} ({sx},{sy}) から {face}")
+            try:
+                runner.tm.set(next_action=f"道中のトレーナー {n['script']}")
+            except Exception:
+                pass
+            runner.run_op(op, gs_)
+            beaten |= set(tids)
+            gs_.defeated_trainers = set(beaten)
+            if a.real:
+                done_ |= set(tids)
+                EXTRA_DEFEATED.write_text(json.dumps(sorted(done_), ensure_ascii=False, indent=1), encoding="utf-8")
+
     def hm_slaves(st):
         """秘伝技要員（HM_SLAVES）が手持ちにいなければ、段階で通ったマップの草むらで捕まえる。ボールが足りなければ買い足す"""
         import sqlite3
@@ -570,6 +636,8 @@ def main(argv=None):
                                       "end": list(runner.pos) if runner.pos else None, "end_matches_replay": end_ok})
             log(f"== {st['stage']} 完了: 手順 {len(res)} 入力 {len(runner.trace) - n0} 終了位置 {runner.pos}"
                 + ("" if end_ok is None else f" 再生と一致 {end_ok}"))
+            if a.all_trainers:
+                trainer_sweep(st)
             if a.hm_slaves:
                 hm_slaves(st)
             if a.dex_sweep:

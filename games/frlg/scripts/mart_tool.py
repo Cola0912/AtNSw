@@ -95,8 +95,13 @@ class MartTool:
 
     def buy(self, index, price, qtys):
         """買えた個数を返す（買えなければ 0）"""
-        if not self.at_field():
-            raise Stop(f"フィールドでない（{self.kind()}）。店員の前に立ってから始める")
+        # 向きを変えた直後は、撮影の遅れ・振り向きの途中で位置が合わないことがある（2026-12-08 ニビの店で、
+        # (2,5) に立っていたのに始めの1回の確かめで止まった）。2 秒まで待つ
+        t0 = time.monotonic()
+        while not self.at_field():
+            if time.monotonic() - t0 > 2.0:
+                raise Stop(f"フィールドでない（{self.kind()}）。店員の前に立ってから始める")
+            time.sleep(0.2)
         self.press("A", settle=1.0)
         if not self.wait_text(("ごよう", "いらっしゃい", "なにを", "おもとめ"), timeout=5.0):
             self.close_all()
