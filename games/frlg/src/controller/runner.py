@@ -242,6 +242,8 @@ class Runner:
         self.on_evolve = None            # 進化したときに呼ぶ (前, 後)。ev_train が努力値の記録の種類を直す
         # 育てる途中のポケモン（先頭に置き、努力値の相手ではヒトカゲに入れ替えて経験値を分ける。無害な相手とは自分で戦う）
         self.trainees = {"SPECIES_CATERPIE", "SPECIES_METAPOD", "SPECIES_BUTTERFREE"}
+        self.balancing = None            # 均等なレベル上げの最中に育てている種類（autoplay の balance）
+        self.progress_hook = None        # 手順を始めるたびに (段階, 手順の番号) で呼ぶ（ブラウザーの再開ボタン用の記録）
         self.home_map = None             # 位置がまだ分からないときに使うマップ（--where）
         # 最後に確かめた位置（前の実行のものも）。そのまま信用はせず、見た目が同じ場所を区別する手がかりにだけ使う
         self.last_pos_path = LOGS_DIR / ("last_pos.json" if not dry_run else "last_pos_dry.json")
@@ -678,6 +680,13 @@ class Runner:
                 else:
                     raise Stop(f"技を覚える・忘れるかの問い（{mv or '技が読めない'}）。どの技を忘れるかは判断が要るので止まる（最近の文: "
                                + " / ".join(self.text.recent(4)) + "）")
+            if ctx.in_battle and not ctx.answers and q is None and any(
+                    "てんそう" in t_ or "パソコンの ボックス" in t_ for t_ in self.text.recent(2)):
+                # 手持ちが 6 匹のときの捕獲: ニックネームの はい/いいえ の枠が残ったまま「ボックス“ボックス1”に てんそう された!」
+                # の文が出る（2026-12-08 おつきみやま）。B（いいえ・文を送る）で進める。A だと はい（名前の入力）になりうる
+                self.log("  ボックスへ送った文の上に はい/いいえ の枠が残っている。B で送る")
+                self.press("B")
+                return
             if ctx.in_battle and not ctx.answers:
                 raise Stop("戦闘中に手順に無い はい/いいえ。判断が要るので止まる（最近の文: "
                            + " / ".join(self.text.recent(4)) + "）")
@@ -2762,6 +2771,11 @@ class Runner:
                 self.check_stop_request()          # 手順の区切り（フィールド・戦闘外）。スマホの停止予約で止まる
             gs = GameState.from_json(_dumps(snapshots[op["state_before"]]))
             self.log(f"[{stage['stage']} {i}] {op['op']} {op['map']} ({op['x']},{op['y']}) {op.get('script') or ''}")
+            if self.progress_hook:
+                try:
+                    self.progress_hook(stage["stage"], i)
+                except Exception:
+                    pass
             try:
                 self.tm.set(goal=f"{stage['stage']} {i}/{len(ops) - 1} {op['op']} {op['map']}",
                             next_action=op.get("note") or op.get("script") or op["op"])

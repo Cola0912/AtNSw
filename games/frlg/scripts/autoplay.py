@@ -73,7 +73,7 @@ MART_FIRST_ITEM = {m_: "ITEM_POKE_BALL" for m_ in (
 def setup_catching(runner, a, log):
     """道中の野生: 図鑑に無い種類は捕まえる（ボールは予備を残す）。それ以外は逃げる。
     2026-12-08 ユーザーの指示「道中ちゃんとポケモン捕まえてね」。実機だけ記録（図鑑・手持ち・ボールの数）を書く"""
-    from battle.brain import load_party, save_party, wild_level
+    from battle.brain import load_party, save_party, wild_level, wild_level_range
     from battle import data as bdata
     from state import dex
     tally_path = DATA / "story_replay" / "ev_tally.json"
@@ -120,6 +120,16 @@ def setup_catching(runner, a, log):
                 log(f"  {species} は図鑑に未登録 → 捕まえる（ボール {runner.balls} 個、予備 {runner.ball_floor} 個は残す）")
                 return "catch"
             log(f"  {species} は図鑑に未登録だが、ボールの残り {runner.balls}（予備 {runner.ball_floor} 個は残す）。捕まえない")
+        bal = getattr(runner, "balancing", None)
+        if bal:
+            # 均等なレベル上げ（balance）: 先頭の育てるポケモンが相手より 2 以上高ければ自分で戦う（経験値をまるごと）。
+            # そうでなければ戦う → 先頭から主に戦うポケモンへ入れ替える（入れ替えは相手の行動より先。経験値は分け合う）
+            lv0 = (load_party() or [{}])[0].get("level") or 0
+            wl = (mon or {}).get("level")
+            if wl is None:
+                rng_ = wild_level_range(species, runner.pos[0]) if runner.pos else None
+                wl = rng_[1] if rng_ else 99
+            return "train" if lv0 >= wl + 2 else "fight"
         return "fight" if runner.leveling else "run"
 
     def on_result(species, res, mon=None):
@@ -358,6 +368,11 @@ def main(argv=None):
     ap.add_argument("--hm-slaves", action="store_true",
                     help="秘伝技要員（HM_SLAVES: ニドラン♂・オニスズメ）が手持ちにいなければ、通ったマップで捕まえる")
     ap.add_argument("--slave-battles", type=int, default=120, help="秘伝技要員を探して1つのマップで戦う回数の上限")
+    ap.add_argument("--balance", action="store_true",
+                    help="段階を終えるたびに、手持ちのいちばん高いレベル − --balance-gap に届かないポケモンを、"
+                         "先頭に置いて通ったマップの草むらで育てる（2026-12-08 ユーザー「パーティをバランスよくレベル上げてね」）")
+    ap.add_argument("--balance-gap", type=int, default=5, help="均等なレベル上げで許すレベルの差")
+    ap.add_argument("--balance-battles", type=int, default=300, help="均等なレベル上げで 1 匹に戦う回数の上限")
     a = ap.parse_args(argv)
     proc = load_procedures()
     stages = pick(proc["stages"], a.stages)
@@ -409,6 +424,21 @@ def main(argv=None):
             from recognition.localize import to_gba
             runner.tm.start_image_pump(lambda: to_gba(src.frame()))
     if a.real:
+        # ブラウザーの再開ボタン（scripts/run_control.py）が同じ指定で始められるよう、起動の指定を残す
+        try:
+            (LOGS / "last_run.json").write_text(json.dumps({"script": "autoplay.py", "argv": sys.argv[1:], "t": stamp},
+                                                           ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
+        def progress(stage_name, op_i):
+            try:
+                (LOGS / "autoplay_progress.json").write_text(json.dumps(
+                    {"stage": stage_name, "op": op_i, "t": time.strftime("%Y-%m-%d %H:%M:%S")}, ensure_ascii=False),
+                    encoding="utf-8")
+            except OSError:
+                pass
+        runner.progress_hook = progress
         runner.start_text_thread(15.0)       # 文の見張りを毎秒15回（ev_train と同じ。主の処理の合間だけだと文が途中で切れる）
     runner.defer_rng = a.defer_rng
     setup_catching(runner, a, log)
@@ -575,7 +605,15 @@ def main(argv=None):
                 runner.tm.set(next_action=f"道中のトレーナー {n['script']}")
             except Exception:
                 pass
-            runner.run_op(op, gs_)
+            try:
+                runner.run_op(op, gs_)
+            except Stop as e:
+                # 歩いている途中で人にふさがれて、ほかの道が無い（2026-12-08 仮想ゲーム: ハナダのロケット団員）。
+                # 戦う前の移動だけの失敗なので、このトレーナーは後回しにして次へ
+                if "経路なし" not in str(e):
+                    raise
+                log(f"  トレーナー: {n['script']} へ行けなかった（{e}）。次に通ったときに試す")
+                continue
             beaten |= set(tids)
             gs_.defeated_trainers = set(beaten)
             if a.real:
@@ -631,6 +669,116 @@ def main(argv=None):
         finally:
             con.close()
 
+    def balance(st):
+        """2026-12-08 ユーザー「攻略のために、パーティをバランスよくレベル上げてね」。
+        手持ちのいちばん高いレベル − balance_gap に届かないポケモンを、低い順に 1 匹ずつ手持ちの先頭に置き、
+        段階で通ったマップの草むらで育てる。相手より 2 以上高ければ自分で戦い、そうでなければいちばん強いポケモンへ
+        入れ替えて経験値を分け合う（wild の方針は policy の balancing。入れ替え・居続けは安全監視が認めたときだけ）。
+        終わったら、いちばん強いポケモンを先頭に戻す（ストーリーの戦いは先頭から出る）"""
+        import sqlite3
+        from common.paths import DB_PATH
+        from party_tool import PartyTool, Stop as PartyStop
+        from controller.runner import Ctx
+        from battle.brain import load_party, save_party
+        party = load_party()
+        if len(party) < 2:
+            return
+        top = max(p_.get("level") or 0 for p_ in party)
+        target = top - a.balance_gap
+        weak = sorted((i for i, p_ in enumerate(party) if (p_.get("level") or 0) < target),
+                      key=lambda i: party[i].get("level") or 0)
+        if not weak:
+            log(f"  均等なレベル上げ: 全員 Lv{target} 以上（最高 Lv{top}、差 {a.balance_gap} まで）。不要")
+            return
+        log(f"  均等なレベル上げ: Lv{target} に届かない {[(party[i]['species'], party[i].get('level')) for i in weak]}"
+            f"（最高 Lv{top}、差 {a.balance_gap} まで）")
+        if not a.real:
+            log("  （仮想ゲームでは手持ちのレベルが記録に反映されないので、レベル上げは飛ばす）")
+            return
+        # 育てる場所: 段階で通ったマップの草むらのうち、野生の最高レベルが いちばん強いポケモン − 3 以下で、いちばん高い所
+        con = sqlite3.connect(DB_PATH)
+        cands = []
+        for m_ in stage_maps(st):
+            r_ = con.execute("SELECT MAX(max_level) FROM wild_encounters WHERE map_id=? AND version='FIRERED' AND method='land'",
+                             (m_,)).fetchone()
+            if r_ and r_[0] and r_[0] <= top - 3:
+                cands.append((r_[0], m_))
+        con.close()
+        if not cands:
+            log("  均等なレベル上げ: 段階で通ったマップに、安全に育てられる草むらが無い。次の段階で試す")
+            return
+        cands.sort(reverse=True)
+        gs_ = stage_gs(st)
+        here = runner.pos[0] if runner.pos else None
+        strong_i = max(range(len(party)), key=lambda i: party[i].get("level") or 0)
+        strong = party[strong_i]["species"]
+
+        def to_front(i):
+            """手持ちの i 番目を先頭にする（手持ち画面の ならびかえ。画面で確かめる）"""
+            if i == 0:
+                return
+            tool = PartyTool(src, pad, log=log)
+            try:
+                tool.swap(0, i)
+            except PartyStop as e:
+                raise Stop(f"手持ちの並べ替えができない: {e}")
+            finally:
+                tool.close_party()
+                runner.wait_field(Ctx(), prior=[runner.pos[0]] if runner.pos else [], expect=runner.pos)
+            pl = load_party()
+            pl[0], pl[i] = pl[i], pl[0]
+            save_party(pl)
+
+        old_main, old_trainees = runner.main_species, set(runner.trainees)
+        try:
+            for _ in range(len(party)):
+                pl = load_party()
+                lows = sorted((i for i, p_ in enumerate(pl) if (p_.get("level") or 0) < target),
+                              key=lambda i: pl[i].get("level") or 0)
+                if not lows:
+                    break
+                i = lows[0]
+                sp_ = pl[i]["species"]
+                to_front(i)
+                runner.main_species = strong
+                runner.trainees = {load_party()[0]["species"]}
+                runner.balancing = sp_
+                done_ = False
+                for lvmax, gmap in cands:
+                    log(f"  均等なレベル上げ: {sp_}（Lv{load_party()[0].get('level')}）を先頭にして {gmap}（野生 最高 Lv{lvmax}）で "
+                        f"Lv{target} まで。倒すのは {strong}")
+                    try:
+                        runner.tm.set(next_action=f"均等なレベル上げ {sp_} → Lv{target}（{gmap}）")
+                    except Exception:
+                        pass
+                    try:
+                        runner.grind(gmap, gs_, lambda: (load_party()[0].get("level") or 0) >= target,
+                                     max_battles=a.balance_battles)
+                        done_ = True
+                        break
+                    except Stop as e:
+                        if "野生戦の上限" in str(e) or "草むら" in str(e):
+                            log(f"  均等なレベル上げ: {gmap} では続けられない（{e}）")
+                            continue
+                        raise
+                    finally:
+                        runner.balancing = None
+                log(f"  均等なレベル上げ: {load_party()[0]['species']} Lv{load_party()[0].get('level')}"
+                    + ("" if done_ else "（目標に届かず。次の段階で続ける）"))
+                if not done_:
+                    break
+        finally:
+            runner.balancing = None
+            runner.main_species, runner.trainees = old_main, old_trainees
+            pl = load_party()
+            si = max(range(len(pl)), key=lambda i: pl[i].get("level") or 0)
+            if si != 0:
+                to_front(si)
+                log(f"  {pl[si]['species']}（いちばん強い）を先頭に戻した")
+        runner.heal(gs_)
+        if here and runner.pos and runner.pos[0] != here:
+            log(f"  均等なレベル上げを終えた（{here} から {runner.pos[0]} へ動いた。次の手順の goto で戻る）")
+
     try:
         if a.where:
             from controller.runner import Ctx
@@ -654,6 +802,10 @@ def main(argv=None):
                 hm_slaves(st)
             if a.dex_sweep:
                 dex_sweep(st)
+            if a.balance:
+                balance(st)
+            if a.real and getattr(runner, "progress_hook", None):
+                runner.progress_hook(st["stage"], len(st["ops"]))     # 段階を終えた（再開は次の段階から）
     except Stop as e:
         summary["stopped"] = str(e)
         log(f"停止: {e}")

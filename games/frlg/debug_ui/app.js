@@ -737,8 +737,10 @@ async function ctlRefresh() {
   try { ctl = await (await fetch("/api/control", { cache: "no-store" })).json(); } catch (e) { ctl = null; }
   const st = $("ctlState");
   if (!ctl) { st.textContent = "状態が分からない"; return; }
+  const what = (ctl.scripts || []).join("・") + (ctl.progress && (ctl.scripts || []).includes("autoplay")
+    ? ` ${ctl.progress.stage} 手順 ${ctl.progress.op}` : "");
   st.innerHTML = ctl.running
-    ? (ctl.stop_requested ? '<span class="low">動作中・停止を予約済み</span>' : '<span class="ok">動作中</span>')
+    ? (ctl.stop_requested ? `<span class="low">動作中（${esc(what)}）・停止を予約済み</span>` : `<span class="ok">動作中（${esc(what)}）</span>`)
     : '<span class="fail">停止中</span>';
   $("btnStop").disabled = !ctl.running || ctl.stop_requested;
   $("btnCancel").disabled = !ctl.stop_requested;
