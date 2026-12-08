@@ -47,7 +47,13 @@ class DryRunPad(Pad):
                 break           # 戦闘などが始まった → 残りは取り消し（実機の cancel に相当）
             dirs = [b for b in buttons if b in DIRS]
             if dirs:
-                self.press(dirs[0], ms=ms, release_ms=0)
+                if "B" in buttons and self.game is not None and hasattr(self.game, "run_hold"):
+                    self.game.run_hold = True        # B を押しながら = 走る
+                try:
+                    self.press(dirs[0], ms=ms, release_ms=0)
+                finally:
+                    if self.game is not None and hasattr(self.game, "run_hold"):
+                        self.game.run_hold = False
 
     def busy(self):
         return False

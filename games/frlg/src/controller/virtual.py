@@ -22,6 +22,7 @@ from simulation.fieldsim import Sim, DIR_BY_NAME
 from common.paths import WORK  # noqa: E402
 TURN_MS = 60         # これより短い押下は「向きを変えるだけ」（向きが違うとき）。実機の値は未確認
 STEP_MS = 267        # 1マス歩く時間（16フレーム）
+RUN_MS = 134         # 1マス走る時間（8フレーム）
 
 
 def _gba(path):
@@ -34,6 +35,7 @@ class VirtualGame:
                  localizer=None, wild_rate=0.0, wild_shiny_rate=0.0):
         self.w = world
         self.localizer = localizer      # あれば、その地形画像（隣のマップを貼ったもの）で画面を作る
+        self.run_hold = False           # B を押しながらの入力（走る）
         self.sim = Sim(world, labels=labels, consts=consts, gs=gs, yesno_default=1)
         m = world.maps[pos[0]]
         elev = pos[3] if len(pos) > 3 else int(m.elevation[pos[2], pos[1]])
@@ -177,7 +179,9 @@ class VirtualGame:
                     return
                 # 押している間に歩き始めた1マスは、離しても最後まで進む（16フレーム単位）
                 walk_ms = ms if self.sim.facing == d else ms - TURN_MS
-                n = max(1, math.ceil(walk_ms / STEP_MS))
+                m_ = self.w.maps[self.sim.state.map_id]
+                run = self.run_hold and "FLAG_SYS_B_DASH" in self.sim.gs.flags and m_.header.get("allow_running")
+                n = max(1, math.ceil(walk_ms / (RUN_MS if run else STEP_MS)))
                 for _ in range(n):
                     before = self.sim.state.map_id
                     r, info = self.sim.walk(d)

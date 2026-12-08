@@ -53,6 +53,7 @@ LOW_FAR_MARGIN = 0.15        # 直前の位置の近くの候補を、遠くの�
 STEP_MS = 267               # 1マス歩く時間（16フレーム、59.73fps）
 STEP_EXACT = 16 / 59.7275 * 1000   # 続けて歩くときの1マスの時間（ms）。予約入力の切り替え時刻の計算に使う
 SWITCH_EARLY = STEP_EXACT / 2      # 方向の切り替えは、その区間の最後の1マスの真ん中で行う（前後に半マス分の余裕）
+RUN_EXACT = 8 / 59.7275 * 1000    # 走る（B を押しながら）ときの1マスの時間（8フレーム）
 MAX_CHAIN = 40                     # 1回の予約で歩く最大マス数
 HOLD_EARLY_MS = 60          # 長押しは n マス分よりこれだけ早く離す
 TURN_MS = 60                # 向きが違うとき、向き変更の分だけ長く押す（実機の値は未確認。足りなければ閉ループで補う）
@@ -166,6 +167,8 @@ class Runner:
         self.last_gba = None
         self.costs = Costs(encounter=encounter_cost)
         self.caps = Caps()
+        self.run_ok = True               # シューズがあれば走る（False で常に歩く）
+        self.can_run = False
         self.dry_run = dry_run
         self.pos = None              # 最後に確かめた位置 (map, x, y)
         self.facing = None           # 分かっているときだけ
@@ -1572,8 +1575,20 @@ class Runner:
         m = self.w.maps[mid]
         elev = int(m.elevation[y, x])
         opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked))
-        r = find_route(self.w, State(mid, x, y, elev, False), goal[0], (goal[1], goal[2]), self.costs, self.caps, opts)
+        self.can_run = self.run_ok and "FLAG_SYS_B_DASH" in getattr(gs, "flags", set())
+        caps = Caps(run=self.can_run, surf=self.caps.surf, cut=self.caps.cut, rock_smash=self.caps.rock_smash)
+        r = find_route(self.w, State(mid, x, y, elev, False), goal[0], (goal[1], goal[2]), self.costs, caps, opts)
         return r
+
+    def run_tile(self, step):
+        """その1マスを走れるか（ランニングシューズがあり、マップが走るのを許し、床が走れない種類でない）。
+        2026-12-08 ユーザーの指示: シューズ・自転車を手に入れたら、いちばん早い方法で移動する"""
+        if not getattr(self, "can_run", False) or step["action"] not in ("walk", "run"):
+            return False
+        m = self.w.maps.get(step["map_id"])
+        if m is None or not m.header.get("allow_running"):
+            return False
+        return not self.w.is_("IsRunningDisallowed", int(m.behavior[step["y"], step["x"]]))
 
     def goto(self, goal, gs, ctx=None, allow_coord=(), stop_on_ui=False):
         """goal=(map,x,y) まで1歩ずつ進む。着いたら True。
@@ -1656,24 +1671,27 @@ class Runner:
         for s_ in moves:
             if s_["action"] not in ("walk", "run", "connection") or tiles >= MAX_CHAIN:
                 break
-            if segs and segs[-1][0] == s_["dir"]:
+            run = self.run_tile(s_)
+            if segs and segs[-1][0] == s_["dir"] and segs[-1][2] == run:
                 segs[-1][1] += 1
             else:
-                segs.append([s_["dir"], 1])
+                segs.append([s_["dir"], 1, run])
             tiles += 1
         if tiles < 2:
             return "single"
-        holds, k, t_prev = [], 0, 0.0
-        for i, (d, n) in enumerate(segs):
-            k += n
-            t_end = k * STEP_EXACT - SWITCH_EARLY
-            holds.append(((d,), round(t_end) - round(t_prev)))
+        # 区間の終わりの時刻（走るマスは 8 フレーム、歩くマスは 16 フレーム）。切り替えは最後の1マスの真ん中
+        holds, t_tiles, t_prev = [], 0.0, 0.0
+        for i, (d, n, run) in enumerate(segs):
+            per = RUN_EXACT if run else STEP_EXACT
+            t_tiles += n * per
+            t_end = t_tiles - per / 2
+            holds.append(((d, "B") if run else (d,), round(t_end) - round(t_prev)))
             t_prev = t_end
         step = moves[tiles - 1]
         expect = (step["map_id"], step["x"], step["y"])
         before = tuple(self.pos)
         ui0 = ctx.ui
-        self.trace.append("chain:" + ",".join(f"{d}{n}" for d, n in segs))
+        self.trace.append("chain:" + ",".join(f"{d}{n}{'r' if run else ''}" for d, n, run in segs))
         self.pad.queue_holds(holds)
         try:
             # 入力の表示（デバッグ表示）にも送る。押し続ける入力は順に押されるので、始まるまでの時間を付ける
