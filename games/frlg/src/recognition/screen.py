@@ -218,7 +218,12 @@ def sign_box(gba):
     if gba is None:
         return False
     g = gba.astype(np.int16)
-    if float((g[120:150, 20:220].min(axis=2) > 110).mean()) < 0.8:
+    band = g[120:150, 20:220]
+    if float((band.min(axis=2) > 110).mean()) < 0.8:
+        return False
+    # 看板の枠の中は灰色（色の幅 約 4）。おつきみやまの下の明るい岩の帯（色の幅 約 38、横に一様な行がある）を
+    # 看板と見て B を押し続け「フィールドに戻らない」で止まった（2026-12-09）ので、色の付いた帯は除く
+    if float((band.max(axis=2) - band.min(axis=2)).mean()) > 15:
         return False
     run = 0
     for v in g[104:124, 10:230].std(axis=1).mean(axis=1):
