@@ -137,6 +137,17 @@ def setup_catching(runner, a, log):
             return "train" if lv0 >= wl + 2 else "fight"
         return "fight" if runner.leveling else "run"
 
+    def catch_role(species, party):
+        """捕まえたポケモンの役割（手持ちの記録の role）。均等なレベル上げは role が "dex" のポケモンを育てない。
+        2026-12-09 ユーザー「ズバットは育成しなくて良い / 図鑑埋めのためだけに捕まえたポケモンはレベル上げしなくて良い」。
+        hm: 秘伝技要員（手持ちにまだ同じ系統がいない HM_SLAVES の種類）/ static: 固定シンボル（カビゴンなど）/ dex: それ以外"""
+        if runner.static_catch:
+            return "static"
+        have = {p_["species"] for p_ in party}
+        if any(species == sl["want"] and not (set(sl["line"]) & have) for sl in HM_SLAVES):
+            return "hm"
+        return "dex"
+
     def on_result(species, res, mon=None):
         if res != "caught":
             return
@@ -154,7 +165,8 @@ def setup_catching(runner, a, log):
         party = load_party()
         lv = (runner.static_catch or {}).get("level") or wild_level(species, where) or 1
         mon_ = {"species": species, "level": lv, "gender": g, "moves": bdata.wild_moves(species, lv),
-                "note": f"{time.strftime('%Y-%m-%d')} 道中で捕獲（autoplay）。レベルは出現表の中央の見込み（未確認）"}
+                "note": f"{time.strftime('%Y-%m-%d')} 道中で捕獲（autoplay）。レベルは出現表の中央の見込み（未確認）",
+                "role": catch_role(species, party)}
         if len(party) >= 6:
             box_path = DATA / "story_replay" / "box.json"
             try:
@@ -688,9 +700,14 @@ def main(argv=None):
         party = load_party()
         if len(party) < 2:
             return
-        top = max(p_.get("level") or 0 for p_ in party)
+        # 図鑑埋めのためだけに捕まえたポケモン（role "dex"）は育てない（2026-12-09 ユーザー「ズバットは育成しなくて良い /
+        # 図鑑埋めのためだけに捕まえたポケモンはレベル上げしなくて良い」）
+        skip = [p_["species"] for p_ in party if p_.get("role") == "dex"]
+        if skip:
+            log(f"  均等なレベル上げ: 図鑑のために捕まえた {skip} は育てない")
+        top = max((p_.get("level") or 0 for p_ in party if p_.get("role") != "dex"), default=0)
         target = top - a.balance_gap
-        weak = sorted((i for i, p_ in enumerate(party) if (p_.get("level") or 0) < target),
+        weak = sorted((i for i, p_ in enumerate(party) if (p_.get("level") or 0) < target and p_.get("role") != "dex"),
                       key=lambda i: party[i].get("level") or 0)
         if not weak:
             log(f"  均等なレベル上げ: 全員 Lv{target} 以上（最高 Lv{top}、差 {a.balance_gap} まで）。不要")
@@ -744,7 +761,7 @@ def main(argv=None):
         try:
             for _ in range(len(party)):
                 pl = load_party()
-                lows = sorted((i for i, p_ in enumerate(pl) if (p_.get("level") or 0) < target),
+                lows = sorted((i for i, p_ in enumerate(pl) if (p_.get("level") or 0) < target and p_.get("role") != "dex"),
                               key=lambda i: pl[i].get("level") or 0)
                 if not lows:
                     break
