@@ -162,6 +162,8 @@ class Runner:
         self.pp_low = 2                  # 主力の攻撃技のPPがこれ以下になったら、倒せなくなる前に回復しに行く
         self.on_wild_result = None       # (種類, "defeated"/"fled") を受け取る
         self.on_battle_end = None        # (野生/トレーナー, 場に出た自分のポケモン, 相手の種類) を受け取る
+        self.level_hook = None           # (ジムリーダー・ライバルの識別子, 状態) を受け取り、レベルが足りなければ上げる
+        self.leveling = False            # レベル上げの最中（野生とは戦う）
         self.nurses = _nurse_tiles(world)
         self.event_settle = 0.0 if dry_run else 2.0   # 話しかけ・イベントのあと、フィールドが続くのを待つ秒数
         self.last_gba = None
@@ -1887,6 +1889,9 @@ class Runner:
         ctx = Ctx(answers=[a["yes"] for a in op.get("answers", [])],
                   battle="trainer" if kind == "trainer" or op.get("battle") else None)
         goal = (op["map"], op["x"], op["y"])
+        boss = [b for b in (op.get("battle") or []) if b.startswith(("TRAINER_LEADER_", "TRAINER_RIVAL_", "TRAINER_CHAMPION"))]
+        if boss and self.level_hook:
+            self.level_hook(boss, gs)          # ジムリーダー・ライバルの前に、レベルが足りなければ近くで上げる（全滅を避ける）
         need = self.trainer_hp if (kind == "trainer" or op.get("battle")) else self.heal_hp
         low_hp = self.last_hp is not None and self.last_hp < need
         if (low_hp or self.needs_heal()) and not (op.get("script") or "").endswith("_Nurse"):

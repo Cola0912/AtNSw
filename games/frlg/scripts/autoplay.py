@@ -26,6 +26,26 @@ from recognition.localize import Localizer  # noqa: E402
 from recognition.screen import ScreenClassifier  # noqa: E402
 
 
+LEVEL_MARGIN_LEADER = 3     # ジムリーダーの最高レベル＋3 まで上げてから挑む
+LEVEL_MARGIN_RIVAL = 2
+# ジムリーダー・ライバル → レベルを上げる場所（野生が出る近くのマップ）
+GRIND_MAPS = {
+    "TRAINER_RIVAL_CERULEAN": "MAP_ROUTE4",
+    "TRAINER_LEADER_MISTY": "MAP_ROUTE24",
+    "TRAINER_RIVAL_SS_ANNE": "MAP_ROUTE11",
+    "TRAINER_LEADER_LT_SURGE": "MAP_ROUTE11",
+    "TRAINER_LEADER_ERIKA": "MAP_ROUTE7",
+}
+
+
+def grind_map(boss, here=None):
+    for k, v in GRIND_MAPS.items():
+        if boss.startswith(k):
+            return v
+    from recognition.battle import encounter_species
+    return here if here and encounter_species(here) else None
+
+
 def setup_catching(runner, a, log):
     """道中の野生: 図鑑に無い種類は捕まえる（ボールは予備を残す）。それ以外は逃げる。
     2026-12-08 ユーザーの指示「道中ちゃんとポケモン捕まえてね」。実機だけ記録（図鑑・手持ち・ボールの数）を書く"""
@@ -59,7 +79,7 @@ def setup_catching(runner, a, log):
                 log(f"  {species} は図鑑に未登録 → 捕まえる（ボール {runner.balls} 個、予備 {runner.ball_floor} 個は残す）")
                 return "catch"
             log(f"  {species} は図鑑に未登録だが、ボールの残り {runner.balls}（予備 {runner.ball_floor} 個は残す）。捕まえない")
-        return "run"
+        return "fight" if runner.leveling else "run"
 
     def on_result(species, res, mon=None):
         if res != "caught":
@@ -96,6 +116,41 @@ def setup_catching(runner, a, log):
     runner.on_throw = on_throw
     runner.wild_policy = policy
     runner.on_wild_result = on_result
+
+    def level_hook(boss, gs):
+        """ジムリーダー・ライバルの前: いちばん高いレベルが、相手のいちばん高いレベル＋余裕に届かなければ、
+        近くの草むらで野生と戦って上げる（2026-12-08 ストーリーを突っ走る。全滅を避けるのが第一）"""
+        from battle import trainers
+        party_ = trainers.party_of(boss[0]) or []
+        if not party_:
+            return
+        ace = max(m_["level"] for m_ in party_)
+        need = ace + (LEVEL_MARGIN_LEADER if "LEADER" in boss[0] or "CHAMPION" in boss[0] else LEVEL_MARGIN_RIVAL)
+        mine = lambda: max((p_.get("level") or 0) for p_ in load_party())  # noqa: E731
+        if mine() >= need:
+            log(f"  {boss[0]}（最高 Lv{ace}）: こちらの最高 Lv{mine()} で足りる（目安 Lv{need}）")
+            return
+        gmap = grind_map(boss[0], runner.pos[0] if runner.pos else None)
+        if gmap is None:
+            log(f"  {boss[0]}: レベルが足りない（Lv{mine()}、目安 Lv{need}）が、上げる場所が決まっていない。このまま進む")
+            return
+        log(f"  {boss[0]}（最高 Lv{ace}）の前にレベル上げ: Lv{mine()} → Lv{need}（{gmap}）")
+        if not a.real:
+            log("  （仮想ゲームでは手持ちのレベルが記録に反映されないので、レベル上げは飛ばす）")
+            return
+        try:
+            runner.tm.set(next_action=f"レベル上げ Lv{need}（{gmap}）")
+        except Exception:
+            pass
+        runner.leveling = True
+        try:
+            runner.grind(gmap, gs, lambda: mine() >= need, max_battles=400)
+        finally:
+            runner.leveling = False
+        log(f"  レベル上げ終わり: Lv{mine()}。回復してから {boss[0]} へ")
+        runner.heal(gs)
+
+    runner.level_hook = level_hook
 
 
 def load_procedures():
