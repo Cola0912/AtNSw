@@ -117,7 +117,8 @@ def resolve(r, w, g, runner, gs):
         mid = r["map"]
         m = w.maps[mid]
         mj = json.loads((MAPS_SRC / m.header["name_en"] / "map.json").read_text(encoding="utf-8"))
-        spots = [(b["x"], b["y"]) for b in mj.get("bg_events", []) if b.get("script") == r["script"]]
+        spots = [(b["x"], b["y"]) for b in mj.get("bg_events", []) if b.get("script") == r["script"]
+                 and ("at" not in r or [b["x"], b["y"]] == list(r["at"]))]     # 同じ台本が複数（屋敷の像）なら at で選ぶ
         if not spots:
             raise SystemExit(f"{mid} に調べるもの {r['script']} が無い")
         best = None
@@ -126,6 +127,8 @@ def resolve(r, w, g, runner, gs):
                 sx, sy = bx - dx, by - dy
                 if (sx, sy) in spots or not m.inside(sx, sy) or m.collision[sy, sx]:
                     continue
+                if "stand" in r and [sx, sy] != list(r["stand"]):
+                    continue        # 押したあとに閉じ込められない側に立つ（屋敷の像）
                 pl = runner.plan((mid, sx, sy), gs)
                 if pl.get("found"):
                     cost = pl.get("cost", len(pl.get("steps", [])))

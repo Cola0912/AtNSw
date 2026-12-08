@@ -1259,7 +1259,19 @@ class Runner:
                 ctx.text_species = e["species"]
                 self.opp_conds = []
                 self.stages = {"me": {}, "opp": {}}
+            elif t in ("trainer_no_run", "trainer_challenge") and ctx.in_battle == "wild":
+                self.log(f"  トレーナー戦の文（{e.get('text', t)}）。野生ではなくトレーナー戦として戦う")
+                ctx.in_battle = "trainer"
+                ctx.mon, ctx.catching, ctx.avoid, ctx.fled, ctx.training = None, False, False, False, False
+                self.text.encounter_id = None
             elif t == "trainer_send" and e.get("species"):
+                if ctx.in_battle == "wild":
+                    # 「相手は 〜を くりだした」はトレーナー戦の文。手順の途中で視線に入ったトレーナー戦を野生と決めていた
+                    # （2026-12-08 実機 3ばんどうろ。野生として逃げるを押し続けた）→ トレーナー戦に直す
+                    self.log("  トレーナーが繰り出す文が出た。野生ではなくトレーナー戦として戦う")
+                    ctx.in_battle = "trainer"
+                    ctx.mon, ctx.catching, ctx.avoid, ctx.fled, ctx.training = None, False, False, False, False
+                    self.text.encounter_id = None
                 # トレーナーが次のポケモンを出した。段階・状態は新しいポケモンのもの（前のポケモンの分は消す）
                 ctx.trainer_mon = {"species": e["species"], "name": e.get("name")}
                 if e["species"] not in ctx.trainer_seen:
