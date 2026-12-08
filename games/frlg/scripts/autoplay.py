@@ -26,6 +26,78 @@ from recognition.localize import Localizer  # noqa: E402
 from recognition.screen import ScreenClassifier  # noqa: E402
 
 
+def setup_catching(runner, a, log):
+    """道中の野生: 図鑑に無い種類は捕まえる（ボールは予備を残す）。それ以外は逃げる。
+    2026-12-08 ユーザーの指示「道中ちゃんとポケモン捕まえてね」。実機だけ記録（図鑑・手持ち・ボールの数）を書く"""
+    from battle.brain import load_party, save_party, wild_level
+    from battle import data as bdata
+    from state import dex
+    tally_path = DATA / "story_replay" / "ev_tally.json"
+    try:
+        tally = json.loads(tally_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        tally = {}
+    runner.balls = tally.get("balls")
+    runner.ball_floor = a.ball_reserve
+    runner.auto_catch = True
+
+    def save_tally():
+        if a.real:
+            tally_path.write_text(json.dumps(tally, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    def on_throw(left):
+        tally["balls"] = left
+        save_tally()
+
+    def policy(species, mon=None):
+        mark = (mon or {}).get("caught_mark")
+        if mark is True and not dex.has(species) and a.real:
+            dex.add(species, "戦闘中の図鑑の印で確認")
+        new = mark is False or (mark is None and not dex.has(species))
+        if new and not a.no_catch:
+            if runner.balls is not None and runner.balls > runner.ball_floor:
+                log(f"  {species} は図鑑に未登録 → 捕まえる（ボール {runner.balls} 個、予備 {runner.ball_floor} 個は残す）")
+                return "catch"
+            log(f"  {species} は図鑑に未登録だが、ボールの残り {runner.balls}（予備 {runner.ball_floor} 個は残す）。捕まえない")
+        return "run"
+
+    def on_result(species, res, mon=None):
+        if res != "caught":
+            return
+        g = (mon or {}).get("gender")
+        where = runner.pos[0] if runner.pos else None
+        tally.setdefault("caught", []).append(species)
+        tally.setdefault("caught_log", []).append({"species": species, "gender": g, "map": where,
+                                                   "t": time.strftime("%Y-%m-%d %H:%M:%S")})
+        save_tally()
+        log(f"  捕まえた: {species} {({'M': '♂', 'F': '♀'}).get(g, '性別?')}（ボール残り {runner.balls}）")
+        if not a.real:
+            return
+        if dex.add(species, f"捕獲（{where}）"):
+            log(f"  図鑑: {species} を登録（捕まえた数 {dex.count()}）")
+        party = load_party()
+        lv = wild_level(species, where) or 1
+        mon_ = {"species": species, "level": lv, "gender": g, "moves": bdata.wild_moves(species, lv),
+                "note": f"{time.strftime('%Y-%m-%d')} 道中で捕獲（autoplay）。レベルは出現表の中央の見込み（未確認）"}
+        if len(party) >= 6:
+            box_path = DATA / "story_replay" / "box.json"
+            try:
+                box = json.loads(box_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                box = []
+            box.append({**mon_, "box": 1, "deposited_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "note": mon_["note"] + " / 手持ちが 6 匹なのでボックスへ送られた"})
+            box_path.write_text(json.dumps(box, ensure_ascii=False, indent=1), encoding="utf-8")
+            log(f"  {species} はボックスへ送られた（手持ちが 6 匹）")
+            return
+        party.append(mon_)
+        save_party(party)
+
+    runner.on_throw = on_throw
+    runner.wild_policy = policy
+    runner.on_wild_result = on_result
+
+
 def pick(stages, spec):
     names = [s["stage"] for s in stages]
     a, _, b = spec.partition("-")
@@ -60,6 +132,10 @@ def main(argv=None):
     ap.add_argument("--cam", type=int, default=int(os.environ.get("AUTONSW_CAM", 3)))
     ap.add_argument("--port", default="COM4")
     ap.add_argument("--where", help="いまいるマップ（最初の位置推定で先に調べる）")
+    ap.add_argument("--no-telemetry", action="store_true", help="デバッグ表示（scripts/debug_server.py）へ送らない")
+    ap.add_argument("--wild-rate", type=float, default=0.0, help="仮想ゲームの遭遇率（検証用）")
+    ap.add_argument("--no-catch", action="store_true", help="道中の野生を捕まえない（すべて逃げる）")
+    ap.add_argument("--ball-reserve", type=int, default=5, help="投げずに残すボールの数（色違い用）")
     a = ap.parse_args(argv)
     proc = json.loads((DATA / "story_replay" / "procedure.json").read_text(encoding="utf-8"))
     stages = pick(proc["stages"], a.stages)
@@ -97,10 +173,22 @@ def main(argv=None):
         if op0:   # 途中の手順から始めるときは、その直前の手順の終了位置から
             prev = s0["ops"][a.start_op - 1]["expect_after"]
             start = prev
-        game = VirtualGame(w, gs, start, localizer=loc)
+        game = VirtualGame(w, gs, start, localizer=loc, wild_rate=a.wild_rate)
         pad = DryRunPad(game, log_path=logf)
         src = game
         runner = Runner(w, pad, src, loc, cls, log=log, sleep=lambda t: None, settle=0.0, dry_run=True)
+    if not a.no_telemetry:
+        # デバッグ表示（scripts/debug_server.py。スマホからも見る）へ送る。受け手がいなくても動きは変わらない
+        from telemetry.client import Telemetry
+        runner.tm = Telemetry(mode="REAL" if a.real else "DRY_RUN")
+        runner.tm.set(goal=f"{mode} autoplay {a.stages}", script="autoplay", camera=a.cam if a.real else None,
+                      port=a.port if a.real else None, next_action="ストーリーを進める")
+        if a.real:
+            from recognition.localize import to_gba
+            runner.tm.start_image_pump(lambda: to_gba(src.frame()))
+    if a.real:
+        runner.start_text_thread(15.0)       # 文の見張りを毎秒15回（ev_train と同じ。主の処理の合間だけだと文が途中で切れる）
+    setup_catching(runner, a, log)
     t0 = time.monotonic()
     summary = {"mode": mode, "stages": [], "stopped": None, "battles": [], "ev_mon_battles": []}
     # 努力値を数えているポケモン（リザード）が戦闘に出たかを記録する。autoplay は努力値を数えないので、

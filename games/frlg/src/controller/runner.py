@@ -2118,8 +2118,15 @@ class Runner:
         for i, op in enumerate(ops):
             if i < start_op:
                 continue
+            if i > start_op:
+                self.check_stop_request()          # 手順の区切り（フィールド・戦闘外）。スマホの停止予約で止まる
             gs = GameState.from_json(_dumps(snapshots[op["state_before"]]))
             self.log(f"[{stage['stage']} {i}] {op['op']} {op['map']} ({op['x']},{op['y']}) {op.get('script') or ''}")
+            try:
+                self.tm.set(goal=f"{stage['stage']} {i}/{len(ops) - 1} {op['op']} {op['map']}",
+                            next_action=op.get("note") or op.get("script") or op["op"])
+            except Exception:
+                pass
             res = self.run_op(op, gs, allow_gift=allow_gift)
             results.append({"op": i, "result": res, "pos": self.pos})
             if collect and self.pos:
