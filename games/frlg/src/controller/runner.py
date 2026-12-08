@@ -722,6 +722,10 @@ class Runner:
                 self.press("DOWN")
             self.press("A")
             ctx.log.append({"answer": "はい" if want else "いいえ"})
+            if q in ("forget_q", "giveup_q", "want_learn") or ctx.learning:
+                # 技の問いの答えは必ずログに残す（2026-12-09 実機: おいうち の問いで いいえ を繰り返し、どこで答えたか追えなかった）
+                self.log(f"  はい/いいえ（問い {q}・画面の文 {q_now}・直前の文 {q_last}・技 {ctx.learning}・戦闘 {ctx.in_battle}）"
+                         f"→ {'はい' if want else 'いいえ'}（カーソル {cur}）")
         elif kind == "battle_menu":
             hp = hp_fraction(self.last_gba)
             party_ = load_party()
@@ -1794,6 +1798,9 @@ class Runner:
             self._text_events(ctx)
             if kind == "field":
                 self.text.reset_box()
+                if ctx.learning or ctx.last_q in ("forget_q", "giveup_q", "want_learn"):
+                    self.log(f"  技の問いの途中（技 {ctx.learning}・問い {ctx.last_q}）でフィールドと判定した（位置 {x.map_id} "
+                             f"({x.x},{x.y}) 一致 {x.score:.2f}）")
                 if ctx.in_battle == "wild" and ctx.mon:
                     guess = "fled" if ctx.fled else ("caught" if ctx.catching else "defeated")
                     res = ctx.result or guess
