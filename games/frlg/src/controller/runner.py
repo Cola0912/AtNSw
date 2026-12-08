@@ -803,7 +803,13 @@ class Runner:
                 raise Stop(f"固定シンボル（{ctx.mon['species'] if ctx.mon else '?'}）の戦闘で逃げる場面になった"
                            f"（HP {hp if hp is None else f'{hp:.0%}'}、ボール残り {self.balls}）。逃げると二度と会えないので、"
                            "戦闘コマンドの画面で止まる")
-            if ctx.in_battle == "wild" and (low or ctx.avoid):
+            trapped = ctx.in_battle == "wild" and (low or ctx.avoid) and any(
+                "にげることが できない" in t_ for t_ in self.text.recent(2))
+            if trapped:
+                # まきつく・しめつける などで逃げられない（入れ替えもできない）。にげる を押してもターンが進まず
+                # 同じ画面に戻るだけなので、このターンは技で戦う（2026-12-09 実機 4ばんどうろ: アーボで止まった）
+                self.log(f"  逃げられない状態（{'HP ' + format(hp, '.0%') if hp is not None else 'HP 不明'}）。このターンは技で戦う")
+            if ctx.in_battle == "wild" and (low or ctx.avoid) and not trapped:
                 if low:
                     self.log(f"  HP {hp:.0%}。野生戦から逃げる")
                 ctx.fled = True
