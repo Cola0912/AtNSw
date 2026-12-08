@@ -524,7 +524,8 @@ def main(argv=None):
                 runner.grind(m_, gs_, done, max_battles=a.sweep_battles)
             except Stop as e:
                 # 上限まで戦った・草むらへ行けない、は図鑑埋めだけ見送って先へ進む。色違い・手持ちが倒れた などは止まる
-                if not ("野生戦の上限" in str(e) or "草むら" in str(e)):
+                from controller.runner import StopRequested as _SR
+                if isinstance(e, _SR) or not ("野生戦の上限" in str(e) or "草むら" in str(e)):
                     raise
                 log(f"  図鑑埋め: {m_} は見送る（{e}）")
             left = [sp for sp in missing if not dex.has(sp)]
@@ -629,7 +630,8 @@ def main(argv=None):
             except Stop as e:
                 # 歩いている途中で人にふさがれて、ほかの道が無い（2026-12-08 仮想ゲーム: ハナダのロケット団員）。
                 # 戦う前の移動だけの失敗なので、このトレーナーは後回しにして次へ
-                if "経路なし" not in str(e):
+                from controller.runner import StopRequested as _SR
+                if isinstance(e, _SR) or "経路なし" not in str(e):
                     raise
                 log(f"  トレーナー: {n['script']} へ行けなかった（{e}）。次に通ったときに試す")
                 continue
@@ -679,7 +681,8 @@ def main(argv=None):
                 try:
                     runner.grind(m_, gs_, done, max_battles=a.slave_battles)
                 except Stop as e:
-                    if "野生戦の上限" not in str(e):
+                    from controller.runner import StopRequested as _SR
+                    if isinstance(e, _SR) or "野生戦の上限" not in str(e):
                         raise
                     log(f"  秘伝技要員: {m_} では出なかった（{e}）。次に通るマップで試す")
                     continue
@@ -802,6 +805,9 @@ def main(argv=None):
                         done_ = True
                         break
                     except Stop as e:
+                        from controller.runner import StopRequested as _SR
+                        if isinstance(e, _SR):
+                            raise          # 停止予約は理由の文に関係なく止まる（理由の「野生戦の上限」で別のマップへ進んでしまった）
                         if "野生戦の上限" in str(e):
                             # 上限まで戦った: ほかのマップでは続けず、ストーリーを進めてトレーナー戦でも育てる
                             log(f"  均等なレベル上げ: {gmap} で上限まで戦った（{e}）。ストーリーを進めてトレーナー戦でも育てる")
