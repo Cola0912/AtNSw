@@ -78,10 +78,28 @@ class RealPad(Pad):
         from pabb2 import PABotBase2
         self.d = PABotBase2(port, log=log or (lambda *a: None))
         self.d.open()
+        self._ensure_keepalive()
         if not self.d.wait_connected(10):
             self.d.close()
             raise RuntimeError("PABotBase2 に接続できない")
         self.log = []
+
+    def _ensure_keepalive(self):
+        """M5Stack のスリープ防止を ALWAYS（FRLG 用の右スティックの小さな入力、60 秒ごと）にする。
+        M5Stack は起動のたびに OFF に戻るので、つなぐたびに確かめる。乱数調整のロック中は触らない。
+        2026-12-08: OFF のまま返事を待つ間に Switch が自動スリープし、M5Stack からは起こせなかった（ユーザーの指示で改善）"""
+        try:
+            from m5stack_ext import M5StackExt
+            ext = M5StackExt.attach(self.d)
+            if ext is None:
+                return
+            mode = ext.keepalive_status()["mode"]
+            if mode in ("ALWAYS", "RNG_LOCK"):
+                return
+            ext.apply_game_profile("frlg")
+            ext.set_keepalive_mode("ALWAYS", user_explicit=True)
+        except Exception:
+            pass        # 公式ファーム・古い拡張では何もしない
 
     def press(self, button, ms=80, release_ms=120):
         self.log.append({"t": round(time.monotonic(), 3), "button": button, "ms": ms})
