@@ -48,6 +48,9 @@ def find_npc(w, script, mid=None):
     raise SystemExit(f"台本 {script} の人が見つからない")
 
 
+MAPS_SRC = Path(__file__).resolve().parents[1] / "sources" / "pokefirered" / "data" / "maps"
+
+
 def find_coord(w, script, x=None, y=None):
     for (mid, cx, cy), evs in w.coord_events.items():
         for e in evs:
@@ -109,6 +112,36 @@ def resolve(r, w, g, runner, gs):
     if k == "dex_gate":
         mid, x, y = runner.pos
         return {"op": "dex_gate", "map": mid, "x": x, "y": y, "n": r["n"], "maps": r.get("maps", []), **base}
+    if k == "talk_bg":
+        # 調べるもの（看板・シルフの扉など。bg_events）: 隣の行けるマスに立ってそちらを向く
+        mid = r["map"]
+        m = w.maps[mid]
+        mj = json.loads((MAPS_SRC / m.header["name_en"] / "map.json").read_text(encoding="utf-8"))
+        spots = [(b["x"], b["y"]) for b in mj.get("bg_events", []) if b.get("script") == r["script"]]
+        if not spots:
+            raise SystemExit(f"{mid} に調べるもの {r['script']} が無い")
+        best = None
+        for bx, by in spots:
+            for (dx, dy), face in DIRS.items():
+                sx, sy = bx - dx, by - dy
+                if (sx, sy) in spots or not m.inside(sx, sy) or m.collision[sy, sx]:
+                    continue
+                pl = runner.plan((mid, sx, sy), gs)
+                if pl.get("found"):
+                    cost = pl.get("cost", len(pl.get("steps", [])))
+                    if best is None or cost < best[0]:
+                        best = (cost, sx, sy, face)
+        if best is None:
+            why = []
+            for bx, by in spots[:1]:
+                for (dx, dy), face in DIRS.items():
+                    sx, sy = bx - dx, by - dy
+                    if m.inside(sx, sy) and not m.collision[sy, sx] and (sx, sy) not in spots:
+                        pl = runner.plan((mid, sx, sy), gs)
+                        why.append(((sx, sy), pl.get("reason"), (pl.get("blocking_npc_candidates") or [])[:2]))
+            raise SystemExit(f"{r['script']} の隣に行けるマスが無い（{mid} {spots}。いまの位置 {runner.pos}。{why}）")
+        _, sx, sy, face = best
+        return {"op": "talk", "target": "sign", "map": mid, "x": sx, "y": sy, "face": face, "script": r["script"], **base}
     if k == "talk":
         return {"op": "talk", "target": r.get("target", "npc"), "map": r["map"], "x": r["x"], "y": r["y"],
                 "face": r["face"], "script": r.get("script"), **base}
@@ -230,7 +263,7 @@ def main(argv=None):
                         g.sim.gs.flags.add(f_)          # 特別な手順が状態に足したもの（仮想ゲームにも反映）
                 m = w.maps[g.pos[0]]
                 if os.environ.get("ROUTE_DEBUG"):
-                    log(f"  → {g.pos[:3]} 不確定 {g.sim.uncertain[-2:]} 変数 {[(k, v) for k, v in g.sim.gs.vars.items() if 'TOWER' in k]}")
+                    log(f"  → {g.pos[:3]} 不確定 {g.sim.uncertain[-2:]} 変数 {[(k, v) for k, v in g.sim.gs.vars.items() if 'TOWER' in k]} 旗 {sorted(f for f in g.sim.gs.flags if 'SILPH' in f)} 置き換え {len(g.sim.metatile_coll)}")
                 op["expect_after"] = list(g.pos[:3]) + [int(m.elevation[g.pos[2], g.pos[1]]), False]
                 ops.append(op)
         except Stop as e:

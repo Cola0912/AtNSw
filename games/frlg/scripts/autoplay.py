@@ -155,6 +155,12 @@ def setup_catching(runner, a, log):
         runner.heal(gs)
 
     runner.level_hook = level_hook
+    # 覚えない技（ユーザーの指示。data/run_settings.json の decline_moves、例 ちょうおんぱ）
+    try:
+        rs_ = json.loads((DATA / "run_settings.json").read_text(encoding="utf-8"))
+        runner.decline_moves = {x.split(":")[-1] for x in rs_.get("decline_moves", [])}
+    except (OSError, ValueError):
+        pass
 
     def dex_hook(op, gs):
         """図鑑の捕まえた数が op["n"] に届くまで、op["maps"] のうち未登録の種類がいちばん多い草むらで捕まえる"""

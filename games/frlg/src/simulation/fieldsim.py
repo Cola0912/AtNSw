@@ -438,6 +438,12 @@ class Sim:
                         self.gs.defeated_trainers.discard(a[0])
                     elif c == "special" and a:
                         rec.setdefault("specials", []).append(a[0])
+                        if a[0] == "SetHiddenItemFlag" and isinstance(local.get("VAR_0x8004"), int):
+                            # VAR_0x8004 の番号のフラグを立てる（シルフの扉 FLAG_SILPH_*_DOOR_* など）
+                            num = local["VAR_0x8004"]
+                            fname = next((k for k, v in self.consts.items() if k.startswith("FLAG_") and v == num), None)
+                            if fname:
+                                self.gs.flags.add(fname)
                         if a[0] == "StartMarowakBattle":
                             # シルフスコープを持っていれば正体が分かり、倒すと VAR_RESULT = FALSE（CB2_EndMarowakBattle）
                             self._assume("ポケモンタワーのガラガラの幽霊に勝つ")

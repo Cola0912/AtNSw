@@ -1678,6 +1678,11 @@ class Runner:
                   for x_, y_ in tiles}
         barrier = {(m_, x_, y_) for m_, (need, tiles) in TRAINER_BARRIERS.items()
                    if not all(t_ in getattr(gs, "defeated_trainers", set()) for t_ in need) for x_, y_ in tiles}
+        # マップを読み込むたびの台本が setmetatile で閉じる・開くマス（シルフの扉・アジトの柵など。navigation/closures.py）
+        from navigation import closures
+        c_closed, c_open = closures.tiles_for(self.w, gs)
+        barrier |= c_closed
+        opened |= c_open
         opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked) | barrier,
                        hidden_npcs=set(self.temp_hidden), open_tiles=opened, dynamic_warp=self.dynamic_warp)
         self.can_run = self.run_ok and "FLAG_SYS_B_DASH" in getattr(gs, "flags", set())
