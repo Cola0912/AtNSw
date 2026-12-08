@@ -1718,6 +1718,95 @@ class TestBattleAI(unittest.TestCase):
             r.handle_ui("battle_menu", None, ctx)
             self.assertEqual(r.presses[-5:], ["UP", "LEFT", "RIGHT", "DOWN", "A"])   # 右下（4番目）
 
+    def test_deadline_prefers_sure_move(self):
+        """倒される前に出せる回数（deadline）があるとき、その回数までに倒す確率で技を選ぶ（2026-12-09 命中を下げられて外した）"""
+        from battle.calc import Mon, choose_move
+        a = Mon("SPECIES_CHARMELEON", 20, moves=["MOVE_MEGA_KICK", "MOVE_SWIFT"], stages={"Accuracy": -2})
+        d = Mon("SPECIES_RATTATA", 16)
+        self.assertEqual(choose_move(a, d, dfn_hp=30, deadline=1)[1], "MOVE_MEGA_KICK")   # 1回しかないなら賭ける
+        self.assertEqual(choose_move(a, d, dfn_hp=30, deadline=2)[1], "MOVE_SWIFT")       # 2回あれば必ず当たる技で確実に
+
+    RIVAL_SQ = dict(opp_level=18, opp_moves=["MOVE_TACKLE", "MOVE_TAIL_WHIP", "MOVE_WITHDRAW", "MOVE_WATER_GUN"],
+                    opp_ivs={k: 12 for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")})
+    CH20 = {"species": "SPECIES_CHARMELEON", "level": 20, "moves": ["MOVE_SCRATCH", "MOVE_MEGA_KICK", "MOVE_EMBER", "MOVE_METAL_CLAW"]}
+    BF29 = {"species": "SPECIES_BUTTERFREE", "level": 29, "moves": ["MOVE_TACKLE", "MOVE_SLEEP_POWDER", "MOVE_CONFUSION", "MOVE_GUST"]}
+
+    def test_matchup_rival_squirtle(self):
+        """ライバルのゼニガメ（からにこもる +2・しっぽをふる・みずでっぽう）: リザードは不利、バタフリーは勝てる"""
+        from battle.brain import matchup
+        ch = matchup(self.CH20, "SPECIES_SQUIRTLE", "MAP_CERULEAN_CITY", my_hp_frac=0.6, my_stages={"Accuracy": -1},
+                     opp_stages={"Defense": 2}, **self.RIVAL_SQ)
+        bf = matchup(self.BF29, "SPECIES_SQUIRTLE", "MAP_CERULEAN_CITY", opp_stages={"Defense": 2}, **self.RIVAL_SQ)
+        self.assertLess(ch["p_win"], 0.4)
+        self.assertGreater(bf["p_win"], 0.9)
+        conf = matchup(self.BF29, "SPECIES_SQUIRTLE", "MAP_CERULEAN_CITY", confused=True, **self.RIVAL_SQ)
+        self.assertLessEqual(conf["acts"], bf["acts"] // 2)                 # 混乱は技を出せる回数を半分に見る
+
+    def _tactic_runner(self, party):
+        import controller.runner as R
+        from telemetry.client import NullTelemetry
+        r = R.Runner.__new__(R.Runner)
+        r.logs, r.switched_to = [], []
+        r.log = r.logs.append
+        r.tm = NullTelemetry()
+        r.pos, r.home_map, r.last_gba = ("MAP_CERULEAN_CITY", 24, 6), None, np.zeros((160, 240, 3), np.uint8)
+        r.member_hp = {p_["species"]: 1.0 for p_ in party}
+        r.pp, r.conds, r.opp_conds = {}, {}, []
+        info = dict(species="SPECIES_SQUIRTLE", level=18, moves=self.RIVAL_SQ["opp_moves"], ivs=self.RIVAL_SQ["opp_ivs"])
+        r._opp_info = lambda ctx: info
+        r._switch_to = lambda ctx, u, why="", check_stay=True: (r.switched_to.append((u, why, check_stay)), True)[1]
+        return r, R
+
+    def test_tactical_switch(self):
+        """トレーナー戦で不利なら勝てる手持ちへ入れ替える。有利なら入れ替えない。同じ相手には戻さない"""
+        from unittest import mock
+        party = [dict(self.CH20), dict(self.BF29)]
+        r, R = self._tactic_runner(party)
+        ctx = R.Ctx(in_battle="trainer", active="SPECIES_CHARMELEON")
+        r.stages = {"me": {"Accuracy": -1}, "opp": {"Defense": 2}}
+        with mock.patch.object(R, "load_party", lambda: party), mock.patch.object(R, "opp_hp_fraction", lambda g: 1.0):
+            self.assertTrue(r._tactical_switch(ctx, 0.6))
+            self.assertEqual(r.switched_to[0][0], "SPECIES_BUTTERFREE")
+            self.assertFalse(r.switched_to[0][2])                           # 野生の安全監視は使わない
+            self.assertIn(("SPECIES_CHARMELEON", "SPECIES_SQUIRTLE"), ctx.benched)
+            # バタフリーが場にいて有利: 入れ替えない
+            ctx2 = R.Ctx(in_battle="trainer", active="SPECIES_BUTTERFREE",
+                         order=["SPECIES_BUTTERFREE", "SPECIES_CHARMELEON"], switched=True)
+            r.stages = {"me": {}, "opp": {}}
+            r.switched_to.clear()
+            self.assertFalse(r._tactical_switch(ctx2, 1.0))
+            # バタフリーが混乱: リザードは同じゼニガメに負けて引っ込めたので戻さない
+            ctx2.benched.add(("SPECIES_CHARMELEON", "SPECIES_SQUIRTLE"))
+            r.conds = {"SPECIES_BUTTERFREE": ["こんらん"]}
+            self.assertFalse(r._tactical_switch(ctx2, 1.0))
+            self.assertEqual(r.switched_to, [])
+
+    def test_note_switch_order(self):
+        """入れ替えは戦闘中の手持ち画面の先頭と k 番目の交換。2回目の入れ替えでも並びが分かる"""
+        from unittest import mock
+        import controller.runner as R
+        party = [{"species": s_, "level": 10, "moves": []} for s_ in ("SPECIES_A", "SPECIES_B", "SPECIES_C")]
+        r = R.Runner.__new__(R.Runner)
+        ctx = R.Ctx(in_battle="trainer")
+        with mock.patch.object(R, "load_party", lambda: party):
+            r._note_switch(ctx, 2)
+            self.assertEqual(r._battle_order(ctx), ["SPECIES_C", "SPECIES_B", "SPECIES_A"])
+            r._note_switch(ctx, 1)
+            self.assertEqual(r._battle_order(ctx), ["SPECIES_B", "SPECIES_C", "SPECIES_A"])
+
+    def test_wild_confused_flees(self):
+        """野生戦で混乱・命中 -2 なら逃げる理由になる"""
+        import controller.runner as R
+        r = R.Runner.__new__(R.Runner)
+        r.conds = {"SPECIES_X": ["こんらん"]}
+        ctx = R.Ctx(in_battle="wild", active="SPECIES_X")
+        self.assertIn("混乱", r._hindered(ctx))
+        r.conds = {}
+        r.stages = {"me": {"Accuracy": -2}, "opp": {}}
+        self.assertIn("命中", r._hindered(ctx))
+        r.stages = {"me": {"Accuracy": -1}, "opp": {}}
+        self.assertIsNone(r._hindered(ctx))
+
     def test_first_strike(self):
         from battle.brain import first_strike
         self.assertEqual(first_strike([self.CH], "SPECIES_CATERPIE", "MAP_VIRIDIAN_FOREST"), "me")

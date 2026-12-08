@@ -147,14 +147,35 @@ def crit_rate(move_id):
 
 
 def ko_turns(att: Mon, dfn: Mon, move_id, hp, max_uses=8):
-    """同じ技を出し続けたとき、相手（残り hp）を倒すまでの (期待ターン数, 1回目で倒す確率, 2回までに倒す確率)。
+    expected, curve = ko_curve(att, dfn, move_id, hp, max_uses)
+    k1 = curve[0] if curve else 0.0
+    k2 = curve[1] if len(curve) > 1 else k1
+    return expected, k1, k2
+
+
+def ko_within(att: Mon, dfn: Mon, move_id, hp, n):
+    """同じ技を n 回出すまでに倒す確率（2ターンかかる技は1回を2ターンと数え、n ターンで出せる回数で見る）"""
+    if n <= 0:
+        return 0.0
+    mv = data.moves().get(move_id) or {}
+    uses = n // 2 if mv.get("effect") in TWO_TURN_EFFECTS else n
+    if uses <= 0:
+        return 0.0
+    _, curve = ko_curve(att, dfn, move_id, hp, max_uses=max(uses, 1))
+    if not curve:
+        return 0.0
+    return curve[min(uses, len(curve)) - 1]
+
+
+def ko_curve(att: Mon, dfn: Mon, move_id, hp, max_uses=8):
+    """同じ技を出し続けたとき、相手（残り hp）を倒すまでの (期待ターン数, [1回目までに倒す確率, 2回目までに…, …])。
     1回ごとに: 外れ (1-命中)、急所 (命中×急所率) は急所の16通り、それ以外は通常の16通り（どれも同じ確率）。
     max_uses 回で倒しきれない分は、残りHPの平均 ÷ 1回の平均ダメージ の回数がさらにかかるとして足す。
     ダメージの無い技は (inf, 0, 0)。2ターンかかる技は1回を2ターンと数える"""
     hp = max(1, int(hp))
     normal, crit = damage_rolls(att, dfn, move_id), damage_rolls(att, dfn, move_id, crit=True)
     if not normal:
-        return float("inf"), 0.0, 0.0
+        return float("inf"), []
     acc, cr = hit_chance(att, dfn, move_id), crit_rate(move_id)
     per = {}
     for d in normal:
@@ -188,22 +209,28 @@ def ko_turns(att: Mon, dfn: Mon, move_id, hp, max_uses=8):
     mv = data.moves().get(move_id) or {}
     if mv.get("effect") in TWO_TURN_EFFECTS:
         expected *= 2
-    k1 = ko[0] if ko else 0.0
-    k2 = ko[1] if len(ko) > 1 else k1
-    return expected, k1, k2
+    if ko and len(ko) < max_uses:
+        ko = ko + [ko[-1]] * (max_uses - len(ko))      # 倒しきった後は同じ確率のまま
+    return expected, ko
 
 
 TURN_TIE = 0.1       # 期待ターン数の差がこれ以下なら同じとみなし、PP の残りが多い技を選ぶ（命中95の技と100の技の差 0.053 を同じに含める）
 
 
-def choose_move(att: Mon, dfn: Mon, dfn_hp=None, skip=(), table=None, pp=None):
+KO_TIE = 0.03        # 期限までに倒す確率の差がこれ以下なら同じとみなす
+
+
+def choose_move(att: Mon, dfn: Mon, dfn_hp=None, skip=(), table=None, pp=None, deadline=None):
     """いちばん良い技（攻撃する側の技の並び順の番号, 技, 見積もり）を返す。
     基準（2026-12-06 改め）: 倒すまでの期待ターン数（命中・急所・乱数込み）が最小の技。
       差が TURN_TIE 以下なら PP の残りが多い技（先頭の攻撃技の PP が切れると回復に戻るため、PP を節約する）、
       それも同じなら並びの前の技。
     dfn_hp: 相手の残りHP（分からなければ最大HP×hp_frac）。skip: 選ばない技の番号（PP 切れ）
     pp: 技ごとの残りPP（分からなければ技の最大PPとみなす）
-    table: リストを渡すと、全部の技の見積もり（デバッグ表示用）を入れる"""
+    table: リストを渡すと、全部の技の見積もり（デバッグ表示用）を入れる
+    deadline: 相手に倒されるまでに自分が技を出せる回数（分かれば）。そのときは「その回数までに倒す確率」が最大の技を先に選ぶ
+      （2026-12-09 ユーザー「命中を下げられてるのに命中不安定な技を出して外してる」: 期待ターン数だけだと、
+      命中の低い強い技を選んで外し、先に倒された）。差が KO_TIE 以下なら期待ターン数で選ぶ"""
     hp = dfn_hp if dfn_hp is not None else max(1, round(dfn.stats()["HP"] * dfn.hp_frac))
     cands = []
     for i, mv_id in enumerate(att.moves):
@@ -216,6 +243,9 @@ def choose_move(att: Mon, dfn: Mon, dfn_hp=None, skip=(), table=None, pp=None):
         left = pp[i] if pp and i < len(pp) and pp[i] is not None else (mv.get("pp") or 0)
         est = {"min": lo, "max": hi, "acc": round(acc, 3), "ko": round(k1, 4), "ko2": round(k2, 4),
                "turns": None if turns == float("inf") else round(turns, 3), "pp_left": left}
+        if deadline:
+            est["ko_deadline"] = round(ko_within(att, dfn, mv_id, hp, deadline), 4)
+            est["deadline"] = deadline
         cands.append((turns, i, mv_id, est))
         if table is not None:
             table.append({"idx": i, "move": mv_id, "min": lo, "max": hi, "acc": round(acc, 3), "ko": round(k1, 4),
@@ -231,6 +261,11 @@ def choose_move(att: Mon, dfn: Mon, dfn_hp=None, skip=(), table=None, pp=None):
     best_t = min(c[0] for c in cands)
     if best_t == float("inf"):
         return 0, None, {}
+    if deadline:
+        best_k = max(c[3]["ko_deadline"] for c in cands)
+        if best_k > 0:
+            cands = [c for c in cands if best_k - c[3]["ko_deadline"] <= KO_TIE]
+            best_t = min(c[0] for c in cands)
     near = [c for c in cands if c[0] - best_t <= TURN_TIE]
     pick = max(near, key=lambda c: (c[3]["pp_left"], -c[1]))
     return pick[1], pick[2], pick[3]

@@ -9,7 +9,7 @@
 import json
 import sqlite3
 
-from battle.calc import Mon, choose_move, damage_range
+from battle.calc import Mon, choose_move, damage_range, ko_within
 from battle import data
 from common.paths import DATA, DB_PATH
 
@@ -110,6 +110,72 @@ def pick_move(party, opp_species, map_id, opp_hp_frac=1.0, lead=0, pp=None, tabl
         table.append({"opp_level": dfn.level, "opp_level_src": ("トレーナーのデータ" if opp_moves else "画面") if opp_level else "出現表の中央",
                       "opp_moves": dfn.moves, "my_stages": att.stages, "opp_stages": dfn.stages})
     return choose_move(att, dfn, skip=skip, table=table, pp=pp)
+
+
+MAX_LOOK = 8         # 何ターン先まで見るか
+
+
+def opp_turns_to_ko(opp: Mon, me: Mon, my_hp, p=0.5):
+    """相手が自分（残り my_hp）を倒すのに要るターン数の見積もり: 相手のいちばん危ない技で、倒す確率が p 以上になる最小の回数。
+    相手は自分にいちばん効く技を選ぶとして見る（トレーナーの AI は技をばらつかせるが、守る側として厳しく見る）。
+    MAX_LOOK ターンで倒せなければ MAX_LOOK + 1"""
+    my_hp = max(1, int(my_hp))
+    best = MAX_LOOK + 1
+    for mv in opp.moves or []:
+        for n in range(1, best):
+            if ko_within(opp, me, mv, my_hp, n) >= p:
+                best = n
+                break
+    return best
+
+
+def matchup(me_p, opp_species, map_id, my_hp_frac=1.0, opp_hp_frac=1.0, pp=None, opp_level=None, opp_moves=None,
+            opp_ivs=None, my_stages=None, opp_stages=None, my_status="", opp_status="", confused=False, hit_first=0):
+    """手持ちの1匹（me_p）が相手と撃ち合ったときの見積もり。
+    {"idx", "move", "est", "opp_n"（相手が倒すのに要るターン）, "acts"（倒される前に自分が技を出せる回数）, "p_win"（その回数までに倒す確率）,
+     "first"}。
+    混乱しているときは、技を出せる回数を半分に見る（自分を攻撃する確率が半分。battle_util.c）。
+    hit_first: 入れ替えで場に出るときに先に受けるダメージ（相手の行動1回分）。分からなければ見積もりで入れる"""
+    if opp_species in (None, "UNKNOWN") or opp_species not in data.species():
+        return None
+    lv = opp_level or wild_level(opp_species, map_id) or me_p["level"]
+    att = my_mon(me_p, my_stages, my_status)
+    dfn = opp_mon(opp_species, map_id, level=lv, moves=opp_moves, hp_frac=opp_hp_frac, ivs=opp_ivs,
+                  stages=opp_stages, status=opp_status)
+    my_max = att.stats()["HP"]
+    my_hp = max(0, round(my_max * my_hp_frac) - (hit_first or 0))
+    if my_hp <= 0:
+        return {"idx": 0, "move": None, "est": {}, "opp_n": 0, "acts": 0, "p_win": 0.0, "first": None, "my_hp": 0}
+    a, b = att.speed(), dfn.speed()
+    first = "me" if a > b else "opp" if b > a else "tie"
+    opp_n = opp_turns_to_ko(dfn, att, my_hp)
+    acts = opp_n if first == "me" else opp_n - 1
+    if confused:
+        acts = acts // 2
+    acts = max(0, acts)
+    skip = {i for i, n in enumerate(pp or []) if n is not None and n <= 0}
+    idx, mv, est = choose_move(att, dfn, skip=skip, pp=pp, deadline=acts or None)
+    if mv is None:
+        p_win = 0.0
+    else:
+        p_win = ko_within(att, dfn, mv, round(dfn.stats()["HP"] * dfn.hp_frac), acts) if acts else 0.0
+    return {"idx": idx, "move": mv, "est": est, "opp_n": opp_n, "acts": acts, "p_win": round(p_win, 4),
+            "first": first, "my_hp": my_hp}
+
+
+def switch_in_damage(opp_species, map_id, me_p, opp_level=None, opp_moves=None, opp_ivs=None, opp_stages=None):
+    """入れ替えて場に出たポケモンが、その場で受けるダメージの見積もり（相手のいちばん効く技の乱数の真ん中。命中は入れない）"""
+    from battle.calc import damage_range as _dr
+    if opp_species not in data.species():
+        return 0
+    lv = opp_level or wild_level(opp_species, map_id) or me_p["level"]
+    dfn_me = my_mon(me_p)
+    opp = opp_mon(opp_species, map_id, level=lv, moves=opp_moves, ivs=opp_ivs, stages=opp_stages)
+    best = 0
+    for mv in opp.moves or []:
+        lo, hi = _dr(opp, dfn_me, mv)
+        best = max(best, (lo + hi) // 2)
+    return best
 
 
 def first_strike(party, opp_species, map_id, lead=0, opp_level=None, my_stages=None, opp_stages=None,

@@ -18,7 +18,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from navigation.gamestate import GameState
-from battle.brain import (first_strike, load_party, move_cursor_presses, new_uid, pick_move, save_party, species_of,
+from battle.brain import (first_strike, load_party, matchup, switch_in_damage, move_cursor_presses, new_uid, pick_move, save_party, species_of,
                           status_move, uid_of, weaken_move, wild_level_range)
 from battle.calc import TURN_TIE
 from battle.data import moves as moves_data
@@ -132,7 +132,10 @@ class Ctx:
     catching: bool = False                          # 捕まえようとしている（ボールを投げる）
     throws: int = 0
     weaken: int = 0                                 # 捕まえる前に弱らせた回数
-    switched: bool = False                          # 手持ちを入れ替えた（1戦1回まで）
+    switched: bool = False                          # 手持ちを入れ替えた
+    order: list | None = None                       # 入れ替えたあとの戦闘中の手持ち画面の並び（入れ替えは先頭と k 番目の交換）
+    tactic_switches: int = 0                        # 形勢・混乱・命中の低下で入れ替えた回数（この戦闘）
+    benched: set = field(default_factory=set)       # 形勢が悪くて引っ込めた (uid, 相手の種類)。同じ相手には戻さない
     learning: str | None = None                     # 覚えようとしている技（「〜を おぼえたい」の文）
     forget_slot: int | None = None                  # 「わすれさせますか?」に はい と答えた後、技の画面で選ぶ位置（0〜3）
     forget_wait: int = 0                            # 技の画面が出るのを待った回数
@@ -824,6 +827,12 @@ class Runner:
                 if not v.ok:
                     self.log(f"  安全監視: {v.reason}。育てるのをやめて逃げる")
                     ctx.training, ctx.avoid = False, True
+            if ctx.in_battle == "wild" and not ctx.avoid and not ctx.catching and not getattr(self, "static_catch", None):
+                bad = self._hindered(ctx)
+                if bad:
+                    # 混乱・命中が大きく下がった: 野生戦は続けても得が無いので逃げる（2026-12-09 ユーザー「混乱までしてるのに交換しない」）
+                    self.log(f"  {bad}。野生戦から逃げる")
+                    ctx.training, ctx.avoid = False, True
             low = hp is not None and hp < self.run_hp
             if ctx.in_battle == "wild" and (low or ctx.avoid) and self.static_catch:
                 raise Stop(f"固定シンボル（{ctx.mon['species'] if ctx.mon else '?'}）の戦闘で逃げる場面になった"
@@ -851,6 +860,8 @@ class Runner:
                 v = self.safety.approve_attack(ctx.mon)
                 if not v.ok:
                     self._safety_stop(v)
+            if ctx.in_battle == "trainer" and getattr(self, "allow_switch", True) and self._tactical_switch(ctx, hp):
+                return
             self.press("UP")
             self.press("LEFT")  # カーソルを「たたかう」（2x2 の左上）に戻す（歩く予約入力の残りで動いていても安全に）
             self.press("A")     # たたかう
@@ -871,6 +882,21 @@ class Runner:
                                          my_stages=my_st, opp_stages=op_st, my_status=my_status, opp_status=op_status)
                 first = first_strike(party, opp["species"], mid, lead=lead, opp_level=opp.get("level"), my_stages=my_st,
                                      opp_stages=op_st, my_status=my_status, opp_status=op_status) if party else None
+                m_ = None
+                if party and mv:
+                    try:
+                        m_ = matchup(party[lead], opp["species"], mid, my_hp_frac=hp if hp is not None else 1.0,
+                                     opp_hp_frac=opp_hp_fraction(self.last_gba) or 1.0, pp=self.pp.get(me_u),
+                                     opp_level=opp.get("level"), opp_moves=opp.get("moves"), opp_ivs=opp.get("ivs"),
+                                     my_stages=my_st, opp_stages=op_st, my_status=my_status, opp_status=op_status,
+                                     confused=self._confused(me_u))
+                    except Exception as e_:
+                        self.log(f"  撃ち合いの見積もりに失敗: {e_!r}")
+                    if m_ and m_["move"] and m_["acts"] and m_["move"] != mv:
+                        # 相手に倒されるまでに出せる回数のうちに倒す確率が高い技（命中の低い技で外して先に倒されないように）
+                        self.log(f"  技を選び直す: {mv} → {m_['move']}（倒される前に出せる {m_['acts']} 回のうちに倒す確率 "
+                                 f"{m_['est'].get('ko_deadline')}、命中 {m_['est'].get('acc')}）")
+                        idx, mv, est = m_["idx"], m_["move"], m_["est"]
                 try:
                     self.tm.battle(phase="move", opp=ctx.mon or opp, active=me_u,
                                    my_hp=hp, table=table, chosen=mv, chosen_est=est,
@@ -887,7 +913,9 @@ class Runner:
                 if mv:
                     left = self._use_pp(me_u, idx)
                     self.log(f"  技: {mv}（見積もり {est.get('min')}〜{est.get('max')}、倒すまで {est.get('turns')} ターン、"
-                             f"1発で倒す確率 {est.get('ko')}、残りPP {left if left is not None else '?'}、"
+                             f"1発で倒す確率 {est.get('ko')}、命中 {est.get('acc')}、"
+                             + (f"倒されるまで {m_['opp_n']} ターン・勝つ確率 {m_['p_win']}、" if m_ else "")
+                             + f"残りPP {left if left is not None else '?'}、"
                              f"相手 Lv{opp.get('level') or '?'}（{opp.get('level_src')}）、先手 {first or '?'}"
                              + (f"、段階 自分{my_st} 相手{op_st}" if my_st or op_st else "") + "）")
                 elif ctx.in_battle == "trainer":
@@ -921,6 +949,100 @@ class Runner:
             self.press(self._battle_key(ctx))
         else:
             self.sleep(0.15)
+
+    def _confused(self, uid):
+        return "こんらん" in (getattr(self, "conds", {}).get(uid) or [])
+
+    def _hindered(self, ctx):
+        """場のポケモンが戦いにくい理由（混乱・命中が2段以上下がった）。無ければ None"""
+        act = ctx.active or self._field_lead()
+        why = []
+        if act and self._confused(act):
+            why.append(f"{act} が混乱している")
+        acc = self._stages().get("me", {}).get("Accuracy", 0) - self._stages().get("opp", {}).get("Evasion", 0)
+        if acc <= -2:
+            why.append(f"命中が {acc:+d} 段")
+        return "・".join(why) or None
+
+    TACTIC_MAX = 3          # 1戦で形勢を見て入れ替える回数の上限（入れ替えのたびに1回殴られるので、行ったり来たりしない）
+    TACTIC_MIN_WIN = 0.6    # 入れ替える先の、倒される前に倒す確率の下限
+    TACTIC_GAIN = 0.25      # 入れ替える先が、いまのポケモンよりこれだけ勝ちやすいときだけ入れ替える
+    TACTIC_LOSING = 0.4     # いまのポケモンの勝つ確率がこれ未満なら「形勢が悪い」
+
+    def _tactical_switch(self, ctx, hp):
+        """トレーナー戦で、場のポケモンが不利（倒される前に倒せない見込み）・混乱・命中低下なら、勝てる手持ちへ入れ替える。
+        入れ替えたら True（このターンは入れ替えで終わる）。
+        2026-12-09 ユーザー「能力変化と状態異常に弱すぎる。命中を下げられてるのに命中不安定な技を出して外してる、
+        混乱までしてるのにポケモンを交換しない」。実機: ライバルのゼニガメ（からにこもる・みずでっぽう）にリザードが倒された"""
+        if ctx.tactic_switches >= self.TACTIC_MAX:
+            return False
+        opp = self._opp_info(ctx)
+        if not opp:
+            return False
+        order = self._battle_order(ctx)
+        party = load_party()
+        by = {uid_of(p_): p_ for p_ in party}
+        act = ctx.active or (order[0] if order else None)
+        if not order or act not in by or order[0] != act:
+            return False
+        mid = self.pos[0] if self.pos else self.home_map
+        opp_hp = opp_hp_fraction(self.last_gba) or 1.0
+        my_st, op_st = dict(self._stages().get("me", {})), dict(self._stages().get("opp", {}))
+        common = dict(opp_hp_frac=opp_hp, opp_level=opp.get("level"), opp_moves=opp.get("moves"), opp_ivs=opp.get("ivs"),
+                      opp_stages=op_st, opp_status=_status_code(getattr(self, "opp_conds", [])))
+        try:
+            cur = matchup(by[act], opp["species"], mid, my_hp_frac=hp if hp is not None else 1.0, pp=self.pp.get(act),
+                          my_stages=my_st, my_status=_status_code(getattr(self, "conds", {}).get(act, [])), confused=self._confused(act),
+                          **common)
+        except Exception as e_:
+            self.log(f"  撃ち合いの見積もりに失敗: {e_!r}")
+            return False
+        if not cur:
+            return False
+        reasons = []
+        hind = self._hindered(ctx)
+        if hind:
+            reasons.append(hind)
+        if cur["p_win"] < self.TACTIC_LOSING and opp_hp > 0.15:
+            reasons.append(f"形勢が悪い（倒されるまで {cur['opp_n']} ターン、それまでに倒す確率 {cur['p_win']}）")
+        if not reasons:
+            return False
+        cands = []
+        for k, u in enumerate(order):
+            if k == 0 or u not in by or (u, opp["species"]) in ctx.benched:
+                continue
+            h = self.member_hp.get(u)
+            if h is None or h < 0.5 or by[u].get("fainted"):
+                continue
+            try:
+                hit = switch_in_damage(opp["species"], mid, by[u], opp.get("level"), opp.get("moves"), opp.get("ivs"), op_st)
+                m = matchup(by[u], opp["species"], mid, my_hp_frac=h, pp=self.pp.get(u),
+                            my_status=_status_code(getattr(self, "conds", {}).get(u, [])), hit_first=hit, **common)
+            except Exception:
+                m = None
+            if m:
+                cands.append({"species": u, "slot": k, "hp": h, "p_win": m["p_win"], "opp_n": m["opp_n"],
+                              "turns": m["est"].get("turns"), "level": by[u].get("level") or 0, "hit": hit,
+                              "ok": False, "reason": ""})
+        need = max(self.TACTIC_MIN_WIN, cur["p_win"] + self.TACTIC_GAIN)
+        for c in cands:
+            c["ok"] = c["p_win"] >= need
+            c["reason"] = f"勝つ確率 {c['p_win']}（要 {need:.2f}）、出るときに受ける {c['hit']}"
+        good = [c for c in cands if c["ok"]]
+        best = max(good, key=lambda c: (c["p_win"], -(c["turns"] or 99), c["level"])) if good else None
+        self._tm_switch(ctx, "・".join(reasons), cands, best["species"] if best else None, opp_hp=opp_hp)
+        if not best:
+            if not ctx.__dict__.get("_tactic_logged"):
+                ctx.__dict__["_tactic_logged"] = True
+                self.log(f"  {'・'.join(reasons)}。勝てる見込みの手持ちがいないので、このまま戦う")
+            return False
+        why = f"{'・'.join(reasons)}。{best['species']} は勝つ確率 {best['p_win']}"
+        if not self._switch_to(ctx, best["species"], why=why, check_stay=False):
+            return False
+        ctx.tactic_switches += 1
+        ctx.benched.add((act, opp["species"]))
+        ctx.training = False
+        return True
 
     def _opp_info(self, ctx):
         """技を選ぶための相手の情報 {species, level, level_src, moves, ivs, trainer}。分からなければ None。
@@ -1046,12 +1168,24 @@ class Runner:
     def _battle_order(self, ctx):
         """戦闘中の手持ち画面の並び（場に出ているポケモンが先頭）。この戦闘でまだ入れ替えていなければ、記録の並びと同じ"""
         party = load_party()
+        if ctx.order:
+            return list(ctx.order)
         if ctx.switched:
             return None
         return [uid_of(p_) for p_ in party]
 
-    def _switch_to(self, ctx, species, why=""):
-        """戦闘中に species へ入れ替える。HPが分かっていて、入れ替えた先で居続けてよいと安全監視が認めるときだけ。
+    def _note_switch(self, ctx, k):
+        """戦闘中の手持ち画面の並びを、先頭と k 番目の交換で直す（pokefirered SwitchPartyOrder → SwitchPartyMonSlots）"""
+        order = self._battle_order(ctx)
+        if order and 0 < k < len(order):
+            order[0], order[k] = order[k], order[0]
+            ctx.order = order
+        else:
+            ctx.order = None
+
+    def _switch_to(self, ctx, species, why="", check_stay=True):
+        """戦闘中に species へ入れ替える。HPが分かっていて、入れ替えた先で居続けてよいと安全監視が認めるときだけ
+        （check_stay=False: トレーナー戦の形勢の判断で選んだ相手。安全監視は野生の出現表で見るので使わない）。
         入れ替えたら True"""
         order = self._battle_order(ctx)
         if not order or species not in order:
@@ -1060,7 +1194,11 @@ class Runner:
         if k == 0:
             return False
         hp_k = self.member_hp.get(species)
-        v = self._stay_ok(ctx, hp_k, species=species) if hp_k is not None else None
+        if check_stay:
+            v = self._stay_ok(ctx, hp_k, species=species) if hp_k is not None else None
+        else:
+            from types import SimpleNamespace
+            v = SimpleNamespace(ok=hp_k is not None and hp_k > 0, reason="形勢の判断で選んだ", detail=None) if hp_k is not None else None
         ok = v is not None and v.ok
         self._tm_switch(ctx, why, [{"species": species, "slot": k, "hp": hp_k, "ok": ok,
                                     "reason": ("HPが分からない" if hp_k is None else v.reason or "居続けてよい"),
@@ -1072,6 +1210,7 @@ class Runner:
         if not self._press_switch(k):
             self.log("  入れ替えの画面が期待と違ったので、入れ替えをやめた（戦闘コマンドに戻した）")
             return False
+        self._note_switch(ctx, k)
         ctx.switched = True
         if ctx.active and ctx.active != species:
             self._clear_volatile(ctx.active)
@@ -1142,6 +1281,7 @@ class Runner:
                 raise Stop(f"倒れたあとの手持ち画面の小メニューのカーソルが「たたかわせる」でない（{sub and sub['items']}）。止まる")
             self.press("A")
             self.sleep(1.0)
+        self._note_switch(ctx, k)
         ctx.switched = True
         ctx.active = pick
         ctx.training = False
@@ -1278,6 +1418,7 @@ class Runner:
         if not self._press_switch(k):
             self.log("  入れ替えの画面が期待と違ったので、入れ替えをやめた（戦闘コマンドに戻した）")
             return False
+        self._note_switch(ctx, k)
         ctx.switched = True
         if ctx.active and ctx.active != uid_of(party[k]):
             self._clear_volatile(ctx.active)
@@ -1820,6 +1961,7 @@ class Runner:
                 ctx.last_ui, ctx.in_battle, ctx.mon, ctx.fled, ctx.avoid = None, None, None, False, False
                 ctx.catching, ctx.throws, ctx.weaken, ctx.switched, ctx.training = False, 0, 0, False, False
                 ctx.train_turns, ctx.switch_mt, ctx.wild_decided = 0, 0.0, None
+                ctx.order, ctx.tactic_switches, ctx.benched = None, 0, set()
                 ctx.seen = set()
                 if self.status_bad and not getattr(self, "_status_logged", False):
                     self._status_logged = True          # 回復するまで1回だけ出す（フィールドに戻るたびに出ていた）
