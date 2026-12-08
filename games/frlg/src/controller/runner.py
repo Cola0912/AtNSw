@@ -2310,6 +2310,24 @@ class Runner:
         _, lead_left = self.lead_pp()
         return lead_left is not None and lead_left <= self.pp_low
 
+    def balance_skip_heal(self):
+        """均等なレベル上げの途中で、回復が要る理由が「先頭の育てるポケモンの HP・PP」だけなら回復しに行かない。
+        主に戦うポケモンの HP が半分以上・主力の PP が残っていて状態異常が無ければ、次の戦闘からは先頭から
+        主に戦うポケモンへ入れ替えて戦う（入れ替えは相手の行動より先なので、先頭は攻撃を受けない）。
+        2026-12-09 実機: オニスズメが自分で戦うたびに HP が減り、1〜2 戦ごとにハナダへ回復しに戻っていた"""
+        if not self.balancing or self.status_bad:
+            return False
+        party = load_party()
+        if not party:
+            return False
+        lead, main = uid_of(party[0]), self._main()
+        if main == lead or self.member_hp.get(main) is None or self.member_hp[main] < self.heal_hp:
+            return False
+        if any(v < self.heal_hp for k, v in self.member_hp.items() if k not in (lead,) and v > 0):
+            return False
+        _, left = self.main_pp()
+        return not (left is not None and left <= self.pp_low)
+
     def lead_pp(self):
         """手持ちの先頭（自分で戦って育てるポケモン。トランセルなど）の、攻撃技の残りPPの合計。(種類, 合計)。
         攻撃技を持たない・記録が無ければ (種類, None)（回復しても戦えないので、これでは回復しない）。
@@ -2758,8 +2776,15 @@ class Runner:
                 # その候補の集合を向きとして持ち、次の旋回の最初は候補のどれとも違う向きを押す（必ず回るだけになる）
                 self.facing = frozenset(self.spin_hist)
                 if ctx.ui and not self.healing and self.needs_heal():
-                    self.log(f"  {self.heal_reason()}。回復しに行く")
-                    self.heal(gs)
+                    if self.balance_skip_heal():
+                        if not getattr(self, "_bal_skip_logged", False):
+                            self._bal_skip_logged = True
+                            self.log(f"  {self.heal_reason()}。均等なレベル上げ中で主に戦うポケモンは元気なので、"
+                                     "回復せずに入れ替えて戦う")
+                    else:
+                        self._bal_skip_logged = False
+                        self.log(f"  {self.heal_reason()}。回復しに行く")
+                        self.heal(gs)
             return len(self.wild_log) - n0
         self.log(f"[稼ぎ] {map_id} の草むら {a[1:]} ⇔ {b[1:]}")
         while not done():

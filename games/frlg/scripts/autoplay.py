@@ -124,7 +124,12 @@ def setup_catching(runner, a, log):
         if bal:
             # 均等なレベル上げ（balance）: 先頭の育てるポケモンが相手より 2 以上高ければ自分で戦う（経験値をまるごと）。
             # そうでなければ戦う → 先頭から主に戦うポケモンへ入れ替える（入れ替えは相手の行動より先。経験値は分け合う）
-            lv0 = (load_party() or [{}])[0].get("level") or 0
+            p0 = (load_party() or [{}])[0]
+            lv0 = p0.get("level") or 0
+            from battle.brain import uid_of as _uid
+            h0 = runner.member_hp.get(_uid(p0)) if p0 else None
+            if h0 is not None and h0 < runner.heal_hp:
+                return "fight"      # 先頭の HP が少ない: 回復しに戻らず、主に戦うポケモンへ入れ替えて経験値を分け合う
             wl = (mon or {}).get("level")
             if wl is None:
                 rng_ = wild_level_range(species, runner.pos[0]) if runner.pos else None
