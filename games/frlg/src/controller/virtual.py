@@ -237,6 +237,15 @@ class VirtualGame:
         if button in ("A", "B"):     # dialog / battle のメッセージ送り
             self._next()
 
+    def fly_to(self, map_id, x, y):
+        """そらをとぶ で着地する（手持ちの画面・地図の操作は再現しない）。マップに入るときの台本は通常のワープと同じに動かす"""
+        m = self.w.maps[map_id]
+        self.sim.enter_map(State(map_id, x, y, int(m.elevation[y, x]), False), via="warp")
+        self.sim.facing = DIR_BY_NAME["DOWN"]
+        self.black_frames = 2
+        self.mode = "field"
+        self.events.append({"kind": "fly", "to": [map_id, x, y]})
+
     @property
     def pos(self):
         s = self.sim.state

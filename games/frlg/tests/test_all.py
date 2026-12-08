@@ -1008,6 +1008,26 @@ class TestBorder(unittest.TestCase):
         self.assertLessEqual(ex["bad_tiles"], 3)
 
 
+class TestFly(unittest.TestCase):
+    """そらをとぶ: 地図のカーソルの初期位置と動かし方（region_map.c GetPlayerPositionOnRegionMap）"""
+
+    def test_cursor(self):
+        from navigation import fly
+        from navigation.world import World
+        w = World()
+        # 3ばんどうろ（幅 84、区画は 4 マス × 1 マス、左上 (5,4)）: x // 21 マス目
+        h = w.maps["MAP_ROUTE3"].header
+        self.assertEqual(fly.cursor_start(h, 0, 5), (5, 4))
+        self.assertEqual(fly.cursor_start(h, 83, 5), (8, 4))
+        self.assertEqual(fly.cursor_start(w.maps["MAP_PEWTER_CITY"].header, 10, 10), (4, 4))
+        self.assertEqual(fly.cell("MAPSEC_CERULEAN_CITY"), (14, 3))
+        self.assertEqual(fly.cursor_moves((4, 4), (14, 3)), ["RIGHT"] * 10 + ["UP"])
+        self.assertEqual(fly.landing("MAPSEC_PEWTER_CITY"), ("MAP_PEWTER_CITY", 17, 26))
+        self.assertTrue(fly.can_fly_from(h))
+        self.assertFalse(fly.can_fly_from(w.maps["MAP_PEWTER_CITY_MART"].header))
+        self.assertEqual([s for s, _ in fly.destinations({"FLAG_WORLD_MAP_PEWTER_CITY"})], ["MAPSEC_PEWTER_CITY"])
+
+
 class TestLowAccept(unittest.TestCase):
     """位置の一致が低くても、続きの位置で別のマップより十分高ければフィールドとみなす（トキワの森の北の入口 0.63）"""
     def test_low_accept(self):

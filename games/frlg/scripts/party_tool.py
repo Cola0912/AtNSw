@@ -231,6 +231,22 @@ class PartyTool:
         # 手持ち画面が閉じて技の演出 → フィールドに戻る。メニューが残っていれば B で閉じる
         return self.close_party()
 
+    def fly(self, slot, moves, name="そらをとぶ"):
+        """slot 番目のポケモンの そらをとぶ で、地図のカーソルを moves（十字キーの列）の通りに動かして A で決める。
+        地図のカーソルは十字キー 1 回で 1 マス動く（region_map.c HandleRegionMapInput: 押された最初のフレームで
+        動き始め、4 フレームで 1 マス）。短く押して、動き終わるまで間をあける。
+        決めたあとは とぶ演出 → 着地先のフィールド。着地の確かめは呼ぶ側（位置推定）で行う"""
+        self.open_party()
+        self.move_cursor(slot)
+        self.press("A", settle=0.6)
+        self.pick_submenu(name)
+        self.press("A", settle=2.5)            # 手持ち画面が閉じて地図が開く（暗転をはさむ）
+        for d in moves:
+            self.pad.press(d, ms=50)
+            time.sleep(0.2)
+        time.sleep(0.3)
+        self.press("A", settle=1.0)
+
     # ---------- 性格（つよさをみる → トレーナーメモ） ----------
     def nature(self, slot):
         """slot 番目（0 始まり）の性格を、つよさをみる の画面のトレーナーメモで読む。読んだら手持ち画面へ戻る。

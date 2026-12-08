@@ -52,6 +52,24 @@ def grind_map(boss, here=None):
     return here if here and encounter_species(here) else None
 
 
+# 秘伝技要員（2026-12-08 ユーザー「秘伝技要因を選定し、捕獲してパーティに加えて」）。
+# 戦う手持ちの技を秘伝技で埋めないため、秘伝技だけを受け持つポケモンを捕まえて手持ちに入れる。
+# 覚えられる秘伝技は tmhm_learnsets.h（pokefirered の逆アセンブル。非公式）で確かめた:
+#   ニドラン♂ / ニドリーノ: いあいぎり・かいりき・いわくだき。ニドキング（つきのいし）は なみのり も
+#   オニスズメ / オニドリル: そらをとぶ（2026-12-08 ユーザー「そらをとぶを入手後は移動に活用して」）
+# どちらも 3ばんどうろの草むらに出る（ニドラン♂ 14%、オニスズメ 35%）。フラッシュはバタフリーのまま
+HM_SLAVES = [
+    {"want": "SPECIES_NIDORAN_M", "line": ["SPECIES_NIDORAN_M", "SPECIES_NIDORINO", "SPECIES_NIDOKING"],
+     "role": "いあいぎり・かいりき・いわくだき（ニドキングで なみのり）"},
+    {"want": "SPECIES_SPEAROW", "line": ["SPECIES_SPEAROW", "SPECIES_FEAROW"], "role": "そらをとぶ"},
+]
+
+# 品ぞろえの 1 番目がモンスターボールの店（各店の scripts.inc の *_Items）。どれも LAYOUT_MART で、
+# 店員は (2,3)、カウンター越しに (2,5) で上を向いて話す（route_build が 12_ssanne で解決した位置と同じ）
+MART_FIRST_ITEM = {m_: "ITEM_POKE_BALL" for m_ in (
+    "MAP_VIRIDIAN_CITY_MART", "MAP_PEWTER_CITY_MART", "MAP_CERULEAN_CITY_MART", "MAP_VERMILION_CITY_MART")}
+
+
 def setup_catching(runner, a, log):
     """道中の野生: 図鑑に無い種類は捕まえる（ボールは予備を残す）。それ以外は逃げる。
     2026-12-08 ユーザーの指示「道中ちゃんとポケモン捕まえてね」。実機だけ記録（図鑑・手持ち・ボールの数）を書く"""
@@ -75,11 +93,25 @@ def setup_catching(runner, a, log):
         tally["balls"] = left
         save_tally()
 
+    def slave_wanted():
+        """秘伝技要員（HM_SLAVES）のうち、手持ちに同じ系統がまだいない種類（捕まえに行く種類）"""
+        if not getattr(a, "hm_slaves", False):
+            return set()
+        have = {p_.get("species") for p_ in load_party()}
+        return {sl["want"] for sl in HM_SLAVES if not (set(sl["line"]) & have)}
+
+    runner.slave_wanted = slave_wanted
+
     def policy(species, mon=None):
         if runner.force_fight:
             log(f"  {species}: この手順の野生は戦って倒す（捕まえられない・逃げると先へ進めない）")
             return "fight"
         mark = (mon or {}).get("caught_mark")
+        if species in slave_wanted() and not a.no_catch:
+            if runner.balls is not None and runner.balls > runner.ball_floor:
+                log(f"  {species} は秘伝技要員として手持ちに加える → 捕まえる（ボール {runner.balls} 個）")
+                return "catch"
+            log(f"  {species} は秘伝技要員の候補だが、ボールの残り {runner.balls}（予備 {runner.ball_floor} 個は残す）。捕まえない")
         if mark is True and not dex.has(species) and a.real:
             dex.add(species, "戦闘中の図鑑の印で確認")
         new = mark is False or (mark is None and not dex.has(species))
@@ -234,6 +266,21 @@ def setup_catching(runner, a, log):
 
     runner.field_move_hook = field_move_hook
 
+    def fly_hook(moves, land):
+        """そらをとぶ を覚えているポケモン（記録の順番）で、地図のカーソルを moves の通りに動かしてとぶ"""
+        from party_tool import PartyTool, Stop as PartyStop
+        party = load_party()
+        slots = [i for i, p_ in enumerate(party) if "MOVE_FLY" in (p_.get("moves") or [])]
+        if not slots:
+            raise Stop("そらをとぶ を覚えているポケモンが記録に無い")
+        try:
+            PartyTool(runner.src, runner.pad, log=log).fly(slots[0], moves)
+        except PartyStop as e:
+            raise Stop(f"そらをとぶ を使えない: {e}")
+        log(f"  {party[slots[0]].get('species')} の そらをとぶ で {land[0]} へ")
+
+    runner.fly_hook = fly_hook
+
 
 def load_procedures():
     """攻略の記録から作った手順（procedure.json、クチバまで）に、自分で書いた道のりの手順（procedure_own.json、
@@ -292,6 +339,11 @@ def main(argv=None):
     ap.add_argument("--dex-sweep", action="store_true",
                     help="段階を終えるたびに、通ったマップの草むらで図鑑に無い種類を捕まえる（ボールに余裕があるとき）")
     ap.add_argument("--sweep-battles", type=int, default=40, help="図鑑埋めで1つのマップで戦う回数の上限")
+    ap.add_argument("--defer-rng", action="store_true",
+                    help="もらう・固定シンボルのポケモンの手順で止まらず、後回しの一覧（rng_pending.json）に書いて先へ進む")
+    ap.add_argument("--hm-slaves", action="store_true",
+                    help="秘伝技要員（HM_SLAVES: ニドラン♂・オニスズメ）が手持ちにいなければ、通ったマップで捕まえる")
+    ap.add_argument("--slave-battles", type=int, default=120, help="秘伝技要員を探して1つのマップで戦う回数の上限")
     a = ap.parse_args(argv)
     proc = load_procedures()
     stages = pick(proc["stages"], a.stages)
@@ -344,6 +396,7 @@ def main(argv=None):
             runner.tm.start_image_pump(lambda: to_gba(src.frame()))
     if a.real:
         runner.start_text_thread(15.0)       # 文の見張りを毎秒15回（ev_train と同じ。主の処理の合間だけだと文が途中で切れる）
+    runner.defer_rng = a.defer_rng
     setup_catching(runner, a, log)
     t0 = time.monotonic()
     summary = {"mode": mode, "stages": [], "stopped": None, "battles": [], "ev_mon_battles": []}
@@ -416,6 +469,90 @@ def main(argv=None):
             runner.heal(gs_)
         con.close()
 
+    def stage_maps(st):
+        maps = []
+        for o in st["ops"]:
+            for m_ in (o.get("map"), (o.get("expect_after") or [None])[0]):
+                if m_ and m_ not in maps:
+                    maps.append(m_)
+        return maps
+
+    def stage_gs(st):
+        snap_i = st.get("state_end", st["ops"][-1].get("state_before") if st["ops"] else st.get("state_start"))
+        return GameState.from_json(_dumps(snaps[snap_i]))
+
+    def restock(gs_, want=20):
+        """モンスターボールを近くのフレンドリィショップで買い足す（店の並びの 1 番目がモンスターボールの店だけ）"""
+        here = runner.pos[0] if runner.pos else None
+        near = {here} if here else set()
+        for _ in range(4):
+            near |= {n for m_ in list(near) for n in runner.graph.get(m_, ())}
+        best = None
+        for mart in sorted(m_ for m_ in near if m_ and m_.endswith("_MART")):
+            first = MART_FIRST_ITEM.get(mart)
+            if first != "ITEM_POKE_BALL":
+                continue
+            r = runner.plan((mart, 2, 5), gs_)
+            if r.get("found") and (best is None or r["cost"] < best[0]):
+                best = (r["cost"], mart)
+        if best is None:
+            raise Stop("ボールを買い足したいが、近くにモンスターボールを売る店が見つからない")
+        mart = best[1]
+        log(f"  ボールを買い足す: {mart}（いま {runner.balls} 個）")
+        op = {"op": "mart", "target": "npc", "map": mart, "x": 2, "y": 5, "face": "UP", "script": f"{mart}_Clerk",
+              "answers": [], "item": "ITEM_POKE_BALL", "index": 0, "price": 200,
+              "qty": [q for q in (30, 20, 15, 10, 5) if q <= max(want, 5)]}
+        runner.run_op(op, gs_, allow_menu=True)
+
+    def hm_slaves(st):
+        """秘伝技要員（HM_SLAVES）が手持ちにいなければ、段階で通ったマップの草むらで捕まえる。ボールが足りなければ買い足す"""
+        import sqlite3
+        from common.paths import DB_PATH
+        wanted = runner.slave_wanted()
+        if not wanted:
+            return
+        maps = stage_maps(st)
+        gs_ = stage_gs(st)
+        con = sqlite3.connect(DB_PATH)
+        try:
+            for sl in HM_SLAVES:
+                if sl["want"] not in runner.slave_wanted():
+                    continue
+                where = [m_ for m_ in maps if con.execute(
+                    "SELECT 1 FROM wild_encounters WHERE map_id=? AND version='FIRERED' AND method='land' AND species=?",
+                    (m_, sl["want"])).fetchone()]
+                if not where:
+                    continue
+                m_ = where[0]
+                if runner.balls is None or runner.balls <= runner.ball_floor + 2:
+                    restock(gs_)          # 仮想ゲームでも店まで歩く道のりは確かめる
+                log(f"  秘伝技要員: {m_} で {sl['want']}（{sl['role']}）を捕まえる（ボール {runner.balls}）")
+                try:
+                    runner.tm.set(next_action=f"秘伝技要員 {sl['want']} を捕まえる（{m_}）")
+                except Exception:
+                    pass
+
+                def done(sl=sl):
+                    if sl["want"] not in runner.slave_wanted():
+                        return True
+                    if runner.balls is not None and runner.balls <= runner.ball_floor:
+                        raise Stop(f"秘伝技要員 {sl['want']} を捕まえる前に、ボールが予備（{runner.ball_floor} 個）まで減った")
+                    return False
+                if not a.real:
+                    log("  （仮想ゲームでは手持ちの記録が増えないので、捕まえたとみなして先へ進む）")
+                    continue
+                try:
+                    runner.grind(m_, gs_, done, max_battles=a.slave_battles)
+                except Stop as e:
+                    if "野生戦の上限" not in str(e):
+                        raise
+                    log(f"  秘伝技要員: {m_} では出なかった（{e}）。次に通るマップで試す")
+                    continue
+                log(f"  秘伝技要員: {sl['want']} を手持ちに加えた。回復してから進む")
+                runner.heal(gs_)
+        finally:
+            con.close()
+
     try:
         if a.where:
             from controller.runner import Ctx
@@ -433,6 +570,8 @@ def main(argv=None):
                                       "end": list(runner.pos) if runner.pos else None, "end_matches_replay": end_ok})
             log(f"== {st['stage']} 完了: 手順 {len(res)} 入力 {len(runner.trace) - n0} 終了位置 {runner.pos}"
                 + ("" if end_ok is None else f" 再生と一致 {end_ok}"))
+            if a.hm_slaves:
+                hm_slaves(st)
             if a.dex_sweep:
                 dex_sweep(st)
     except Stop as e:

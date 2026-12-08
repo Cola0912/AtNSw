@@ -87,7 +87,11 @@ function onMsg(m) {
         (pressedAt[m.input.button] = pressedAt[m.input.button] || []).push([t0, t0 + Math.max(150, m.input.ms || 80)]);
       }
       return;
-    case "battle": S.battle = S.battle && !S.battle.phase ? S.battle : {}; S.battle[m.battle.phase || "move"] = m.battle; break;
+    case "battle":
+      S.battle = S.battle && !S.battle.phase ? S.battle : {};
+      // 新しい相手が出たら、前の相手の判断（技の選択など）は消す（古い相手の名前が残って見間違いに見えた）
+      if (m.battle.phase === "encounter") S.battle = {};
+      S.battle[m.battle.phase || "move"] = m.battle; break;
     case "stopped": S.stopped = m.stopped; break;
     case "ocr_state": S.ocrState = m.ocr_state; break;
     case "status":
@@ -371,13 +375,18 @@ function renderBattle() {
   const all = (S.battle && !S.battle.phase) ? S.battle : {};
   if (!Object.keys(all).length) { $("battle").innerHTML = "戦闘の判断はまだ無い"; return; }
   let h = "";
-  for (const ph of ["move", "stay", "switch"]) if (all[ph]) h += battleSection(all[ph]);
+  for (const ph of ["encounter", "move", "stay", "switch"]) if (all[ph]) h += battleSection(all[ph]);
   $("battle").innerHTML = h;
 }
 function battleSection(b) {
   const old = b.t ? (Date.now() / 1000 - b.t) : null;
-  let h = `<div><small>${{ move: "技の選択", stay: "居続ける判断", switch: "交代の判断" }[b.phase] || b.phase}　${hhmmss(b.t)}（${old != null ? old.toFixed(0) : "?"} 秒前）</small></div>`;
+  let h = `<div><small>${{ encounter: "相手の判定", move: "技の選択", stay: "居続ける判断", switch: "交代の判断" }[b.phase] || b.phase}　${hhmmss(b.t)}（${old != null ? old.toFixed(0) : "?"} 秒前）</small></div>`;
   const o = b.opp || {};
+  if (b.phase === "encounter") {
+    h += `<div>${b.kind === "trainer" ? "トレーナー" : "野生"}の相手: <b>${sp(o.species)}</b> ${o.gender || ""}${o.level ? " Lv " + o.level : ""}
+      色違い=${o.shiny === false ? '<span class="ok">いいえ</span>' : o.shiny == null ? "—" : '<span class="fail">' + o.shiny + "</span>"}
+      <small>（種類の根拠: ${esc(b.src || "?")}）</small></div>`;
+  }
   if (b.phase === "move") {
     const lvl = (b.table || []).find((r) => r.opp_level != null);
     const lsrc = b.opp_level_src || (lvl && lvl.opp_level_src) || "出現表の中央";

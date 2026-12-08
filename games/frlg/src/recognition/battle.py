@@ -148,6 +148,37 @@ def wild_gender(gba, box=NAME_BOX):
     return "M" if male > fem else "F"
 
 
+# 相手の名前（HP 枠の左上）。字の 8x16 のマスの 1 つめの左上がおよそ (20, 19)（GBA 座標。実機の撮影で確かめた:
+# オニスズメ 2026-12-08 一致度 0.83、ゼニガメ 2026-12-05 0.61〜0.76。戦闘でない画面は 0.31 以下）。
+# 撮影のずれに備えて ±1 画素の範囲で最もよく合う位置を使う（1 回 0.15 秒ほど）
+OPP_NAME_AREA = (12, 12, 80, 40)
+OPP_NAME_XS = range(19, 22)
+OPP_NAME_YS = range(18, 21)
+OPP_NAME_ACCEPT = 0.6         # 名前の一覧との一致度の下限
+OPP_NAME_GAP = 0.12           # 2 番目の候補との差の下限
+
+
+def opp_name(gba, candidates=None):
+    """相手の HP 枠の名前を、ポケモンの名前の一覧と突き合わせて読む（1 字ずつ読むより読み違えにくい）。
+    戻り値 {"species", "name", "score", "gap"}。読めない・決めきれないときは None。
+    名前の欄にはニックネームも出うるが、野生とトレーナー（NPC）の手持ちはニックネームを持たない"""
+    if gba is None:
+        return None
+    from recognition import ocr, menus
+    x0, y0, x1, y1 = OPP_NAME_AREA
+    m = np.zeros(gba.shape[:2], dtype=bool)
+    m[y0:y1, x0:x1] = ocr.fg_mask(gba[y0:y1, x0:x1])
+    best = None
+    for xx in OPP_NAME_XS:
+        for yy in OPP_NAME_YS:
+            nm, sid, sc, gap = menus.match_species_name(m, xx, yy, n=6, candidates=candidates)
+            if best is None or (sc, gap) > (best[2], best[3]):
+                best = (nm, sid, sc, gap)
+    if best is None or best[1] is None or best[2] < OPP_NAME_ACCEPT or best[3] < OPP_NAME_GAP:
+        return None
+    return {"species": best[1], "name": best[0], "score": best[2], "gap": best[3]}
+
+
 # 捕まえたことのある（図鑑に「捕まえた」と登録された）野生には、相手の HP 枠の「HP」の左にボールの印が出る
 # （pokefirered battle_interface.c TryAddPokeballIconToHealthbox。トレーナー戦では出ない）。GBA 座標
 CAUGHT_MARK = (20, 32, 28, 40)

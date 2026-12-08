@@ -24,7 +24,7 @@ from battle.calc import TURN_TIE
 from battle.data import moves as moves_data
 from navigation.items import approaches, load_collected, mark_collected, pickups
 from navigation.pathfind import Caps, Costs, Options, State, find_route, map_graph
-from recognition.battle import MonRecognizer, caught_mark, encounter_species, hp_fraction, opp_hp_fraction, wild_gender
+from recognition.battle import MonRecognizer, caught_mark, encounter_species, hp_fraction, opp_hp_fraction, opp_name, wild_gender
 from recognition.hpdigits import battle_hp, opp_level
 from recognition.localize import to_gba
 from recognition.screen import sign_box, text_waiting
@@ -74,6 +74,15 @@ FLAG_OPENS = {
 # 「かぎが かかっている」の床が起きない（CinnabarIsland_EventScript_CheckUnlockGym）
 FLAG_COORD_PASS = {
     "FLAG_HIDE_POKEMON_MANSION_B1F_SECRET_KEY": [("MAP_CINNABAR_ISLAND", 20, 5)],
+}
+# 踏んでも変数を書き換えるだけで何も起きない座標イベント（いつでも通ってよい）
+# クチバ港: 船から町へ戻るときの床（VermilionCity_EventScript_ExitedTicketCheck は乗船券の確認を戻すだけ）。
+# これを通れないとみなして、サント・アンヌ号の中から町のポケモンセンターへ回復に行けなかった
+HARMLESS_COORD = {("MAP_VERMILION_CITY", 22, 32), ("MAP_VERMILION_CITY", 23, 32)}
+# 旗が立っていれば、会話が出るだけで通り抜けられる座標イベント
+# クチバ港の乗船券の確認（VermilionCity_EventScript_CheckTicket）: ふねのチケットを持っていれば見せて通る
+TEXT_ONLY_COORD = {
+    "FLAG_GOT_SS_TICKET": [("MAP_VERMILION_CITY", 22, 33), ("MAP_VERMILION_CITY", 23, 33)],
 }
 
 
@@ -140,6 +149,7 @@ class Ctx:
     evo_uid: str | None = None                      # 進化しそうな手持ちの uid（同じ種類が2匹いるとき、レベルが上がった方）
     evo_done: str | None = None                     # 「おめでとう」で進化の記録を直した後の種類（二重に直さない）
     active: str | None = None                       # 「〜は どうする?」の種類（場に出ている自分のポケモン）
+    wild_decided: bool | None = None                 # 野生の相手への方針: False=これから決める、True=決めた、None=決める相手がいない
     trainer_mon: dict | None = None                 # トレーナー戦で相手が繰り出したポケモン（「〜は 〜を くりだした」の種類）
     trainer_seen: list = field(default_factory=list)  # この戦闘で相手が繰り出した種類（どのトレーナーかを絞る）
     status_tries: int = 0                           # 捕まえる前に状態異常の技を使った回数
@@ -191,6 +201,9 @@ class Runner:
         self.dynamic_warp = None         # エレベーターで選んだ階（MAP_DYNAMIC のワープの行き先）
         self.flash_active = False        # フラッシュを使った（洞窟の外に出ると消える）
         self.field_move_hook = None      # 実機: 手持ちの画面からフィールドの技（フラッシュ）を使う（party_tool）
+        self.fly_hook = None             # 実機: そらをとぶ（手持ち → そらをとぶ → 地図で十字キーの列 → A）。(十字キーの列, 行き先) を渡す
+        self.defer_rng = False           # もらう・固定シンボルのポケモンを、止まらずに後回しの一覧へ書いて飛ばす
+        self.fly_ok = True               # そらをとぶ を移動に使う（2026-12-08 ユーザー「そらをとぶを入手後は移動に活用して」）
         self.dex_hook = None             # 実機: 図鑑の捕まえた数が足りなければ近くで捕まえる（dex_gate の手順）
         self.nurses = _nurse_tiles(world)
         self.event_settle = 0.0 if dry_run else 2.0   # 話しかけ・イベントのあと、フィールドが続くのを待つ秒数
@@ -674,8 +687,24 @@ class Runner:
                     self.member_hp[act] = hp
             if ctx.in_battle:
                 ctx.seen.add(ctx.active or self._field_lead())
+            if ctx.in_battle == "trainer":
+                self._check_trainer_mon(ctx)
             if ctx.in_battle == "wild" and ctx.mon is None:
                 ctx.mon = self.check_wild(ctx)
+                ctx.wild_decided = False          # 新しい相手: 下で方針を決める
+                if ctx.mon.get("level_mismatch") and not self.dry_run:
+                    # 野生の出現表と大きく違うレベルがはっきり読めた: 手順の途中で視線に入ったトレーナー戦を野生と決めた
+                    # （2026-12-08 実機 3ばんどうろ: オニスズメ Lv14、野生は Lv6〜8。戦闘の途中から始めたときも同じ）
+                    self.log(f"  {ctx.mon['species']} Lv{ctx.mon['level_mismatch']} は、このマップの野生のレベルと大きく違う。"
+                             "トレーナー戦として戦う（捕まえない・逃げない）")
+                    ctx.in_battle = "trainer"
+                    ctx.trainer_mon = {"species": ctx.mon["species"], "name": None}
+                    if ctx.mon["species"] not in ctx.trainer_seen:
+                        ctx.trainer_seen.append(ctx.mon["species"])
+                    ctx.mon, ctx.catching, ctx.avoid, ctx.fled, ctx.training = None, False, False, False, False
+                    self.text.encounter_id = None
+            if ctx.in_battle == "wild" and ctx.mon is not None and ctx.wild_decided is False:
+                ctx.wild_decided = True
                 pol = self.wild_policy(ctx.mon["species"], ctx.mon) if self.wild_policy else "fight"
                 if (self.pos or ("",))[0].startswith("MAP_SAFARI_ZONE"):
                     pol = "run"        # サファリの戦闘はコマンドが違う（ボール・エサ・いし・にげる）。にげる は同じ右下で、必ず逃げられる
@@ -1632,7 +1661,7 @@ class Runner:
                     self._clear_volatile()          # 混乱・メロメロは戦闘が終わると治る
                 ctx.last_ui, ctx.in_battle, ctx.mon, ctx.fled, ctx.avoid = None, None, None, False, False
                 ctx.catching, ctx.throws, ctx.weaken, ctx.switched, ctx.training = False, 0, 0, False, False
-                ctx.train_turns, ctx.switch_mt = 0, 0.0
+                ctx.train_turns, ctx.switch_mt, ctx.wild_decided = 0, 0.0, None
                 ctx.seen = set()
                 if self.status_bad and not getattr(self, "_status_logged", False):
                     self._status_logged = True          # 回復するまで1回だけ出す（フィールドに戻るたびに出ていた）
@@ -1684,6 +1713,27 @@ class Runner:
                 ctx.last_ui = kind
         raise Stop("フィールドに戻らない")
 
+    def _check_trainer_mon(self, ctx):
+        """トレーナー戦: 相手の HP 枠の名前で、いま出ている相手の種類を確かめる。文（〜を くりだした）と違えば名前枠に従う"""
+        if self.dry_run:
+            return              # 仮想ゲームの名前枠は描き直していない（check_wild と同じ）
+        nb = opp_name(self.last_gba)
+        if not nb:
+            return
+        cur = (ctx.trainer_mon or {}).get("species")
+        if cur == nb["species"]:
+            return
+        if cur:
+            self.log(f"  名前枠 {nb['name']}（{nb['species']}、一致度 {nb['score']}）と文の種類 {cur} が違う。名前枠に従う")
+        ctx.trainer_mon = {"species": nb["species"], "name": nb["name"]}
+        if nb["species"] not in ctx.trainer_seen:
+            ctx.trainer_seen.append(nb["species"])
+        try:
+            self.tm.battle(phase="encounter", kind="trainer", opp={"species": nb["species"]},
+                           src=f"名前枠（一致度 {nb['score']}）")
+        except Exception:
+            pass
+
     def check_wild(self, ctx=None):
         """野生の相手の種類と色違いを確かめる。色違い・判定できないときは止まる。
         「やせいの 〜が とびだしてきた」が読めていれば、種類はその文に従い、画像では色違いだけを見る"""
@@ -1691,11 +1741,29 @@ class Runner:
         mid = self.pos[0] if self.pos else self.home_map
         cands = encounter_species(mid) if mid else []
         ts = ctx.text_species if ctx is not None else None
-        if ts:
+        # 種類は文字で決める（2026-12-08 ユーザー「ポケモンの種類はOCRのほうが正確に判別できる」）:
+        #   1) HP 枠の名前（いま出ている相手の名前。一覧との突き合わせ）
+        #   2) 「やせいの 〜が とびだしてきた」の文
+        #   3) どちらも読めないときだけ、出現表の種類の絵と突き合わせる
+        # 絵は、決めた種類の通常色と色違いのどちらに近いか（色違いの判定）だけに使う
+        # 仮想ゲームの戦闘画面は実機の撮影（ゼニガメ）の上に絵を貼ったもので、名前枠は描き直していないので読まない
+        nb = None if self.dry_run else opp_name(self.last_gba)
+        src_ = "画像"
+        if nb:
+            if ts and ts != nb["species"]:
+                self.log(f"  名前枠 {nb['name']}（{nb['species']}、一致度 {nb['score']}）と文 {ts} が違う。名前枠に従う")
+            elif cands and nb["species"] not in cands:
+                self.log(f"  名前枠の種類 {nb['species']} はこのマップの出現表に無い（イベントの戦闘かもしれない）。名前枠に従う")
+            cands, src_ = [nb["species"]], f"名前枠（一致度 {nb['score']}）"
+        elif ts:
             if cands and ts not in cands:
                 self.log(f"  文の種類 {ts} はこのマップの出現表に無い（読み違いかもしれない）。文に従う")
-            cands = [ts]
+            cands, src_ = [ts], "文"
         r = self.mon.identify(self.last_gba, cands) if cands else {"species": "UNKNOWN", "shiny": None, "scores": {}}
+        if len(cands) == 1 and r["species"] == "UNKNOWN" and r.get("scores"):
+            # 種類は文字で決まっている。絵の一致が低い（暗転の途中など）ときも種類は文字に従い、色違いは不明のまま
+            r = {**r, "species": cands[0]}
+        r["species_src"] = src_
         r["gender"] = wild_gender(self.last_gba)
         r["caught_mark"] = caught_mark(self.last_gba)           # 図鑑に「捕まえた」と登録済みの印
         # 相手のレベル（枠の「Lv4」）。確からしさが低い・出現表の範囲の外なら使わない（暗くなりかけの画面で 8 と読み違えた）
@@ -1705,11 +1773,17 @@ class Runner:
             r["level"] = lv[0]
         elif lv:
             self.log(f"  相手のレベルを {lv[0]}（確からしさ {lv[1]}）と読んだが、出現表の範囲 {rng} と合わないので使わない")
+            if lv[1] >= 0.95 and rng and (lv[0] > rng[1] + 2 or lv[0] < rng[0] - 2):
+                r["level_mismatch"] = lv[0]
         rec = {"map": mid, "species": r["species"], "shiny": r["shiny"], "gender": r["gender"],
                "scores": {k: v for k, v in r["scores"].items() if max(v) > 0.4}}
         self.wild_log.append(rec)
-        self.log(f"  野生: {r['species']} Lv{r.get('level', '?')} {({'M': '♂', 'F': '♀'}).get(r['gender'], '性別?')} 色違い={r['shiny']}"
+        self.log(f"  野生: {r['species']}（{src_}）Lv{r.get('level', '?')} {({'M': '♂', 'F': '♀'}).get(r['gender'], '性別?')} 色違い={r['shiny']}"
                  f" 図鑑の印={({True: 'あり', False: 'なし'}).get(r['caught_mark'], '読めない')}")
+        try:
+            self.tm.battle(phase="encounter", kind="wild", opp=r, src=src_)
+        except Exception:
+            pass
         if r["shiny"] is True:
             raise Stop(f"色違いの {r['species']}！ 捕まえるため止まる（マスターボールは使わない）")
         if r["species"] == "UNKNOWN" or r["shiny"] is None:
@@ -1732,6 +1806,12 @@ class Runner:
         barrier |= c_closed
         opened |= c_open
         allow_coord = set(allow_coord) | {t_ for f_, ts in FLAG_COORD_PASS.items() if f_ in getattr(gs, "flags", set()) for t_ in ts}
+        # 通り抜けてよい座標イベント。ただし、その床そのものを踏みに行く手順（step_on）のときは足さない
+        # （足すと隣の同じ床を通って先に起こし、予定と違うマスで止まった）
+        passable = set(HARMLESS_COORD) | {t_ for f_, ts in TEXT_ONLY_COORD.items()
+                                          if f_ in getattr(gs, "flags", set()) for t_ in ts}
+        if tuple(goal) not in passable:
+            allow_coord |= passable
         opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked) | barrier,
                        hidden_npcs=set(self.temp_hidden), open_tiles=opened, dynamic_warp=self.dynamic_warp)
         self.can_run = self.run_ok and "FLAG_SYS_B_DASH" in getattr(gs, "flags", set())
@@ -1749,6 +1829,63 @@ class Runner:
         if move in self.assume_moves:
             return True
         return any(move in (p_.get("moves") or []) for p_ in load_party())
+
+    def can_fly(self, gs):
+        """いま そらをとぶ を使えるか（オレンジバッジ・だれかが覚えている・外のマップ・波乗りしていない）"""
+        from navigation import fly
+        if not self.fly_ok or self.pos is None or self.surfing:
+            return False
+        if fly.FLY_BADGE not in getattr(gs, "flags", set()) or not self.knows("MOVE_FLY"):
+            return False
+        return fly.can_fly_from(self.w.maps[self.pos[0]].header)
+
+    def plan_from(self, start, goal, gs, allow_coord=()):
+        """start=(map,x,y) から探したときの経路（そらをとぶ の着地先からの見積もり用。いまの位置などは変えない）"""
+        keep = (self.pos, set(self.temp_hidden), self.facing)
+        try:
+            self.pos = tuple(start)
+            return self.plan(goal, gs, allow_coord)
+        finally:
+            self.pos, self.temp_hidden, self.facing = keep[0], keep[1], keep[2]
+
+    def maybe_fly(self, goal, gs, allow_coord=()):
+        """歩くより とぶ ほうが速ければ、いちばん速くなる町へとぶ。とんだら True"""
+        from navigation import fly
+        if not self.can_fly(gs) or self.pos[0] == goal[0]:
+            return False
+        walk = self.plan(goal, gs, allow_coord)
+        walk_cost = walk["cost"] if walk.get("found") else float("inf")
+        if walk_cost <= fly.FLY_COST:
+            return False
+        best = None
+        for sec, land in fly.destinations(getattr(gs, "flags", set())):
+            if land[0] == self.pos[0]:
+                continue
+            r = self.plan_from(land, goal, gs, allow_coord)
+            if r.get("found") and (best is None or r["cost"] < best[0]):
+                best = (r["cost"], sec, land)
+        if best is None or best[0] + fly.FLY_COST >= walk_cost:
+            return False
+        cost, sec, land = best
+        start = fly.cursor_start(self.w.maps[self.pos[0]].header, self.pos[1], self.pos[2])
+        moves = fly.cursor_moves(start, fly.cell(sec))
+        self.log(f"  そらをとぶ: {sec} へ（歩くと {walk_cost:.0f}、とぶと {fly.FLY_COST:.0f}+{cost:.0f}。"
+                 f"地図のカーソル {start}→{fly.cell(sec)} {moves}）")
+        if self.dry_run:
+            # 仮想ゲーム: 着地先へ移す（手持ちの画面・地図の操作は再現しない）
+            if hasattr(self.src, "fly_to"):
+                self.src.fly_to(*land)
+            self.log("  （仮想ゲーム）とんだとみなす")
+        elif self.fly_hook:
+            self.fly_hook(moves, land)
+        else:
+            return False
+        self.surfing = False
+        self.facing = None
+        now = self.wait_field(Ctx(), prior=[land[0]], expect=land)
+        if tuple(now[:3]) != tuple(land):
+            self.log(f"  とんだ先が予定 {land} と違う（{now}）。その場から探し直す")
+        return True
 
     def field_obstacle(self, step, gs):
         """経路の いあいぎり の木・いわくだき の岩を、向いて A → はい で消す（マップを出るまで消えたまま）"""
@@ -1796,9 +1933,20 @@ class Runner:
         if self.pos is None:
             # 最初の位置推定。ポケモンセンターのように同じ見た目のマップがあるので、目的地のマップを先に調べる
             self.wait_field(ctx, prior=[goal[0]])
+        flew = False
         for _ in range(self.max_steps):
             if tuple(self.pos) == tuple(goal):
                 return True
+            if not flew and not stop_on_ui and self.pos[0] != goal[0] and self.can_fly(gs):
+                # 外のマップに出た最初の 1 回だけ考える（建物の中からは とべない。出口を出たところで決める）。
+                # 1 回の goto で とぶ のは 1 回まで（行ったり来たりしない）
+                flew = True
+                try:
+                    if self.maybe_fly(goal, gs, allow_coord):
+                        continue
+                except Stop as e:
+                    self.log(f"  そらをとぶ を使えなかった（{e}）。歩いて行く")
+                    self.fly_ok = False
             self._auto_flash()
             r = self.plan(goal, gs, allow_coord)
             if not r.get("found"):
@@ -1819,7 +1967,7 @@ class Runner:
                     stuck = 0
                     continue
                 if res == "heal":
-                    self.heal(gs)
+                    self.heal_on_the_way(gs)
                     continue
                 # single / stuck: 下の1歩ずつの処理（閉ループ）で進む・確かめる
             # 同じ方向に続く普通の歩き（ワープ・段差は含めない）をまとめて長押しする
@@ -1853,7 +2001,7 @@ class Runner:
                 return False
             if ctx.ui > ui0 and not self.healing and self.needs_heal():
                 self.log(f"  {self.heal_reason()}。回復しに行く")
-                self.heal(gs)
+                self.heal_on_the_way(gs)
             else:
                 stuck += 1
                 if stuck >= 2:
@@ -2038,6 +2186,16 @@ class Runner:
         ls, ll = self.lead_pp()
         return f"先頭の {ls} の攻撃技の残りPP {ll}"
 
+    def heal_on_the_way(self, gs):
+        """移動の途中（戦闘のあと）の回復。回復できる所へ行けなくても、HP が 3 割以上あれば進む
+        （ロケット団アジトの奥はエレベーターでしか出入りできない。2026-12-08 B1F で止まった）"""
+        try:
+            self.heal(gs)
+        except Stop as e:
+            if self.last_hp is None or self.last_hp < 0.3 or "回復できるポケモンセンターが見つからない" not in str(e):
+                raise
+            self.log(f"  {e}。HP {self.last_hp:.0%} あるので、このまま進む")
+
     def heal(self, gs):
         """いちばん近いポケモンセンターで回復する（全滅しないことを最優先）"""
         self.healing = True
@@ -2090,13 +2248,36 @@ class Runner:
             self.facing = d
 
     # ---------- 手順 ----------
+    def _defer_rng(self, op):
+        from common.paths import DATA
+        p = DATA / "story_replay" / "rng_pending.json"
+        try:
+            lst = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            lst = []
+        key = op.get("script")
+        if not any(e.get("script") == key for e in lst):
+            lst.append({"script": key, "map": op.get("map"), "x": op.get("x"), "y": op.get("y"),
+                        "kind": "gift" if op.get("gift_mon") else "static",
+                        "added": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "note": "色違いの乱数調整で手に入れる（性格はその種類に合う補正のもの。個体値はほどほど）"})
+            if not self.dry_run:
+                p.write_text(json.dumps(lst, ensure_ascii=False, indent=1), encoding="utf-8")
+        self.log(f"  ポケモンを手に入れる手順（{key}）は、色違いの乱数調整のため後回し（rng_pending.json に記録）。先へ進む")
+
     def run_op(self, op, gs, allow_gift=False, allow_menu=False):
         kind = op["op"]
         if op.get("static_encounter") and op.get("catch_static") and not op.get("gift_mon"):
             if self.balls is not None and self.balls <= 1:
                 raise Stop(f"固定シンボル（{op.get('script')}）を捕まえる前に、モンスターボールの残りが {self.balls}（記録）。止まる")
         elif (op.get("gift_mon") or op.get("static_encounter")) and not allow_gift:
-            raise Stop(f"ポケモンを手に入れる手順（{op.get('script')}）。色違いの乱数調整のため止まる")
+            if not self.defer_rng:
+                raise Stop(f"ポケモンを手に入れる手順（{op.get('script')}）。色違いの乱数調整のため止まる")
+            # 2026-12-08 ユーザー「固定シンボルと人からもらえるポケモンは乱数調整で色違いをだして」。
+            # 乱数調整は目の前でのセーブとリセットが要る（セーブはユーザーの許可が要る）ので、ここでは手に入れずに
+            # 後回しの一覧（data/story_replay/rng_pending.json）に書いて先へ進む
+            self._defer_rng(op)
+            return "skipped"
         if op.get("menu") and not allow_menu:
             self.log(f"  買い物の手順は飛ばす（{op.get('script')}）")
             return "skipped"
