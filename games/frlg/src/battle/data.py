@@ -45,6 +45,32 @@ def species():
 
 
 @lru_cache(None)
+def weights():
+    """{SPECIES_X: 重さ（0.1kg 単位）}（src/data/pokemon/pokedex_entries.h。図鑑番号の名前と種類の名前は同じ）。
+    けたぐり の威力に使う（battle_script_commands.c Cmd_weightdamagecalculation）"""
+    text = _read("src/data/pokemon/pokedex_entries.h")
+    out = {}
+    for m in re.finditer(r"\[NATIONAL_DEX_(\w+)\]\s*=\s*\{(.*?)\}", text, re.S):
+        w = re.search(r"\.weight\s*=\s*(\d+)", m.group(2))
+        if w:
+            out["SPECIES_" + m.group(1)] = int(w.group(1))
+    return out
+
+
+WEIGHT_TO_POWER = ((100, 20), (250, 40), (500, 60), (1000, 80), (2000, 100))   # sWeightToDamageTable。それ以上は 120
+
+
+def low_kick_power(species_id):
+    w = weights().get(species_id)
+    if w is None:
+        return None
+    for lim, pw in WEIGHT_TO_POWER:
+        if lim > w:
+            return pw
+    return 120
+
+
+@lru_cache(None)
 def moves():
     """{MOVE_X: {power, type, accuracy, pp, effect, priority, chance}}"""
     text = _read("src/data/battle_moves.h")

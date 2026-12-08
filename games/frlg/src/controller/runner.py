@@ -197,6 +197,10 @@ class Runner:
         self.on_battle_end = None        # (野生/トレーナー, 場に出た自分のポケモン, 相手の種類) を受け取る
         self.level_hook = None           # (ジムリーダー・ライバルの識別子, 状態) を受け取り、レベルが足りなければ上げる
         self.leveling = False            # レベル上げの最中（野生とは戦う）
+        self.item_hook = None            # フィールドで回復の道具を使う（scripts/autoplay.py。bag_tool）。全部直せたら True
+        self.shop_hook = None            # ポケモンセンターで回復したあと、同じ町のショップで回復の道具を買い足す
+        self.battle_item_hook = None     # 戦闘中に回復の道具を使う (道具, 戦闘中の手持ち画面の位置) → 使えたら True
+        self.item_walk_min = 40          # ポケモンセンターまでこれより遠ければ、先に道具で回復する（近ければ歩いて無料で）
         self.teach_hook = None           # 実機でひでんマシン・わざマシンを覚えさせる（scripts/teach_tool.py）
         self.mart_hook = None            # 実機: ショップで買う（scripts/mart_tool.py）。op と立っている位置を渡す
         self.force_fight = False         # この手順の野生は捕まえず・逃げずに戦う（ポケモンタワーのガラガラの幽霊）
@@ -1032,6 +1036,8 @@ class Runner:
         good = [c for c in cands if c["ok"]]
         best = max(good, key=lambda c: (c["p_win"], -(c["turns"] or 99), c["level"])) if good else None
         self._tm_switch(ctx, "・".join(reasons), cands, best["species"] if best else None, opp_hp=opp_hp)
+        if not best and self._battle_item(ctx, act, by[act], cur, hp, opp, mid, op_st, common):
+            return True
         if not best:
             if not ctx.__dict__.get("_tactic_logged"):
                 ctx.__dict__["_tactic_logged"] = True
@@ -1042,6 +1048,70 @@ class Runner:
             return False
         ctx.tactic_switches += 1
         ctx.benched.add((act, opp["species"]))
+        ctx.training = False
+        return True
+
+    BATTLE_ITEM_MAX = 2     # 1戦で道具を使う回数の上限
+
+    def _battle_item(self, ctx, act, me_p, cur, hp, opp, mid, op_st, common):
+        """トレーナー戦で不利・入れ替え先も無いとき、回復の道具で勝てる見込みが大きく上がるなら使う。使ったら True。
+        HP: 減った分を道具で戻し、相手の1回の攻撃を受けたあとの撃ち合いで、勝つ確率が TACTIC_GAIN 以上上がるときだけ
+        （相手の1回の攻撃より回復が小さいと、道具を使っても損になる）。状態異常（ねむり・まひ）も同じ見方で治す。
+        2026-12-09 ユーザー「傷薬とかの回復アイテムを適宜買ったり使ったりして」"""
+        if (not getattr(self, "battle_item_hook", None) or getattr(self, "dry_run", False)
+                or ctx.__dict__.get("items_used", 0) >= self.BATTLE_ITEM_MAX):
+            return False
+        from battle import items as I
+        from battle.brain import my_mon
+        bag = I.load_bag()
+        if not bag:
+            return False
+        try:
+            mx = my_mon(me_p).stats()["HP"]
+            hit = switch_in_damage(opp["species"], mid, me_p, opp.get("level"), opp.get("moves"), opp.get("ivs"), op_st)
+        except Exception:
+            return False
+        conds = getattr(self, "conds", {}).get(act, [])
+        st = _status_code(conds)
+        plans = []
+        if hp is not None and hp < 0.6:
+            it = I.best_hp_item(bag, round((1 - hp) * mx))
+            if it:
+                amt = mx if I.HEAL_HP[it] is None else I.HEAL_HP[it]
+                new_frac = min(1.0, hp + amt / mx)
+                plans.append((it, dict(my_hp_frac=new_frac, my_status=st), f"HP {hp:.0%} → {new_frac:.0%}"))
+        if st in ("slp", "par"):
+            it = I.cure_item(bag, st)
+            if it:
+                plans.append((it, dict(my_hp_frac=hp if hp is not None else 1.0, my_status=""), f"{st} を治す"))
+        best = None
+        for it, kw, why in plans:
+            try:
+                m = matchup(me_p, opp["species"], mid, pp=self.pp.get(act), my_stages=self._stages().get("me", {}),
+                            confused=self._confused(act), hit_first=hit, **kw, **common)
+            except Exception:
+                continue
+            if m and m["p_win"] >= cur["p_win"] + self.TACTIC_GAIN and (best is None or m["p_win"] > best[1]["p_win"]):
+                best = (it, m, why)
+        if best is None:
+            return False
+        it, m, why = best
+        self.log(f"  {I.NAME_JA.get(it, it)} を使う（{why}。勝つ確率 {cur['p_win']} → {m['p_win']}、相手の1回 {hit}）")
+        order = self._battle_order(ctx) or [act]
+        ok = False
+        try:
+            ok = self.battle_item_hook(it, order.index(act) if act in order else 0)
+        except Exception as e_:
+            self.log(f"  道具を使えなかった: {e_}")
+        if not ok:
+            return False
+        ctx.__dict__["items_used"] = ctx.__dict__.get("items_used", 0) + 1
+        if it in I.HEAL_HP:
+            amt = mx if I.HEAL_HP[it] is None else I.HEAL_HP[it]
+            self.member_hp[act] = min(1.0, (hp or 0) + amt / mx)
+        if it in I.CURE and act in getattr(self, "conds", {}):
+            from recognition.text_events import MAJOR_CONDS
+            self.conds[act] = [c for c in self.conds[act] if c not in MAJOR_CONDS]
         ctx.training = False
         return True
 
@@ -2496,6 +2566,21 @@ class Runner:
         _, lead_left = self.lead_pp()
         return lead_left is not None and lead_left <= self.pp_low
 
+    def _item_fix_ok(self):
+        """回復が要る理由が、道具で直せるもの（HP・だれのか分かっている状態異常）だけか。
+        PP が少ない・倒れたポケモンがいる・だれの状態異常か分からない なら False（ポケモンセンターへ）"""
+        _, left = self.main_pp()
+        if left is not None and left <= self.pp_low:
+            return False
+        _, lead_left = self.lead_pp()
+        if lead_left is not None and lead_left <= self.pp_low:
+            return False
+        if any(v is not None and v <= 0 for v in self.member_hp.values()):
+            return False
+        if self.status_bad and not any(_status_code(c) for c in getattr(self, "conds", {}).values()):
+            return False
+        return True
+
     def balance_skip_heal(self):
         """均等なレベル上げの途中で、回復が要る理由が「先頭の育てるポケモンの HP・PP」だけなら回復しに行かない。
         主に戦うポケモンの HP が半分以上・主力の PP が残っていて状態異常が無ければ、次の戦闘からは先頭から
@@ -2574,6 +2659,14 @@ class Runner:
                         best = (r["cost"], (mid, x, y))
                 if best is not None:
                     break
+            if self.item_hook and not self.dry_run and self._item_fix_ok() and (best is None or best[0] >= self.item_walk_min):
+                # 2026-12-09 ユーザー「傷薬とかの回復アイテムを適宜買ったり使ったりして」: 遠いときは道具で回復する
+                try:
+                    if self.item_hook():
+                        self.log(f"  回復の道具で回復した（ポケモンセンターまで {best[0] if best else '?'}）。センターへは行かない")
+                        return
+                except Exception as e_:
+                    self.log(f"  回復の道具を使えなかった: {e_}。ポケモンセンターへ行く")
             if best is None:
                 raise Stop(f"HPが少ないが、近くに回復できるポケモンセンターが見つからない（{self.pos}）")
             goal = best[1]
@@ -2592,6 +2685,13 @@ class Runner:
                 if any(e.get("answer") == "はい" for e in ctx.log):
                     self._healed()
                     self.log("  回復した（HP・PP とも満タンとみなす）")
+                    if self.shop_hook and not self.dry_run:
+                        try:
+                            self.shop_hook(goal[0], gs)
+                        except Stop:
+                            raise
+                        except Exception as e_:
+                            self.log(f"  回復の道具を買えなかった: {e_!r}")
                     return
                 self.log(f"  看護師に話しかけられなかった（{attempt + 1}回目）。やり直す")
                 self.goto(goal, gs, Ctx())

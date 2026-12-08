@@ -1803,6 +1803,62 @@ class TestBattleAI(unittest.TestCase):
         self.assertEqual(r.run_op(op, None), "skipped")
         self.assertIn("勝手に使わない", " ".join(r.logs))
 
+    def test_items_data(self):
+        """回復の道具: 店の品の並び・買う物・使う道具の選び方（2026-12-09 「回復アイテムを適宜買ったり使ったりして」）"""
+        from battle import items as I
+        ml = I.mart_lists()
+        self.assertEqual(ml["MAP_CERULEAN_CITY_MART"][:3], ["ITEM_POKE_BALL", "ITEM_SUPER_POTION", "ITEM_POTION"])
+        want = I.shopping_list("MAP_CERULEAN_CITY_MART", {"ITEM_ANTIDOTE": 4})
+        self.assertEqual(want[0][:3], ("ITEM_SUPER_POTION", 1, 700))          # HP の道具は店にある強いほう1種類
+        self.assertNotIn("ITEM_ANTIDOTE", [w[0] for w in want])             # もう足りている
+        self.assertEqual(sum(n * p for _, _, p, n in I.shopping_list("MAP_CERULEAN_CITY_MART", {}, have_money=800)) <= 800, True)
+        self.assertEqual(I.best_hp_item({"ITEM_POTION": 1, "ITEM_SUPER_POTION": 1}, 15), "ITEM_POTION")
+        self.assertEqual(I.best_hp_item({"ITEM_POTION": 1, "ITEM_SUPER_POTION": 1}, 40), "ITEM_SUPER_POTION")
+        self.assertIsNone(I.best_hp_item({}, 40))
+        self.assertEqual(I.cure_item({"ITEM_ANTIDOTE": 1, "ITEM_FULL_HEAL": 1}, "psn"), "ITEM_ANTIDOTE")
+        self.assertIsNone(I.cure_item({"ITEM_ANTIDOTE": 1}, "par"))
+
+    def test_battle_item_when_losing(self):
+        """トレーナー戦で不利・入れ替え先が無いとき、回復で勝つ確率が大きく上がるならキズぐすりを使う"""
+        from unittest import mock
+        import controller.runner as R
+        from battle import items as I
+        party = [dict(self.CH20)]
+        r, R = self._tactic_runner(party)
+        used = []
+        r.battle_item_hook = lambda it, slot: (used.append((it, slot)), True)[1]
+        r.dry_run = False
+        info = dict(species="SPECIES_MACHOP", level=13, moves=["MOVE_LOW_KICK", "MOVE_LEER", "MOVE_FOCUS_ENERGY"],
+                    ivs={k: 12 for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")})
+        r._opp_info = lambda ctx: info
+        ctx = R.Ctx(in_battle="trainer", active="SPECIES_CHARMELEON")
+        r.stages = {"me": {}, "opp": {}}
+        with mock.patch.object(R, "load_party", lambda: party), mock.patch.object(R, "opp_hp_fraction", lambda g: 1.0),                 mock.patch.object(I, "load_bag", lambda path=None: {"ITEM_SUPER_POTION": 2}):
+            r._tactical_switch(ctx, 0.15)
+        self.assertEqual(used, [("ITEM_SUPER_POTION", 0)])
+        # 道具が無ければ使わない
+        used.clear()
+        ctx2 = R.Ctx(in_battle="trainer", active="SPECIES_CHARMELEON")
+        with mock.patch.object(R, "load_party", lambda: party), mock.patch.object(R, "opp_hp_fraction", lambda g: 1.0),                 mock.patch.object(I, "load_bag", lambda path=None: {}):
+            self.assertFalse(r._tactical_switch(ctx2, 0.15))
+        self.assertEqual(used, [])
+
+    def test_item_fix_ok(self):
+        """道具で直せる理由（HP・だれのか分かる状態異常）だけのときに道具を試す。PP・倒れた・だれか分からない状態異常はセンター"""
+        import controller.runner as R
+        r = R.Runner.__new__(R.Runner)
+        r.pp_low, r.move_use, r.pp, r.main_species = 2, {}, {}, None
+        r.member_hp, r.conds, r.status_bad = {"A": 0.3}, {}, False
+        with __import__("unittest").mock.patch.object(R, "load_party", lambda: []):
+            self.assertTrue(r._item_fix_ok())
+            r.member_hp["B"] = 0.0
+            self.assertFalse(r._item_fix_ok())
+            r.member_hp = {"A": 0.3}
+            r.status_bad = True
+            self.assertFalse(r._item_fix_ok())
+            r.conds = {"A": ["どく"]}
+            self.assertTrue(r._item_fix_ok())
+
     def test_note_switch_order(self):
         """入れ替えは戦闘中の手持ち画面の先頭と k 番目の交換。2回目の入れ替えでも並びが分かる"""
         from unittest import mock

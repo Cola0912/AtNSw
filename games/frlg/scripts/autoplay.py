@@ -73,7 +73,7 @@ MART_FIRST_ITEM = {m_: "ITEM_POKE_BALL" for m_ in (
 def setup_catching(runner, a, log):
     """道中の野生: 図鑑に無い種類は捕まえる（ボールは予備を残す）。それ以外は逃げる。
     2026-12-08 ユーザーの指示「道中ちゃんとポケモン捕まえてね」。実機だけ記録（図鑑・手持ち・ボールの数）を書く"""
-    from battle.brain import load_party, save_party, wild_level, wild_level_range
+    from battle.brain import load_party, save_party, uid_of, wild_level, wild_level_range
     from battle import data as bdata
     from state import dex
     tally_path = DATA / "story_replay" / "ev_tally.json"
@@ -268,6 +268,11 @@ def setup_catching(runner, a, log):
         except MartStop as e:
             raise Stop(f"ショップ: {e}")
         log(f"  買った: {op.get('item')} × {n}")
+        if n and op.get("item") != "ITEM_POKE_BALL":
+            from battle import items as IT_
+            b_ = IT_.load_bag()
+            IT_.add(b_, op["item"], n)
+            IT_.save_bag(b_)
         if n and op.get("item") == "ITEM_POKE_BALL":
             runner.balls = (runner.balls or 0) + n
             tally["balls"] = runner.balls
@@ -275,6 +280,131 @@ def setup_catching(runner, a, log):
         runner.pos = list(pos)
 
     runner.mart_hook = mart_hook
+
+    # ---------- 回復の道具（2026-12-09 ユーザー「傷薬とかの回復アイテムを適宜買ったり使ったりして」） ----------
+    from battle import items as IT
+
+    def item_hook():
+        """フィールドで回復の道具を使って、HP の減った手持ちと、だれのか分かっている状態異常を直す。
+        手持ち画面で HP を読み、バッグの記録（bag.json）で足りるかを先に確かめる。足りなければ使わずに False
+        （ポケモンセンターへ）。全部直せたら True"""
+        from party_tool import PartyTool, Stop as PartyStop
+        from bag_tool import BagTool, Stop as BagStop
+        from battle.brain import my_mon
+        bag = IT.load_bag()
+        if not bag:
+            return False
+        try:
+            pt = PartyTool(runner.src, runner.pad, log=log)
+            ps = pt.open_party()
+            pt.close_party()
+        except PartyStop as e:
+            raise Stop(f"手持ち画面を読めない: {e}")
+        party = load_party()
+        plan, left = [], dict(bag)
+        for k, p_ in enumerate(party):
+            u = uid_of(p_)
+            sl = ps["slots"][k] if k < len(ps["slots"]) else {}
+            h = sl.get("hp_frac")
+            if h is None:
+                return False
+            runner.member_hp[u] = h
+            if h <= 0:
+                return False                       # 倒れている: センターで
+            st = _status_code_of(runner.conds.get(u, []))
+            if st:
+                it = IT.cure_item(left, st)
+                if not it:
+                    return False
+                plan.append((it, k, u))
+                IT.add(left, it, -1)
+            if h < runner.trainer_hp:
+                mx = my_mon(p_).stats()["HP"]
+                miss = round((1 - h) * mx)
+                while miss > mx * (1 - runner.trainer_hp):
+                    it = IT.best_hp_item(left, miss)
+                    if not it:
+                        return False
+                    plan.append((it, k, u))
+                    IT.add(left, it, -1)
+                    miss -= mx if IT.HEAL_HP[it] is None else IT.HEAL_HP[it]
+        if not plan:
+            return False
+        log("  回復の道具を使う: " + "、".join(f"{IT.NAME_JA.get(it, it)}→{u}" for it, _, u in plan))
+        bt = BagTool(runner.src, runner.pad, log=log)
+        try:
+            bt.open_from_field()
+            for it, k, u in plan:
+                r = bt.use_on(it, k)
+                if r["used"]:
+                    IT.add(bag, it, -1)
+                    if r.get("hp_after") is not None:
+                        runner.member_hp[u] = r["hp_after"]
+                    if it in IT.CURE:
+                        from recognition.text_events import MAJOR_CONDS
+                        runner.conds[u] = [c for c in runner.conds.get(u, []) if c not in MAJOR_CONDS]
+        except BagStop as e:
+            raise Stop(f"バッグで道具を使えない: {e}")
+        finally:
+            IT.save_bag(bag)
+            try:
+                bt.close_to_field()
+            except BagStop:
+                pass
+        runner.status_bad = any(_status_code_of(c) for c in runner.conds.values())
+        lead = uid_of(party[0]) if party else None
+        runner.last_hp = runner.member_hp.get(lead, runner.last_hp)
+        return (not runner.status_bad) and all(v >= runner.heal_hp for v in runner.member_hp.values())
+
+    def _status_code_of(conds):
+        from controller.runner import _status_code
+        return _status_code(conds)
+
+    runner.item_hook = item_hook
+
+    shopped = set()
+
+    def shop_hook(center_map, gs_):
+        """ポケモンセンターで回復したあと、同じ町のショップで回復の道具を買い足す（bag.json の数が少ない分）。
+        お金が足りなければ買える分だけ。同じ町では一度の起動で1回"""
+        town = center_map.replace("_POKEMON_CENTER_1F", "")
+        mart = town + "_MART"
+        if mart in shopped or mart not in IT.mart_lists():
+            return
+        bag = IT.load_bag()
+        want = IT.shopping_list(mart, bag)
+        if not want:
+            return
+        shopped.add(mart)
+        log(f"  回復の道具を買い足す: {mart} " + "、".join(f"{IT.NAME_JA.get(it, it)}×{n}" for it, _, _, n in want))
+        for it, idx, price, n in want:
+            op = {"op": "mart", "target": "npc", "map": mart, "x": 2, "y": 5, "face": "UP", "script": f"{mart}_Clerk",
+                  "answers": [], "item": it, "index": idx, "price": price, "qty": [n]}
+            before = sum(IT.load_bag().values())
+            runner.run_op(op, gs_, allow_menu=True)
+            if sum(IT.load_bag().values()) == before:
+                log("  買えなかった（お金が足りない）。買い足すのをやめる")
+                break
+
+    runner.shop_hook = shop_hook
+
+    def battle_item_hook(item, slot):
+        from bag_tool import BagTool, Stop as BagStop
+        bt = BagTool(runner.src, runner.pad, log=log)
+        try:
+            bt.open_in_battle()
+            r = bt.use_on(item, slot, in_battle=True)
+        except BagStop as e:
+            log(f"  戦闘中に道具を使えない: {e}。戦闘コマンドへ戻る")
+            bt.back_to_battle()
+            return False
+        if r["used"]:
+            bag = IT.load_bag()
+            IT.add(bag, item, -1)
+            IT.save_bag(bag)
+        return r["used"]
+
+    runner.battle_item_hook = battle_item_hook
 
     def field_move_hook(op):
         """手持ちの画面から、その技を覚えているポケモン（記録の順番）の技を使う"""

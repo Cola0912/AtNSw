@@ -18,7 +18,8 @@ from battle import data
 NO_DAMAGE_EFFECTS = {"EFFECT_DRAGON_RAGE", "EFFECT_SONICBOOM", "EFFECT_LEVEL_DAMAGE", "EFFECT_SUPER_FANG",
                      "EFFECT_OHKO", "EFFECT_PSYWAVE", "EFFECT_COUNTER", "EFFECT_MIRROR_COAT", "EFFECT_BIDE",
                      "EFFECT_ENDEAVOR", "EFFECT_FLAIL", "EFFECT_RETURN", "EFFECT_FRUSTRATION", "EFFECT_MAGNITUDE",
-                     "EFFECT_PRESENT", "EFFECT_HIDDEN_POWER", "EFFECT_LOW_KICK"}
+                     "EFFECT_PRESENT", "EFFECT_HIDDEN_POWER"}
+# けたぐり は相手の重さで威力が決まる（data.low_kick_power。2026-12-09 実機: ワンリキーの けたぐり を 0 と見積もり、リザードが倒された）
 # 決まった量のダメージ（battle_script_commands.c: ソニックブーム 20、りゅうのいかり 40、ちきゅうなげ・ナイトヘッドは自分のレベル）
 FIXED_DAMAGE = {"EFFECT_SONICBOOM": 20, "EFFECT_DRAGON_RAGE": 40}
 HIGH_CRIT_EFFECTS = {"EFFECT_HIGH_CRITICAL", "EFFECT_SKY_ATTACK", "EFFECT_BLAZE_KICK", "EFFECT_POISON_TAIL"}
@@ -116,6 +117,11 @@ def damage_rolls(att: Mon, dfn: Mon, move_id, crit=False):
     if fx is not None:
         return [fx] * 16 if fx else []
     mv = data.moves().get(move_id)
+    if mv and mv["effect"] == "EFFECT_LOW_KICK":
+        pw = data.low_kick_power(dfn.species)
+        if not pw:
+            return []
+        mv = dict(mv, power=pw)
     if not mv or not mv["power"] or mv["effect"] in NO_DAMAGE_EFFECTS:
         return []
     eff = data.effectiveness(mv["type"], dfn.types)
