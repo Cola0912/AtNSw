@@ -529,10 +529,8 @@ class TestOCR(unittest.TestCase):
         self.assertEqual(e[0]["species"], "SPECIES_CATERPIE")
         self.assertEqual(parse("うまく にげきれた!")[0]["type"], "fled")
         # 野生が逃げた（2026-12-09 ケーシィの テレポートを「捕まえた」と見込んでいた）
-        self.assertIn("opp_fled", [x["type"] for x in parse("やせいの ケーシィは せんとうから
-りだつした!")])
-        self.assertIn("opp_fled", [x["type"] for x in parse("やせいの ケーシィは
-テレポートした!")])
+        self.assertIn("opp_fled", [x["type"] for x in parse("やせいの ケーシィは せんとうから\nりだつした!")])
+        self.assertIn("opp_fled", [x["type"] for x in parse("やせいの ケーシィは\nテレポートした!")])
         self.assertEqual([x["type"] for x in parse("やせいの ビードルは\nたおれた!")], ["opp_fainted"])
         self.assertEqual([x["type"] for x in parse("ヒトカゲは たおれた!")], ["fainted"])
         lv = parse("ヒトカゲは レベル 9に\nあがった!")[0]
