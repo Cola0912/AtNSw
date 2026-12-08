@@ -2375,6 +2375,10 @@ class Runner:
                     break
                 n += 1
             n = max(1, n) if moves[0]["action"] in ("walk", "run", "connection") and not self.surfing else 1
+            if n > 1 and self.chain_ok and self.facing != d and self.run_tile(moves[0]):
+                # 走れる所で向きが違う: 向き変え＋1マスだけ押し、残りは次の回に B を押しながらの一続きの入力（走り）で進む。
+                # 以前はここで最大 8 マスを歩きの速さで長押ししていた（2026-12-09 ユーザー「走れるフィールドでは走り以上のスピードで」）
+                n = 1
             step = moves[n - 1]
             expect = (step["map_id"], step["x"], step["y"])
             before = tuple(self.pos)
