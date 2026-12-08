@@ -389,7 +389,9 @@ def main(argv=None):
                     help="段階を終えるたびに、手持ちのいちばん高いレベル − --balance-gap に届かないポケモンを、"
                          "先頭に置いて通ったマップの草むらで育てる（2026-12-08 ユーザー「パーティをバランスよくレベル上げてね」）")
     ap.add_argument("--balance-gap", type=int, default=5, help="均等なレベル上げで許すレベルの差")
-    ap.add_argument("--balance-battles", type=int, default=300, help="均等なレベル上げで 1 匹に戦う回数の上限")
+    ap.add_argument("--balance-battles", type=int, default=60,
+                    help="均等なレベル上げで 1 匹に戦う野生戦の上限。届かなければストーリーを進めてトレーナー戦でも育てる"
+                         "（2026-12-09 ユーザー「トレーナー戦でレベル上げしても良い」）。次の段階のあとで続ける")
     a = ap.parse_args(argv)
     proc = load_procedures()
     stages = pick(proc["stages"], a.stages)
