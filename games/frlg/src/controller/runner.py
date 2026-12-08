@@ -1081,7 +1081,8 @@ class Runner:
         return True
 
     def _send_out(self, ctx):
-        """野生戦で場のポケモンが倒れたあと（「つぎの ポケモンを つかいますか?」に はい・逃げられずに手持ち画面が開いた）、
+        """場のポケモンが倒れたあと（野生戦の「つぎの ポケモンを つかいますか?」に はい・逃げられずに手持ち画面が開いた・
+        トレーナー戦で手持ち画面が開いた）、
         次に出すポケモンを手持ち画面で選ぶ。主に戦うポケモン（HPが分かっていて半分以上）を優先し、
         いなければ HP が分かっていて半分以上のうちレベルがいちばん高いポケモン。出せたら True。
         選べなければ Stop（2026-12-09 実機 4ばんどうろ: まきつくで逃げられないオニスズメが倒れ、手持ち画面で止まった）"""
@@ -1472,8 +1473,9 @@ class Runner:
                 ctx.result = "caught"
             elif t == "opp_fainted" and ctx.in_battle == "wild":
                 ctx.result = "defeated"
-            elif t == "fainted" and ctx.in_battle == "wild" and not self.static_catch:
-                # 野生戦で倒れた: 次の「つぎの ポケモンを つかいますか?」で はい と答えて次を出す（_send_out）
+            elif t == "fainted" and ctx.in_battle in ("wild", "trainer") and not self.static_catch:
+                # 倒れた: 野生戦は次の「つぎの ポケモンを つかいますか?」で はい と答えて次を出す。トレーナー戦は手持ち画面が
+                # すぐ開くので、そこで選ぶ（_send_out。2026-12-09 実機: ライバルのゼニガメにリザードが倒され、止まった）
                 self.log(f"  文: 手持ちの {e.get('name')} が倒れた。次のポケモンを出す")
                 if ctx.active or self._field_lead():
                     self.member_hp[ctx.active or self._field_lead()] = 0.0
@@ -1836,7 +1838,7 @@ class Runner:
             last = None
             if kind == "unknown" and ctx.in_battle:
                 unknown += 1
-                if unknown in (8, 30) and ctx.in_battle == "wild" and not self.static_catch and not self.dry_run:
+                if unknown in (4, 8, 30) and ctx.in_battle in ("wild", "trainer") and not self.static_catch and not self.dry_run:
                     # 倒れたあと逃げようとして逃げられず、手持ち画面が開いた（「にげられない!」のあと）
                     from recognition import menus, ocr
                     if menus.party_screen(ocr.sample_gba(self.src.frame(), off=(0, 0))):
