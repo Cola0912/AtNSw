@@ -268,6 +268,7 @@ class Runner:
         self.max_status_tries = 3        # 捕まえる前に状態異常の技（ねむりごな など）を試す回数の上限
         self.trainer_hint = None         # いま戦うトレーナー（TRAINER_X かスクリプトのラベル）が分かっていれば入れる
         self.member_hp = {}              # {種類: HPの割合}（回復してから分かっているポケモンだけ。分からなければ入れ替え先にしない）
+        self._load_hp()
         # 安全監視（通常の判断とは別に、危ない行動を拒否する）。DRY_RUN の仮想ゲームは画像が変わらないことがあるので映像の監視は実機だけ
         self.safety = SafetyMonitor(clock=getattr(source, "clock", time.monotonic))
         self.safety_frames = not dry_run
@@ -2046,6 +2047,7 @@ class Runner:
                 ctx.train_turns, ctx.switch_mt, ctx.wild_decided = 0, 0.0, None
                 ctx.order, ctx.tactic_switches, ctx.benched = None, 0, set()
                 ctx.seen = set()
+                self._save_hp()
                 if self.status_bad and not getattr(self, "_status_logged", False):
                     self._status_logged = True          # 回復するまで1回だけ出す（フィールドに戻るたびに出ていた）
                     self.log("  自分のポケモンが状態異常になった（文で確認）。回復が要る")
@@ -2488,7 +2490,40 @@ class Runner:
         """手持ちの各ポケモンの技の残りPP（party.json の pp。無ければ分からない）"""
         return {uid_of(p_): list(p_["pp"]) for p_ in load_party() if p_.get("pp")}
 
+    def hp_path(self):
+        return LOGS_DIR / "party_hp.json"
+
+    def _load_hp(self):
+        """前の起動で残した手持ちの HP・状態異常（logs/party_hp.json）。手持ちの顔ぶれが同じときだけ使う。
+        2026-12-09 起動のたびに「記録が無い」として遠くのポケモンセンターへ戻っていた"""
+        if self.dry_run:
+            return
+        try:
+            d = json.loads(self.hp_path().read_text(encoding="utf-8"))
+        except Exception:
+            return
+        uids = sorted(uid_of(p_) for p_ in load_party())
+        if sorted(d.get("party") or []) != uids:
+            return
+        self.member_hp = {k: float(v) for k, v in (d.get("member_hp") or {}).items() if k in uids}
+        self.conds = {k: list(v) for k, v in (d.get("conds") or {}).items() if k in uids}
+        self.status_bad = bool(d.get("status_bad"))
+        if d.get("last_hp") is not None:
+            self.last_hp = float(d["last_hp"])
+
+    def _save_hp(self):
+        if self.dry_run:
+            return
+        try:
+            self.hp_path().write_text(json.dumps({
+                "party": sorted(uid_of(p_) for p_ in load_party()), "member_hp": self.member_hp,
+                "conds": getattr(self, "conds", {}), "status_bad": self.status_bad, "last_hp": self.last_hp,
+                "t": time.strftime("%Y-%m-%d %H:%M:%S")}, ensure_ascii=False, indent=1), encoding="utf-8")
+        except Exception:
+            pass
+
     def _save_pp(self):
+        self._save_hp()
         if self.dry_run:
             return
         party = load_party()

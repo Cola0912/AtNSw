@@ -354,6 +354,7 @@ def setup_catching(runner, a, log):
         runner.status_bad = any(_status_code_of(c) for c in runner.conds.values())
         lead = uid_of(party[0]) if party else None
         runner.last_hp = runner.member_hp.get(lead, runner.last_hp)
+        runner._save_hp()
         return (not runner.status_bad) and all(v >= runner.heal_hp for v in runner.member_hp.values())
 
     def _status_code_of(conds):
