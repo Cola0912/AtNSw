@@ -1753,6 +1753,19 @@ class TestDebugServerRestricted(unittest.TestCase):
         asyncio.run(run())
 
 
+class TestBlackNotUi(unittest.TestCase):
+    """暗転（ドアの出入り）は会話・イベントに数えない。数えると、踏むと起きるイベントへ向かう途中でドアを出ただけで
+    手順を終えていた（2026-12-08 ニビのランニングシューズ）"""
+
+    def test_black_does_not_count(self):
+        from controller.runner import Runner, Ctx
+        r = Runner.__new__(Runner)
+        r.sleep = lambda t: None
+        ctx = Ctx()
+        Runner.handle_ui(r, "black", None, ctx)
+        self.assertEqual(ctx.ui, 0)
+
+
 class TestHoldMs(unittest.TestCase):
     """長押しの長さ: 向きが分からないときも、離す時刻がマスの境目に来ない（2026-12-08）"""
 

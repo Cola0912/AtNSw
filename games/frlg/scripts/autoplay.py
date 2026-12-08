@@ -102,7 +102,33 @@ def main(argv=None):
         src = game
         runner = Runner(w, pad, src, loc, cls, log=log, sleep=lambda t: None, settle=0.0, dry_run=True)
     t0 = time.monotonic()
-    summary = {"mode": mode, "stages": [], "stopped": None}
+    summary = {"mode": mode, "stages": [], "stopped": None, "battles": [], "ev_mon_battles": []}
+    # 努力値を数えているポケモン（リザード）が戦闘に出たかを記録する。autoplay は努力値を数えないので、
+    # 出たときは記録に残して、あとで努力値の記録（ev_tally.json）を手で直せるようにする
+    from battle.brain import species_of
+    try:
+        ev_mon = json.loads((DATA / "story_replay" / "ev_tally.json").read_text(encoding="utf-8")).get("mon")
+    except (OSError, ValueError):
+        ev_mon = None
+    ev_line = set()             # 進化前の名前も含める（文で読んだ名前が進化前のことがある）
+    if ev_mon:
+        from battle.data import evolutions
+        evo = evolutions()
+        ev_line, grew = {ev_mon}, True
+        while grew:
+            n0 = len(ev_line)
+            ev_line |= {s_ for s_, lst in evo.items() for _, _, to in lst if to in ev_line}
+            ev_line |= {to for s_ in list(ev_line) for _, _, to in evo.get(s_, [])}
+            grew = len(ev_line) > n0
+
+    def on_battle_end(kind, seen, opp):
+        b = {"kind": kind, "seen": seen, "opp": opp, "pos": list(runner.pos) if runner.pos else None,
+             "t": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+        summary["battles"].append(b)
+        if ev_line & {species_of(x) for x in seen}:
+            summary["ev_mon_battles"].append(b)
+            log(f"  注意: {ev_mon} が戦闘に出た（相手 {opp}）。autoplay は努力値を数えないので、あとで記録を直す")
+    runner.on_battle_end = on_battle_end
     try:
         if a.where:
             from controller.runner import Ctx

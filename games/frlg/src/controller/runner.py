@@ -160,6 +160,7 @@ class Runner:
         self.status_bad = False          # 自分のポケモンが状態異常（まひ・どく など）。回復するまで True
         self.pp_low = 2                  # 主力の攻撃技のPPがこれ以下になったら、倒せなくなる前に回復しに行く
         self.on_wild_result = None       # (種類, "defeated"/"fled") を受け取る
+        self.on_battle_end = None        # (野生/トレーナー, 場に出た自分のポケモン, 相手の種類) を受け取る
         self.nurses = _nurse_tiles(world)
         self.event_settle = 0.0 if dry_run else 2.0   # 話しかけ・イベントのあと、フィールドが続くのを待つ秒数
         self.last_gba = None
@@ -490,7 +491,10 @@ class Runner:
 
     def handle_ui(self, kind, st, ctx: Ctx):
         """会話・はい/いいえ・戦闘を1回分すすめる"""
-        ctx.ui += 1
+        if kind != "black":
+            # 暗転（ドアを出入りしたときの画面の切り替え）は会話・イベントに数えない。数えると、踏むと起きる
+            # イベントへ向かう途中でドアを出ただけで「イベントが起きた」とみなし、手前で手順を終えていた（2026-12-08）
+            ctx.ui += 1
         if ctx.in_battle and kind in ("dialog", "battle", "yesno"):
             self._read_stable(kind, ctx)      # 文を読み終えてから送る（送るのが早いと文を読めない）
         if kind == "dialog":
@@ -1471,6 +1475,9 @@ class Runner:
                     ctx.mon["seen"] = sorted(x for x in ctx.seen if x)
                     if self.on_wild_result:
                         self.on_wild_result(ctx.mon["species"], res, ctx.mon)
+                if ctx.in_battle and self.on_battle_end:
+                    opp = list(ctx.trainer_seen) if ctx.in_battle != "wild" else ([ctx.mon["species"]] if ctx.mon else [])
+                    self.on_battle_end(ctx.in_battle, sorted(x for x in ctx.seen if x), opp)
                 if ctx.in_battle:
                     self._clear_volatile()          # 混乱・メロメロは戦闘が終わると治る
                 ctx.last_ui, ctx.in_battle, ctx.mon, ctx.fled, ctx.avoid = None, None, None, False, False
