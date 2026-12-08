@@ -2457,8 +2457,18 @@ class Runner:
             dmg.append((self.move_use.get((uid_of(lead), i), 0), d["power"] * stab, i, m))
         if not dmg:
             return None, None
-        _, _, i, m = max(dmg)
-        return m, pp[i]
+        _, val, i, m = max(dmg)
+        left = pp[i]
+        if left is not None and left <= self.pp_low and (mv.get(m, {}).get("pp") or 99) <= 10:
+            # 最大 PP の少ない技（メガトンキック 5）が主力のときは、PP が少なくなっても、半分以上の強さの攻撃技の PP が
+            # 残っていれば、それを主力とみなす
+            # （2026-12-09 実機: PP 5 のメガトンキックが 2 になるたびに、25ばんどうろからハナダへ回復しに戻っていた）
+            alt = [(pp[j] or 0, j, mm) for _, v, j, mm in dmg
+                   if j != i and v >= val * 0.5 and pp[j] is not None and pp[j] > self.pp_low]
+            if alt:
+                _, j, mm = max(alt)
+                return mm, pp[j]
+        return m, left
 
     def needs_heal(self):
         """HPが少ない、または主力の技のPPが残り少ない（相手を倒せなくなる前に回復する）"""

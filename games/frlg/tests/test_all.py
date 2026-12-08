@@ -800,6 +800,14 @@ class TestBattleRules(unittest.TestCase):
             # 実際に多く使った技を主力とみなす
             r.move_use = {("SPECIES_CHARMANDER", 3): 5}
             self.assertFalse(r.needs_heal())
+            # 最大 PP 5 のメガトンキックが主力: 残り 2 でも、ひのこ（半分以上の強さ）の PP があれば回復しに戻らない
+            party[0]["moves"] = ["MOVE_SCRATCH", "MOVE_MEGA_KICK", "MOVE_EMBER", "MOVE_METAL_CLAW"]
+            r.move_use = {("SPECIES_CHARMANDER", 1): 3}
+            r.pp = {"SPECIES_CHARMANDER": [35, 2, 25, 35]}
+            self.assertFalse(r.needs_heal())
+            r.pp = {"SPECIES_CHARMANDER": [35, 2, 2, 2]}
+            self.assertTrue(r.needs_heal())
+            r.move_use = {}
             r.pp = {}
             self.assertFalse(r.needs_heal())       # PP が分からないときは HP だけで決める
             # 先頭で育てるトランセル: たいあたりの PP が切れたら回復（いとをはくでは倒せない）
