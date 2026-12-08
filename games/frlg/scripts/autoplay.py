@@ -98,6 +98,22 @@ def setup_catching(runner, a, log):
     runner.on_wild_result = on_result
 
 
+def load_procedures():
+    """攻略の記録から作った手順（procedure.json、クチバまで）に、自分で書いた道のりの手順（procedure_own.json、
+    scripts/route_build.py）を続ける。状態の番号は後ろの分だけずらす"""
+    proc = json.loads((DATA / "story_replay" / "procedure.json").read_text(encoding="utf-8"))
+    own_p = DATA / "story_replay" / "procedure_own.json"
+    if own_p.exists():
+        own = json.loads(own_p.read_text(encoding="utf-8"))
+        off = len(proc["snapshots"])
+        proc["snapshots"] = proc["snapshots"] + own["snapshots"]
+        for st in own["stages"]:
+            st = dict(st, state_start=st["state_start"] + off,
+                      ops=[dict(o, state_before=o["state_before"] + off) for o in st["ops"]])
+            proc["stages"].append(st)
+    return proc
+
+
 def pick(stages, spec):
     names = [s["stage"] for s in stages]
     a, _, b = spec.partition("-")
@@ -137,7 +153,7 @@ def main(argv=None):
     ap.add_argument("--no-catch", action="store_true", help="道中の野生を捕まえない（すべて逃げる）")
     ap.add_argument("--ball-reserve", type=int, default=5, help="投げずに残すボールの数（色違い用）")
     a = ap.parse_args(argv)
-    proc = json.loads((DATA / "story_replay" / "procedure.json").read_text(encoding="utf-8"))
+    proc = load_procedures()
     stages = pick(proc["stages"], a.stages)
     snaps = proc["snapshots"]
     w = World()

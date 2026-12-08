@@ -1,0 +1,170 @@
+"""自分で書いた道のり（data/routes/*.json）を仮想ゲームで通して、自動進行の手順を作る（data/story_replay/procedure_own.json）。
+
+攻略の記録（junari 由来の procedure.json）はクチバ（story11）までしかラベルが合わない。その先は自分で道のりを書く
+（2026-12-08 ユーザーの指示「ストーリー攻略までの道を記録しつつ突っ走って」）。
+道のりのファイルは高い水準の目標だけを書き、立つマス・向き・状態（GameState）はここで仮想ゲームを動かして決める。
+
+  python scripts/route_build.py                       # data/routes/ の全部を順に（ファイル名の順）
+  python scripts/route_build.py --routes 12_ssanne    # 指定した道のりだけ（前の道のりの終わりから続ける）
+
+道のりの手順（ops の各要素）:
+  {"op": "talk_npc", "script": "...", ["map": ...], ["answers": [true]], ["note": ...]}
+      その台本の人の隣（歩いて行けるマス）に立ち、人の方を向いて A
+  {"op": "talk", "map", "x", "y", "face", ["script"], ["answers"]}   立つマスと向きを直接書く（カウンター越しなど）
+  {"op": "trainer_npc", "script": "..."}    トレーナーに話しかけて戦う（視線に入っても同じ戦闘になる）
+  {"op": "step_on", "script": "...", ["x", "y"]}   座標イベントのマスを踏む
+  {"op": "goto" | "enter", "map", "x", "y"}
+出力の各手順は autoplay（Runner.run_op）がそのまま使う形（state_before / expect_after つき）
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common.paths import DATA, LOGS  # noqa: E402
+from controller.pad import DryRunPad  # noqa: E402
+from controller.runner import Ctx, Runner, Stop, _dumps  # noqa: E402
+from controller.virtual import VirtualGame  # noqa: E402
+from navigation.gamestate import GameState  # noqa: E402
+from navigation.world import World  # noqa: E402
+from recognition.localize import Localizer  # noqa: E402
+from recognition.screen import ScreenClassifier  # noqa: E402
+
+ROUTES = DATA / "routes"
+OUT = DATA / "story_replay" / "procedure_own.json"
+DIRS = {(0, -1): "UP", (0, 1): "DOWN", (-1, 0): "LEFT", (1, 0): "RIGHT"}
+
+
+def find_npc(w, script, mid=None):
+    for m_id, m in w.maps.items():
+        if mid and m_id != mid:
+            continue
+        for n in m.npcs:
+            if n.get("script") == script:
+                return m_id, n
+    raise SystemExit(f"台本 {script} の人が見つからない")
+
+
+def find_coord(w, script, x=None, y=None):
+    for (mid, cx, cy), evs in w.coord_events.items():
+        for e in evs:
+            if e["script"] == script and (x is None or (cx, cy) == (x, y)):
+                return mid, cx, cy
+    raise SystemExit(f"座標イベント {script} が見つからない")
+
+
+def resolve(r, w, g, runner, gs):
+    """道のりの1手順 → Runner の手順（立つマス・向きを今の仮想ゲームの状態で決める）"""
+    k = r["op"]
+    base = {k_: r[k_] for k_ in ("note", "answers", "battle", "gift_mon", "static_encounter") if k_ in r}
+    base.setdefault("answers", [])
+    base["answers"] = [a if isinstance(a, dict) else {"yes": bool(a), "text": ""} for a in base["answers"]]
+    if k in ("talk_npc", "trainer_npc"):
+        mid, n = find_npc(w, r["script"], r.get("map"))
+        nx, ny = g.sim.npc_pos(mid, n)
+        m = w.maps[mid]
+        best = None
+        for (dx, dy), face in DIRS.items():
+            sx, sy = nx - dx, ny - dy          # 人から見て face と逆の側に立つ
+            if not m.inside(sx, sy) or m.collision[sy, sx]:
+                continue
+            if runner.pos and runner.pos[0] == mid and (runner.pos[1], runner.pos[2]) == (sx, sy):
+                return {"op": "talk", "target": "npc", "map": mid, "x": sx, "y": sy, "face": face, "script": r["script"], **base}
+            p = runner.plan((mid, sx, sy), gs)
+            if p.get("found"):
+                cost = p.get("cost", len(p.get("steps", [])))
+                if best is None or cost < best[0]:
+                    best = (cost, sx, sy, face)
+        if best is None:
+            raise SystemExit(f"{r['script']} の隣に行けるマスが無い（{mid} {nx},{ny}）")
+        _, sx, sy, face = best
+        op = {"op": "talk", "target": "npc", "map": mid, "x": sx, "y": sy, "face": face, "script": r["script"], **base}
+        if k == "trainer_npc":
+            tids = n.get("trainer_ids") or []
+            op["trainers"], op["battle"] = tids, tids
+        return op
+    if k == "talk":
+        return {"op": "talk", "target": r.get("target", "npc"), "map": r["map"], "x": r["x"], "y": r["y"],
+                "face": r["face"], "script": r.get("script"), **base}
+    if k == "step_on":
+        mid, x, y = find_coord(w, r["script"], r.get("x"), r.get("y"))
+        return {"op": "step_on", "map": mid, "x": x, "y": y, "script": r["script"], **base}
+    if k in ("goto", "enter"):
+        return {"op": k, "map": r["map"], "x": r["x"], "y": r["y"], **base}
+    raise SystemExit(f"知らない手順 {k}")
+
+
+def start_from_procedure():
+    """junari の手順の最後（story11 の終わり）の位置と状態"""
+    proc = json.loads((DATA / "story_replay" / "procedure.json").read_text(encoding="utf-8"))
+    last = proc["stages"][-1]
+    op = last["ops"][-1]
+    return proc["snapshots"][op["state_before"]], op["expect_after"][:3], last["stage"]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--routes", default="", help="道のりの名前（カンマ区切り）。空なら data/routes/ の全部")
+    ap.add_argument("--allow-gift", action="store_true")
+    a = ap.parse_args(argv)
+    files = sorted(ROUTES.glob("*.json"))
+    if a.routes:
+        want = a.routes.split(",")
+        files = [f for f in files if f.stem in want]
+    snap0, pos0, after = start_from_procedure()
+    w, loc = World(), Localizer()
+    g = VirtualGame(w, GameState.from_json(_dumps(snap0)), list(pos0), localizer=loc)
+    LOGS.mkdir(exist_ok=True)
+    pad = DryRunPad(g, log_path=LOGS / "route_build.jsonl")
+    lines = []
+
+    def log(msg):
+        print(msg, flush=True)
+        lines.append(msg)
+    runner = Runner(w, pad, g, loc, ScreenClassifier(), log=log, sleep=lambda t: None, settle=0.0, dry_run=True)
+    runner.wait_field(Ctx(), prior=[pos0[0]])
+    snaps, ids, stages = [], {}, []
+
+    def sid(js):
+        if js not in ids:
+            ids[js] = len(snaps)
+            snaps.append(json.loads(js))
+        return ids[js]
+    ok = True
+    for f in files:
+        route = json.loads(f.read_text(encoding="utf-8"))
+        name = route["stage"]
+        start = list(g.pos[:3]) + [3, False]
+        st0 = sid(g.sim.gs.to_json())
+        ops = []
+        log(f"== {name}（{f.name}）開始 {g.pos[:3]}")
+        try:
+            for i, r in enumerate(route["ops"]):
+                js = g.sim.gs.to_json()
+                gs = GameState.from_json(js)
+                op = resolve(r, w, g, runner, gs)
+                op["state_before"] = sid(js)
+                log(f"[{name} {i}] {op['op']} {op['map']} ({op['x']},{op['y']}) {op.get('script') or ''}")
+                runner.run_op(op, gs, allow_gift=a.allow_gift)
+                m = w.maps[g.pos[0]]
+                op["expect_after"] = list(g.pos[:3]) + [int(m.elevation[g.pos[2], g.pos[1]]), False]
+                ops.append(op)
+        except Stop as e:
+            log(f"停止: {e}")
+            ok = False
+        stages.append({"stage": name, "start": start, "state_start": st0, "ops": ops, "replay_ok": ok,
+                       "own": True, "after": after})
+        after = name
+        if not ok:
+            break
+    out = {"stages": stages, "snapshots": snaps,
+           "note": "自分で書いた道のり（data/routes）を仮想ゲームで通して作った手順。scripts/route_build.py"}
+    OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    log(f"書いた: {OUT}（段階 {len(stages)}、状態 {len(snaps)}、すべて通った {ok}、仮想ゲームの誤り {g.errors}）")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
