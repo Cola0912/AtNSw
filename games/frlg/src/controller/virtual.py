@@ -200,6 +200,10 @@ class VirtualGame:
                 kind, info = self.sim.press_a()
                 if kind in ("npc", "bg"):
                     self._start_script("talk:" + kind, info)
+                elif kind == "surf":
+                    self.events.append({"kind": "surf", "info": info})
+                    self.queue = ["yesno:1", "dialog"]     # なみのりを つかいますか？ → はい → 〜の なみのり!
+                    self._next()
                 elif kind == "hidden_item":
                     self.events.append({"kind": "hidden_item", "info": info})
                     self.queue = ["dialog"]

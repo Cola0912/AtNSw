@@ -762,6 +762,21 @@ class Sim:
                 r = self.run_script(e["script"], kind="bg_event")
                 r["bg"] = [tm.map_id, e["event_index"], tx, ty]
                 return "bg", r
+        if not st.surf and "FLAG_BADGE05_GET" in self.gs.flags:
+            # 水に向いて A → なみのり（手持ちが覚えているかは仮想ゲームでは分からないので、覚えているとみなす）
+            old = self.planner.caps.surf
+            self.planner.caps.surf = True
+            try:
+                step = next((s_ for _, s_ in self.planner.neighbors(st)
+                             if s_.direction == DIR_NAME[self.facing] and s_.action == "surf_start"), None)
+            finally:
+                self.planner.caps.surf = old
+            if step is not None:
+                self._assume("手持ちのだれかが なみのり を覚えている")
+                self.state = step.state
+                rec = {"ev": "surf_start", "x": step.state.x, "y": step.state.y}
+                self.log.append(rec)
+                return "surf", rec
         bn = self.w.bname.get(tb, str(tb))
         if bn not in ("MB_NORMAL",):
             rec = {"ev": "metatile", "behavior": bn, "x": tx, "y": ty}

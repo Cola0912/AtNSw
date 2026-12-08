@@ -267,7 +267,12 @@ def main(argv=None):
                 op["expect_after"] = list(g.pos[:3]) + [int(m.elevation[g.pos[2], g.pos[1]]), False]
                 ops.append(op)
         except Stop as e:
-            log(f"停止: {e}")
+            log(f"停止: {e}（仮想 {g.pos} 画面 {g.mode} 波乗り {g.sim.state.surf} 直近の入力 {runner.trace[-6:]}）")
+            try:
+                import cv2
+                cv2.imwrite(str(LOGS / "route_build_stop.png"), g.frame())     # 止まったときの仮想ゲームの画面（調べる用）
+            except Exception:
+                pass
             ok = False
         stages.append({"stage": name, "start": start, "state_start": st0, "ops": ops, "replay_ok": ok,
                        "own": True, "after": after, "state_end": sid(g.sim.gs.to_json()), "end": list(g.pos[:3])})

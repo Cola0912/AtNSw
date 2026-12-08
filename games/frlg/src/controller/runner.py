@@ -191,6 +191,7 @@ class Runner:
         self.last_gba = None
         self.costs = Costs(encounter=encounter_cost)
         self.caps = Caps()
+        self.surfing = False             # なみのり中（経路探索の出発の状態。水に入る・上がる・ワープで切り替える）
         self.run_ok = True               # シューズがあれば走る（False で常に歩く）
         self.temp_hidden = set()         # (マップ, 人の番号) その場で消した木・岩（マップを出ると戻る）
         self.assume_moves = set()        # 仮想ゲーム用: 覚えたとみなす技（ひでんマシンを覚えさせた手順のあと）
@@ -259,6 +260,9 @@ class Runner:
         if self.pos:
             maps.append(self.pos[0])
             maps += sorted(self.graph.get(self.pos[0], ()))
+        for m in [m for m in extra if m]:
+            # 行き先のマップのとなり（続けて歩いて行き過ぎ、行き先の道路にあるゲートの建物へ入ったとき。2026-12-08 15ばんどうろ）
+            maps += sorted(self.graph.get(m, ()))
         return list(dict.fromkeys(maps))
 
     def observe(self, prior=(), expect=None, strict=False):
@@ -343,6 +347,9 @@ class Runner:
             self._publish(frame, gba, st, "field", h, all_hits, t_obs, t_cap, t_cls)
             return "field", h
         self._publish(frame, gba, st, "unknown", h, all_hits, t_obs, t_cap, t_cls)
+        if self.dry_run and __import__("os").environ.get("ROUTE_DEBUG"):
+            self.log(f"  （調べる用）判定できない: 種類 {st.kind} 最良 {h} 候補 {[(a.map_id, a.x, a.y, round(a.score, 3)) for a in all_hits[:4]]} "
+                     f"いま {self.pos} 予想 {expect} prior {prior}")
         return "unknown", h
 
     def _auto_flash(self):
@@ -514,7 +521,8 @@ class Runner:
                 self.log(f"  入力の取り消しで例外: {e!r}")
         raise Stop(f"安全監視: {v.reason}")
 
-    SAME_LOOK = ("_POKEMON_CENTER_1F", "_POKEMON_CENTER_2F", "_MART")
+    # 道路のゲートの建物（15ばんどうろ西・11ばんどうろ東・18ばんどうろ東は中が同じ）も同点になる（2026-12-08 仮想ゲーム）
+    SAME_LOOK = ("_POKEMON_CENTER_1F", "_POKEMON_CENTER_2F", "_MART", "_ENTRANCE_1F", "_ENTRANCE_2F")
 
     def _disambiguate_same_look(self, gba, h, hits, prior=()):
         """ポケモンセンター・ショップの中はどの町も見た目が同じで、位置推定が同点になる。
@@ -523,7 +531,10 @@ class Runner:
         suf = next((x for x in self.SAME_LOOK if h.map_id.endswith(x)), None)
         if suf is None:
             return h
-        refs = [m for m in ([self.pos[0]] if self.pos else []) + [self.last_saved_map] + [self.home_map] + list(prior) if m]
+        # いまの位置が分かっていれば、そこからの近さだけで決める。行き先（prior）を同じ重みで入れると、
+        # セキチクのセンターにいるのに行き先のグレン島のセンターと取り違えた（2026-12-08 仮想ゲーム。名前の順で同点が決まっていた）
+        # 分からないときは、先に調べるマップ（--where・行き先）→ 最後に見た位置 → ホームの順（同点はこの順で決める）
+        refs = [self.pos[0]] if self.pos else list(dict.fromkeys(m for m in list(prior) + [self.last_saved_map, self.home_map] if m))
         if not refs:
             return h
         # マップのつながりで近い順に調べる（幅優先、6つ先まで）
@@ -536,7 +547,9 @@ class Runner:
                         dist[n] = d
                         nxt.append(n)
             frontier = nxt
-        cands = sorted((d, m) for m, d in dist.items() if m.endswith(suf) and m in self.loc.full)
+        order = {m: i for i, m in enumerate(dist)}         # 幅優先で見つけた順（refs の順を引き継ぐ）
+        cands = sorted((d, order[m], m) for m, d in dist.items() if m.endswith(suf) and m in self.loc.full)
+        cands = [(d, m) for d, _, m in cands]
         for d, m in cands:
             sc = self.loc.score_at(gba, m, h.x, h.y)
             if sc >= h.score - 0.01:
@@ -1703,9 +1716,11 @@ class Runner:
         self.can_run = self.run_ok and "FLAG_SYS_B_DASH" in getattr(gs, "flags", set())
         flags = getattr(gs, "flags", set())
         cut = self.caps.cut or ("FLAG_BADGE02_GET" in flags and self.knows("MOVE_CUT"))
+        # なみのり: ピンクバッジ（FLAG_BADGE05_GET）と、手持ちのだれかが覚えていること（field_move.c / FLDEFF_USE_SURF）
+        surf = self.caps.surf or ("FLAG_BADGE05_GET" in flags and self.knows("MOVE_SURF"))
         smash = self.caps.rock_smash or ("FLAG_BADGE06_GET" in flags and self.knows("MOVE_ROCK_SMASH"))
-        caps = Caps(run=self.can_run, surf=self.caps.surf, cut=cut, rock_smash=smash)
-        r = find_route(self.w, State(mid, x, y, elev, False), goal[0], (goal[1], goal[2]), self.costs, caps, opts)
+        caps = Caps(run=self.can_run, surf=surf, cut=cut, rock_smash=smash)
+        r = find_route(self.w, State(mid, x, y, elev, bool(self.surfing)), goal[0], (goal[1], goal[2]), self.costs, caps, opts)
         return r
 
     def knows(self, move):
@@ -1728,6 +1743,19 @@ class Runner:
                 if sim is not None and sim.state.map_id == mid:
                     sim.dyn_hidden.add(n["npc_index"])      # 仮想ゲーム: 手持ちの技を知らないので、ここで消す
         self.log(f"  {('いあいぎり' if step['action'] == 'cut' else 'いわくだき')} で {x},{y} を通れるようにした")
+
+    def surf_start(self, step):
+        """水の方を向いて A →「なみのりを つかいますか？」に はい → 水の上へ（field_specials / FldEff_UseSurf）"""
+        d = step["dir"]
+        self.face(d)
+        self.press("A")
+        self.wait_field(Ctx(answers=[True]), settle_s=self.event_settle)
+        target = (step["map_id"], step["x"], step["y"])
+        if self.pos and tuple(self.pos) == target:
+            self.surfing = True
+            self.log(f"  なみのり で {target[1]},{target[2]} の水に入った")
+        else:
+            raise Stop(f"なみのり で水に入れなかった（いま {self.pos}、予定 {target}）")
 
     def run_tile(self, step):
         """その1マスを走れるか（ランニングシューズがあり、マップが走るのを許し、床が走れない種類でない）。
@@ -1759,7 +1787,10 @@ class Runner:
             if moves[0]["action"] in ("cut", "smash"):
                 self.field_obstacle(moves[0], gs)
                 continue
-            if self.chain_ok and self.facing == d:
+            if moves[0]["action"] == "surf_start":
+                self.surf_start(moves[0])
+                continue
+            if self.chain_ok and self.facing == d and not self.surfing:   # なみのりは速さが違うので1マスずつ
                 res = self._walk_chain(moves, ctx, stop_on_ui)
                 if res == "ui_stop":
                     return False
@@ -1776,7 +1807,7 @@ class Runner:
                 if s_["dir"] != d or s_["action"] not in ("walk", "run", "connection"):
                     break
                 n += 1
-            n = max(1, n) if moves[0]["action"] in ("walk", "run", "connection") else 1
+            n = max(1, n) if moves[0]["action"] in ("walk", "run", "connection") and not self.surfing else 1
             step = moves[n - 1]
             expect = (step["map_id"], step["x"], step["y"])
             before = tuple(self.pos)
@@ -1791,6 +1822,7 @@ class Runner:
             self.facing = d
             if now == expect:
                 stuck = 0
+                self.surfing = bool(step.get("surf"))      # 水の上を進んだ・陸に上がった（surf_stop）・ワープした
             elif now != before:
                 stuck = 0
                 self.log(f"  予定 {expect} と違う位置 {now}。その場から探し直す")
