@@ -336,6 +336,14 @@ class Sim:
                     self.setv(a[1], self.state.y, local)
                 elif c == "specialvar":
                     self.setv(a[0], self._specialvar(a[1]), local)
+                elif c == "checkmoney" and self.assume_bag_space:
+                    # 店・サファリの入場料など。仮想ゲームでは足りるとみなす（実機では文と画面で確かめる）
+                    local["VAR_RESULT"] = 1
+                    self._assume(f"お金が足りる（checkmoney {a[0] if a else ''}）")
+                elif c == "getpartysize" and self.assume_bag_space:
+                    # 手持ちの数。仮想ゲームでは 6 匹未満（空きがある）とみなす
+                    local["VAR_RESULT"] = 1
+                    self._assume("手持ちに空きがある（getpartysize）")
                 elif c in QUERY_CMDS:
                     local["VAR_RESULT"] = None
                 elif c in ("checkitemspace",):

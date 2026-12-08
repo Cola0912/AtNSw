@@ -62,7 +62,7 @@ def find_coord(w, script, x=None, y=None):
 def resolve(r, w, g, runner, gs):
     """道のりの1手順 → Runner の手順（立つマス・向きを今の仮想ゲームの状態で決める）"""
     k = r["op"]
-    base = {k_: r[k_] for k_ in ("note", "answers", "battle", "gift_mon", "static_encounter") if k_ in r}
+    base = {k_: r[k_] for k_ in ("note", "answers", "battle", "gift_mon", "static_encounter", "catch_static", "wild_fight", "warp_map", "through") if k_ in r}
     base.setdefault("answers", [])
     base["answers"] = [a if isinstance(a, dict) else {"yes": bool(a), "text": ""} for a in base["answers"]]
     if k in ("talk_npc", "trainer_npc"):

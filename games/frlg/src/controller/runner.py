@@ -5,7 +5,8 @@
 - 1歩ごとに位置を確かめるので、ぶつかり・NPC・ワープのずれがあっても、その場から経路を探し直す
 - 速さより確実さを優先する（ユーザーの方針）
 - レポート（セーブ）は書かない。ポケモンをもらう手順（gift_mon）と固定シンボル（static_encounter）では、
-  色違いの乱数調整のために止まる
+  色違いの乱数調整のために止まる。ただし catch_static の付いた固定シンボル（カビゴン。2026-12-08 ユーザー「カビゴンは捕まえる」）は
+  乱数調整せずに捕まえる。逃げる・倒すと二度と会えないので、逃げるべき場面では止まる
 - 野生のポケモンとの戦闘は、色違いかどうかの判定がまだ無いので止まる（色違いを逃げないため）
 """
 import json
@@ -179,6 +180,8 @@ class Runner:
         self.teach_hook = None           # 実機でひでんマシン・わざマシンを覚えさせる（scripts/teach_tool.py）
         self.mart_hook = None            # 実機: ショップで買う（scripts/mart_tool.py）。op と立っている位置を渡す
         self.force_fight = False         # この手順の野生は捕まえず・逃げずに戦う（ポケモンタワーのガラガラの幽霊）
+        self.static_catch = None         # この手順の固定シンボルを捕まえる {species, level}（逃げる・倒すと二度と会えない。カビゴン）
+        self.static_max_throws = 40      # 固定シンボルにはボールの数の許す限り投げる
         self.dynamic_warp = None         # エレベーターで選んだ階（MAP_DYNAMIC のワープの行き先）
         self.flash_active = False        # フラッシュを使った（洞窟の外に出ると消える）
         self.field_move_hook = None      # 実機: 手持ちの画面からフィールドの技（フラッシュ）を使う（party_tool）
@@ -653,6 +656,12 @@ class Runner:
             if ctx.in_battle == "wild" and ctx.mon is None:
                 ctx.mon = self.check_wild(ctx)
                 pol = self.wild_policy(ctx.mon["species"], ctx.mon) if self.wild_policy else "fight"
+                if (self.pos or ("",))[0].startswith("MAP_SAFARI_ZONE"):
+                    pol = "run"        # サファリの戦闘はコマンドが違う（ボール・エサ・いし・にげる）。にげる は同じ右下で、必ず逃げられる
+                    self.log(f"  サファリゾーンの {ctx.mon['species']}。サファリの戦闘は扱わないので逃げる")
+                if self.static_catch:
+                    pol = "catch"
+                    self.log(f"  固定シンボルの {ctx.mon['species']}。逃げる・倒すと二度と会えないので捕まえる（逃げない）")
                 if pol == "catch" and hp is not None and hp < self.catch_hp:
                     pol = "run"
                     self.log(f"  捕まえる対象だが HP {hp:.0%}。失敗したら倒れるおそれがあるので逃げる")
@@ -689,7 +698,7 @@ class Runner:
                 if not v.ok:
                     self.log(f"  安全監視: {v.reason}。捕獲をやめて逃げる")
                     ctx.catching, ctx.avoid = False, True
-            if ctx.in_battle == "wild" and ctx.catching and self.balls is not None and self.balls <= self.ball_floor:
+            if ctx.in_battle == "wild" and ctx.catching and self.balls is not None and self.balls <= (1 if self.static_catch else self.ball_floor):
                 # 捕まえる途中でボールが予備の数まで減った（色違い用に残す）。投げずに逃げる
                 self.log(f"  ボールの残り {self.balls}（予備 {self.ball_floor} 個は残す）。捕獲をやめて逃げる")
                 ctx.catching, ctx.avoid = False, True
@@ -708,6 +717,10 @@ class Runner:
                     self.log(f"  安全監視: {v.reason}。育てるのをやめて逃げる")
                     ctx.training, ctx.avoid = False, True
             low = hp is not None and hp < self.run_hp
+            if ctx.in_battle == "wild" and (low or ctx.avoid) and self.static_catch:
+                raise Stop(f"固定シンボル（{ctx.mon['species'] if ctx.mon else '?'}）の戦闘で逃げる場面になった"
+                           f"（HP {hp if hp is None else f'{hp:.0%}'}、ボール残り {self.balls}）。逃げると二度と会えないので、"
+                           "戦闘コマンドの画面で止まる")
             if ctx.in_battle == "wild" and (low or ctx.avoid):
                 if low:
                     self.log(f"  HP {hp:.0%}。野生戦から逃げる")
@@ -1103,10 +1116,12 @@ class Runner:
         （ProcessPocketSwitchInput: どうぐ→だいじなもの→ボール）ので、右を2回押せば必ずボールのポケット。
         道具を選ぶと「つかう／やめる」が出る（sContextMenuItems_BattleUse）ので A を2回"""
         ctx.throws += 1
-        if ctx.throws > self.max_throws:
-            raise Stop(f"ボールを {self.max_throws} 回投げても捕まらない")
-        if self.balls is not None and self.balls <= 0:
-            raise Stop("モンスターボールが無い（記録の残り 0）")
+        lim = self.static_max_throws if self.static_catch else self.max_throws
+        if ctx.throws > lim:
+            raise Stop(f"ボールを {lim} 回投げても捕まらない")
+        if self.balls is not None and self.balls <= (1 if self.static_catch else 0):
+            # ボールのポケットは手に入れた順。モンスターボールが 0 になると先頭が別のボール（マスターボール）になりうるので、1 個は残す
+            raise Stop(f"モンスターボールの残りが {self.balls}（記録）。先頭がマスターボールにならないよう、これ以上投げない")
         if self.balls is not None:
             self.balls -= 1
         self.log(f"  {ctx.mon['species']} にモンスターボールを投げる（{ctx.throws}回目、残り {self.balls}）")
@@ -2024,7 +2039,10 @@ class Runner:
     # ---------- 手順 ----------
     def run_op(self, op, gs, allow_gift=False, allow_menu=False):
         kind = op["op"]
-        if (op.get("gift_mon") or op.get("static_encounter")) and not allow_gift:
+        if op.get("static_encounter") and op.get("catch_static") and not op.get("gift_mon"):
+            if self.balls is not None and self.balls <= 1:
+                raise Stop(f"固定シンボル（{op.get('script')}）を捕まえる前に、モンスターボールの残りが {self.balls}（記録）。止まる")
+        elif (op.get("gift_mon") or op.get("static_encounter")) and not allow_gift:
             raise Stop(f"ポケモンを手に入れる手順（{op.get('script')}）。色違いの乱数調整のため止まる")
         if op.get("menu") and not allow_menu:
             self.log(f"  買い物の手順は飛ばす（{op.get('script')}）")
@@ -2051,10 +2069,12 @@ class Runner:
                 self.log(f"  {e}。" + ("HP が 3 割以上あるので、このまま戦う" if (kind == "trainer" or op.get("battle"))
                                        else "戦わない手順なので、このまま進む"))
         self.force_fight = bool(op.get("wild_fight"))
+        self.static_catch = op["catch_static"] if op.get("static_encounter") and op.get("catch_static") else None
         try:
             return self._run_op_body(kind, op, gs, ctx, goal)
         finally:
             self.force_fight = False
+            self.static_catch = None
 
     def _run_op_body(self, kind, op, gs, ctx, goal):
         if kind == "talk":
@@ -2073,8 +2093,8 @@ class Runner:
                 if arrived or ctx.ui == ui0 or not self.pos:
                     break
                 near = self.pos[0] == goal[0] and abs(self.pos[1] - goal[1]) + abs(self.pos[2] - goal[2]) <= 1
-                if near:
-                    break
+                if near or (op.get("warp_map") and self.pos[0] == op["warp_map"]):
+                    break       # 台本で別のマップへ移された（サファリゾーンの受付 → 中央）
                 # 途中のトレーナー戦などで止まった（目的のマスから遠い）→ もう一度向かう（2026-12-08 ポケモンタワー 3F）
                 self.log(f"  {goal} へ向かう途中で別のイベント（{self.pos}）。続けて向かう")
                 ui0 = ctx.ui
@@ -2088,6 +2108,11 @@ class Runner:
             self.goto(goal, gs, ctx, stop_on_ui=True)
             if ctx.ui == ui0:
                 self.log(f"  トレーナー戦が起きなかった（{op.get('script')}）。撃破済みか、視線の判定違い")
+        elif kind in ("enter", "goto") and op.get("through"):
+            # 踏むと動くマス（through）を通ってよい goto。サファリゾーンの受付へ戻ると、着いた所で「もう でますか？」→
+            # 2 歩下へ歩かされるので、受付の床（入場の踏むマス）を通る経路で目的のマスを決めておく。
+            # 途中の野生戦では止まらない（stop_on_ui を使わない）
+            self.goto(goal, gs, ctx, allow_coord=[(op["map"], x, y) for x, y in op["through"]])
         elif kind in ("enter", "goto"):
             self.goto(goal, gs, ctx)
         elif kind == "vermilion_trash":

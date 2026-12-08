@@ -39,6 +39,7 @@ GRIND_MAPS = {
     "TRAINER_RIVAL_POKEMON_TOWER": "MAP_ROUTE8",
     "TRAINER_RIVAL_SILPH": "MAP_ROUTE8",
     "TRAINER_LEADER_SABRINA": "MAP_ROUTE8",
+    "TRAINER_LEADER_KOGA": "MAP_ROUTE15",
 }
 
 
@@ -103,7 +104,7 @@ def setup_catching(runner, a, log):
         if dex.add(species, f"捕獲（{where}）"):
             log(f"  図鑑: {species} を登録（捕まえた数 {dex.count()}）")
         party = load_party()
-        lv = wild_level(species, where) or 1
+        lv = (runner.static_catch or {}).get("level") or wild_level(species, where) or 1
         mon_ = {"species": species, "level": lv, "gender": g, "moves": bdata.wild_moves(species, lv),
                 "note": f"{time.strftime('%Y-%m-%d')} 道中で捕獲（autoplay）。レベルは出現表の中央の見込み（未確認）"}
         if len(party) >= 6:
