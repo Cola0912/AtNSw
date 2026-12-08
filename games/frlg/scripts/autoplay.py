@@ -35,6 +35,7 @@ GRIND_MAPS = {
     "TRAINER_RIVAL_SS_ANNE": "MAP_ROUTE11",
     "TRAINER_LEADER_LT_SURGE": "MAP_ROUTE11",
     "TRAINER_LEADER_ERIKA": "MAP_ROUTE7",
+    "TRAINER_BOSS_GIOVANNI": "MAP_ROUTE7",      # ロケット団アジトのサカキ（アジトに野生はいない）
 }
 
 
@@ -125,7 +126,7 @@ def setup_catching(runner, a, log):
         if not party_:
             return
         ace = max(m_["level"] for m_ in party_)
-        need = ace + (LEVEL_MARGIN_LEADER if "LEADER" in boss[0] or "CHAMPION" in boss[0] else LEVEL_MARGIN_RIVAL)
+        need = ace + (LEVEL_MARGIN_LEADER if any(k_ in boss[0] for k_ in ("LEADER", "CHAMPION", "BOSS")) else LEVEL_MARGIN_RIVAL)
         mine = lambda: max((p_.get("level") or 0) for p_ in load_party())  # noqa: E731
         if mine() >= need:
             log(f"  {boss[0]}（最高 Lv{ace}）: こちらの最高 Lv{mine()} で足りる（目安 Lv{need}）")

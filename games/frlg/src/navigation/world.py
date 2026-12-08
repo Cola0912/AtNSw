@@ -24,6 +24,7 @@ FUNCS = [
     "IsDirectionalUpLeftStairWarp", "IsDirectionalDownLeftStairWarp",
     "IsDirectionalUpRightStairWarp", "IsDirectionalDownRightStairWarp",
     "IsSurfable", "IsWaterfall", "IsRunningDisallowed", "IsTallGrass", "IsLongGrass",
+    "IsSpinRight", "IsSpinLeft", "IsSpinUp", "IsSpinDown", "IsStopSpinning",
     "IsIce", "IsThinIce", "IsCrackedIce", "IsCrackedFloor", "IsSpinRight", "IsSpinLeft", "IsSpinUp", "IsSpinDown",
     "IsEastwardCurrent", "IsWestwardCurrent", "IsNorthwardCurrent", "IsSouthwardCurrent",
     "IsWalkNorth", "IsWalkSouth", "IsWalkEast", "IsWalkWest",

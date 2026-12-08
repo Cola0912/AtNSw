@@ -301,6 +301,8 @@ class Sim:
                         jump = (kindj, a[1])
                 elif re.fullmatch(r"(goto|call)_if_(defeated|not_defeated)", c):
                     kindj, op = c.split("_if_")
+                    if len(a) == 1:
+                        a = a[0].split()          # 区切りのカンマが抜けた行（RocketHideout_B1F_OnLoad）
                     d = a[0] in self.gs.defeated_trainers
                     if d == (op == "defeated"):
                         jump = (kindj, a[1])
@@ -614,10 +616,6 @@ class Sim:
                 if script:
                     r = self.run_script(script, kind="walk_into_sign")
                     return "sign", r
-        if (st.x, st.y) and self.metatile_coll:
-            t = self.front()
-            if t and t[0].map_id == st.map_id and self.metatile_coll.get((t[1], t[2])):
-                return "bump", None
         # 台本の setmetatile で通れるようになったマス（クチバジムの扉など）は、地図の衝突が 1 でも通す
         self.planner.opts.open_tiles = {(st.map_id, x, y) for (x, y), v in self.metatile_coll.items() if not v}
         step = None
@@ -625,6 +623,12 @@ class Sim:
             if s.direction == DIR_NAME[d]:
                 step = s
                 break
+        # 矢印・階段のワープは今いるマスで方向を押すと起きる（正面のマスの衝突は関係ない。ゲームコーナーの隠し階段）
+        here_warp = step is not None and step.action in ("warp_arrow", "warp_stair")
+        if not here_warp and self.metatile_coll:
+            t = self.front()
+            if t and t[0].map_id == st.map_id and self.metatile_coll.get((t[1], t[2])):
+                return "bump", None
         if step is None:
             return "bump", None
         if step.action.startswith("warp"):

@@ -59,6 +59,12 @@ HOLD_EARLY_MS = 60          # 長押しは n マス分よりこれだけ早く�
 TURN_MS = 60                # 向きが違うとき、向き変更の分だけ長く押す（実機の値は未確認。足りなければ閉ループで補う）
 OPPOSITE = {"UP": "DOWN", "DOWN": "UP", "LEFT": "RIGHT", "RIGHT": "LEFT"}
 # フラグが立つと台本（setmetatile）で通れるようになるマス。地図の衝突は変わらないので経路探索に教える
+# 倒すまで setmetatile の柵が閉じているマス（マップを読み込むたびの台本 OnLoad）。経路探索の地図には無いので、ふさがったマスとして渡す
+TRAINER_BARRIERS = {
+    "MAP_ROCKET_HIDEOUT_B1F": (["TRAINER_TEAM_ROCKET_GRUNT_12"], [(20, 19), (21, 19), (20, 20), (21, 20)]),
+    "MAP_ROCKET_HIDEOUT_B4F": (["TRAINER_TEAM_ROCKET_GRUNT_16", "TRAINER_TEAM_ROCKET_GRUNT_17"],
+                               [(17, 12), (18, 12), (17, 13), (18, 13)]),
+}
 FLAG_OPENS = {
     "FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES": ("MAP_VERMILION_CITY_GYM", [(4, 6), (5, 6), (6, 6), (4, 7), (5, 7), (6, 7)]),
 }
@@ -170,6 +176,7 @@ class Runner:
         self.leveling = False            # レベル上げの最中（野生とは戦う）
         self.teach_hook = None           # 実機でひでんマシン・わざマシンを覚えさせる（scripts/teach_tool.py）
         self.mart_hook = None            # 実機: ショップで買う（scripts/mart_tool.py）。op と立っている位置を渡す
+        self.dynamic_warp = None         # エレベーターで選んだ階（MAP_DYNAMIC のワープの行き先）
         self.flash_active = False        # フラッシュを使った（洞窟の外に出ると消える）
         self.field_move_hook = None      # 実機: 手持ちの画面からフィールドの技（フラッシュ）を使う（party_tool）
         self.dex_hook = None             # 実機: 図鑑の捕まえた数が足りなければ近くで捕まえる（dex_gate の手順）
@@ -538,6 +545,9 @@ class Runner:
         except Stop:
             raise
         except Exception as e:
+            if self.dry_run:
+                import traceback
+                self.log(traceback.format_exc())
             self._safety_stop(self.safety.on_pad_error(e))
         self.trace.append(button if ms == 80 else f"{button}:{ms}")
         try:
@@ -1631,8 +1641,10 @@ class Runner:
         self.temp_hidden = {k for k in self.temp_hidden if k[0] == mid}    # 切った木はマップを出ると戻る
         opened = {(m_, x_, y_) for f_, (m_, tiles) in FLAG_OPENS.items() if f_ in getattr(gs, "flags", set())
                   for x_, y_ in tiles}
-        opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked),
-                       hidden_npcs=set(self.temp_hidden), open_tiles=opened)
+        barrier = {(m_, x_, y_) for m_, (need, tiles) in TRAINER_BARRIERS.items()
+                   if not all(t_ in getattr(gs, "defeated_trainers", set()) for t_ in need) for x_, y_ in tiles}
+        opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked) | barrier,
+                       hidden_npcs=set(self.temp_hidden), open_tiles=opened, dynamic_warp=self.dynamic_warp)
         self.can_run = self.run_ok and "FLAG_SYS_B_DASH" in getattr(gs, "flags", set())
         flags = getattr(gs, "flags", set())
         cut = self.caps.cut or ("FLAG_BADGE02_GET" in flags and self.knows("MOVE_CUT"))
@@ -1924,14 +1936,21 @@ class Runner:
         try:
             best = None
             near = {self.pos[0]} | set(self.graph.get(self.pos[0], ()))
-            for _ in range(3):                       # マップグラフで3つ先まで広げて探す
+            tried = set()
+            # マップグラフで3つ先まで広げて探す。無ければ8つ先まで（ロケット団アジトの奥など）
+            for hops in range(1, 8):
                 near |= {n for m in list(near) for n in self.graph.get(m, ())}
-            for mid, (x, y) in self.nurses.items():
-                if mid not in near:
+                if hops < 3:
                     continue
-                r = self.plan((mid, x, y), gs)
-                if r.get("found") and (best is None or r["cost"] < best[0]):
-                    best = (r["cost"], (mid, x, y))
+                for mid, (x, y) in self.nurses.items():
+                    if mid not in near or mid in tried:
+                        continue
+                    tried.add(mid)
+                    r = self.plan((mid, x, y), gs)
+                    if r.get("found") and (best is None or r["cost"] < best[0]):
+                        best = (r["cost"], (mid, x, y))
+                if best is not None:
+                    break
             if best is None:
                 raise Stop(f"HPが少ないが、近くに回復できるポケモンセンターが見つからない（{self.pos}）")
             goal = best[1]
@@ -1973,7 +1992,7 @@ class Runner:
         ctx = Ctx(answers=[a["yes"] for a in op.get("answers", [])],
                   battle="trainer" if kind == "trainer" or op.get("battle") else None)
         goal = (op["map"], op["x"], op["y"])
-        boss = [b for b in (op.get("battle") or []) if b.startswith(("TRAINER_LEADER_", "TRAINER_RIVAL_", "TRAINER_CHAMPION"))]
+        boss = [b for b in (op.get("battle") or []) if b.startswith(("TRAINER_LEADER_", "TRAINER_RIVAL_", "TRAINER_CHAMPION", "TRAINER_BOSS_"))]
         if boss and self.level_hook:
             self.level_hook(boss, gs)          # ジムリーダー・ライバルの前に、レベルが足りなければ近くで上げる（全滅を避ける）
         need = self.trainer_hp if (kind == "trainer" or op.get("battle")) else self.heal_hp
@@ -1982,7 +2001,15 @@ class Runner:
             self.log(f"  {f'HP {self.last_hp:.0%}' if low_hp else self.heal_reason()}。この手順の前に回復する")
             if self.pos is None:
                 self.wait_field(Ctx())
-            self.heal(gs)
+            try:
+                self.heal(gs)
+            except Stop as e:
+                if (kind == "trainer" or op.get("battle")) and (self.last_hp is None or self.last_hp < 0.3):
+                    raise
+                # 戦う手順でも HP が 3 割以上あれば進む（サカキの部屋はエレベーターでしか出入りできない。レベルは関門で上げてある）
+                # 戦わない手順（エレベーターまで歩く等）は、回復できる所へ行けなくても進む（アジトの奥はエレベーターでしか出られない）
+                self.log(f"  {e}。" + ("HP が 3 割以上あるので、このまま戦う" if (kind == "trainer" or op.get("battle"))
+                                       else "戦わない手順なので、このまま進む"))
         if kind == "talk":
             self.goto(goal, gs, ctx)
             self.face(op["face"])
@@ -2047,6 +2074,27 @@ class Runner:
                 gs.flags.add(f)
                 if sim is not None:
                     sim.gs.flags.add(f)
+        elif kind == "elevator":
+            # エレベーターの操作盤（看板）を調べ → 階のメニュー（カーソルは今の階）→ 下に (目的 - 今) 回 → A
+            # → 動いた後、出口（MAP_DYNAMIC のワープ）は選んだ階へ着く（台本の setdynamicwarp）
+            self.goto(goal, gs, ctx)
+            self.face(op["face"])
+            dest = tuple(op["dest"])
+            if self.dry_run:
+                self.log(f"  （仮想ゲーム）エレベーターで {dest[0]} を選んだとみなす")
+            else:
+                self.press("A")
+                self.sleep(1.6)                      # 「なんかいに いきますか?」とメニューが出るまで（文を送らない）
+                k = op["to_index"] - op["from_index"]
+                for _ in range(abs(k)):
+                    self.press("DOWN" if k > 0 else "UP")
+                    self.sleep(0.35)
+                self.press("A")
+                self.wait_field(Ctx(), settle_s=self.event_settle)
+            self.dynamic_warp = dest
+            sim = getattr(self.src, "sim", None)
+            if sim is not None:
+                sim.planner.opts.dynamic_warp = dest
         elif kind == "dex_gate":
             # 図鑑で捕まえた数が n に届いていること（2番道路の研究員の フラッシュ は 10 匹）
             if self.dry_run:

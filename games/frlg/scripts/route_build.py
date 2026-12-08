@@ -119,6 +119,9 @@ def resolve(r, w, g, runner, gs):
     if k == "field_move":
         mid, x, y = (r["map"], r["x"], r["y"]) if "map" in r else runner.pos
         return {"op": "field_move", "map": mid, "x": x, "y": y, **{k_: v for k_, v in r.items() if k_ not in ("op", "map", "x", "y")}, **base}
+    if k == "elevator":
+        return {"op": "elevator", "map": r["map"], "x": r["x"], "y": r["y"], "face": r["face"], "dest": r["dest"],
+                "from_index": r["from_index"], "to_index": r["to_index"], **base}
     if k in ("vermilion_trash", "teach_hm"):
         # 実機では画面を読みながら進める特別な手順（runner）。位置は書いたまま
         return {"op": k, "map": r["map"], "x": r["x"], "y": r["y"], **{k_: v for k_, v in r.items() if k_ not in ("op",)}, **base}
@@ -137,6 +140,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--routes", default="", help="道のりの名前（カンマ区切り）。空なら data/routes/ の全部")
     ap.add_argument("--allow-gift", action="store_true")
+    ap.add_argument("--resume", default="", help="この段階から作り直す（前の段階は procedure_own.json のものを使う。速い）")
     a = ap.parse_args(argv)
     files = sorted(ROUTES.glob("*.json"))
     if a.routes:
@@ -144,6 +148,21 @@ def main(argv=None):
         files = [f for f in files if f.stem in want]
     snap0, pos0, after = start_from_procedure()
     w, loc = World(), Localizer()
+    kept, snaps_prev = [], []
+    if a.resume:
+        prev = json.loads(OUT.read_text(encoding="utf-8"))
+        names = [s_["stage"] for s_ in prev["stages"]]
+        if a.resume not in names:
+            raise SystemExit(f"{a.resume} は procedure_own.json に無い（{names}）")
+        k = names.index(a.resume)
+        kept, snaps_prev = prev["stages"][:k], prev["snapshots"]
+        if not all(s_.get("replay_ok") for s_ in kept):
+            raise SystemExit("前の段階に通らなかったものがある")
+        rs = prev["stages"][k]
+        snap0, pos0 = snaps_prev[rs["state_start"]], rs["start"][:3]
+        after = kept[-1]["stage"] if kept else after
+        done = {s_["stage"] for s_ in kept}
+        files = [f for f in files if json.loads(f.read_text(encoding="utf-8"))["stage"] not in done]
     g = VirtualGame(w, GameState.from_json(_dumps(snap0)), list(pos0), localizer=loc)
     LOGS.mkdir(exist_ok=True)
     pad = DryRunPad(g, log_path=LOGS / "route_build.jsonl")
@@ -154,7 +173,13 @@ def main(argv=None):
         lines.append(msg)
     runner = Runner(w, pad, g, loc, ScreenClassifier(), log=log, sleep=lambda t: None, settle=0.0, dry_run=True)
     runner.wait_field(Ctx(), prior=[pos0[0]])
-    snaps, ids, stages = [], {}, []
+    snaps, ids, stages = list(snaps_prev), {}, list(kept)
+    for i_, sn in enumerate(snaps):
+        ids.setdefault(GameState.from_json(_dumps(sn)).to_json(), i_)
+    for s_ in kept:
+        for op_ in s_["ops"]:
+            if op_["op"] == "teach_hm" and op_.get("move"):
+                runner.assume_moves.add(op_["move"])
 
     def sid(js):
         if js not in ids:

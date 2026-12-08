@@ -1766,6 +1766,25 @@ class TestBlackNotUi(unittest.TestCase):
         self.assertEqual(ctx.ui, 0)
 
 
+class TestSpinTiles(unittest.TestCase):
+    """回転床（ロケット団アジト）: 乗るとその向きに滑り、止まる床か壁で止まる（2026-12-08）"""
+
+    def test_spin_slide(self):
+        from navigation.pathfind import Planner, State
+        p = Planner(world())
+        got = {(st.action, st.direction, ns.x, ns.y) for ns, st in p.neighbors(State("MAP_ROCKET_HIDEOUT_B2F", 9, 19, 3, False))}
+        # (9,20) は右向きの回転床。(13,20) の止まる床まで 4 マス滑る
+        self.assertIn(("spin", "DOWN", 13, 20), got)
+
+    def test_dynamic_warp(self):
+        from navigation.pathfind import find_route, State, Options
+        st = State("MAP_ROCKET_HIDEOUT_ELEVATOR", 0, 3, 3, False)
+        self.assertFalse(find_route(world(), st, "MAP_ROCKET_HIDEOUT_B4F", (19, 5)).get("found"))
+        r = find_route(world(), st, "MAP_ROCKET_HIDEOUT_B4F", (19, 5),
+                       opts=Options(dynamic_warp=("MAP_ROCKET_HIDEOUT_B4F", 20, 23)))
+        self.assertTrue(r.get("found"))
+
+
 class TestHoldMs(unittest.TestCase):
     """長押しの長さ: 向きが分からないときも、離す時刻がマスの境目に来ない（2026-12-08）"""
 

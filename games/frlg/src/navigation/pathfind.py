@@ -26,6 +26,9 @@ from navigation.world import (DIRS, DIR_NAME, DIR_NORTH, DIR_SOUTH, DIR_EAST, DI
 
 OPPOSITE_BLOCK = {DIR_SOUTH: "IsSouthBlocked", DIR_NORTH: "IsNorthBlocked", DIR_WEST: "IsWestBlocked", DIR_EAST: "IsEastBlocked"}
 TARGET_BLOCK = {DIR_SOUTH: "IsNorthBlocked", DIR_NORTH: "IsSouthBlocked", DIR_WEST: "IsEastBlocked", DIR_EAST: "IsWestBlocked"}
+# 回転床（ロケット団アジト）: 乗るとその向きに滑り続け、止まる床か、ぶつかる所で止まる。途中の回転床で向きが変わる
+# （src/field_player_avatar.c TryUpdatePlayerSpinDirection / DoForcedMovement）
+SPIN = {"IsSpinRight": DIR_EAST, "IsSpinLeft": DIR_WEST, "IsSpinUp": DIR_NORTH, "IsSpinDown": DIR_SOUTH}
 JUMP = {DIR_SOUTH: "IsJumpSouth", DIR_NORTH: "IsJumpNorth", DIR_WEST: "IsJumpWest", DIR_EAST: "IsJumpEast"}
 ARROW = {DIR_SOUTH: "IsSouthArrowWarp", DIR_NORTH: "IsNorthArrowWarp", DIR_WEST: "IsWestArrowWarp", DIR_EAST: "IsEastArrowWarp"}
 STAIR = {DIR_WEST: ("IsDirectionalUpLeftStairWarp", "IsDirectionalDownLeftStairWarp"),
@@ -93,6 +96,7 @@ class Options:
     allow_coord: set = field(default_factory=set)   # (map_id, x, y) 起動する座標イベントでも踏んでよいマス（イベントを起こす目的地）
     blocked_tiles: set = field(default_factory=set)  # (map_id, x, y) 実際に進めなかったマス（その場にいるNPCなど）
     open_tiles: set = field(default_factory=set)     # (map_id, x, y) 台本の setmetatile で通れるようになったマス（クチバジムの扉など）
+    dynamic_warp: tuple = None                       # (map_id, x, y) 行き先が MAP_DYNAMIC のワープ（エレベーター）の着く所（台本の setdynamicwarp）
 
 
 @dataclass(frozen=True)
@@ -239,10 +243,18 @@ class Planner:
 
     def _arrive(self, w):
         """ワープ到着後の状態と、自動歩行があればその note"""
-        dm = self.w.maps.get(w["dest_map"])
-        if dm is None or not w["resolved"] or w["dest_x"] is None:
-            return None
-        x, y = w["dest_x"], w["dest_y"]
+        if w["dest_map"] == "MAP_DYNAMIC":
+            if not self.opts.dynamic_warp:
+                return None
+            dmid, x, y = self.opts.dynamic_warp
+            dm = self.w.maps.get(dmid)
+            if dm is None:
+                return None
+        else:
+            dm = self.w.maps.get(w["dest_map"])
+            if dm is None or not w["resolved"] or w["dest_x"] is None:
+                return None
+            x, y = w["dest_x"], w["dest_y"]
         if not dm.inside(x, y):
             return None
         b = int(dm.behavior[y, x])
@@ -256,6 +268,43 @@ class Planner:
                 y += 1
                 note = "扉から自動で1歩南へ"
         return State(dm.map_id, x, y, elev, surf), note
+
+    def spin_dir(self, b):
+        for f, d in SPIN.items():
+            if self.w.is_(f, b):
+                return d
+        return None
+
+    def slide(self, m, x, y, elev, d):
+        """回転床 (x, y) に乗った後に止まるマス (x, y, 高さ, 滑ったマス数)。止まらない（輪になる）なら None。
+        滑る間はマップの接続をまたがない・ワープも踏まない（アジトの回転床の範囲で十分）"""
+        objs = self.objects(m.map_id)
+        seen = set()
+        n = 0
+        while True:
+            b = int(m.behavior[y, x])
+            if n > 0 and self.w.is_("IsStopSpinning", b):
+                return x, y, elev, n
+            nd = self.spin_dir(b)
+            if nd is not None:
+                d = nd
+            if (x, y, d) in seen:
+                return None
+            seen.add((x, y, d))
+            dx, dy = DIRS[d]
+            tx, ty = x + dx, y + dy
+            if not m.inside(tx, ty):
+                return x, y, elev, n
+            tb = int(m.behavior[ty, tx])
+            te = int(m.elevation[ty, tx])
+            opened = (m.map_id, tx, ty) in self.opts.open_tiles
+            if ((m.collision[ty, tx] != 0 and not opened) or self.w.is_(OPPOSITE_BLOCK[d], b)
+                    or (self.w.is_(TARGET_BLOCK[d], tb) and not opened) or elevation_mismatch(elev, te)
+                    or (tx, ty) in objs or (m.map_id, tx, ty) in self.opts.blocked_tiles):
+                return x, y, elev, n
+            elev = update_elevation(elev, int(m.elevation[y, x]), te)
+            x, y = tx, ty
+            n += 1
 
     def neighbors(self, s: State):
         w, c = self.w, self.costs
@@ -299,6 +348,15 @@ class Planner:
                 if self.opts.diagnose and not (tm.collision[ty, tx] != 0):
                     ns = State(tm.map_id, tx, ty, update_elevation(s.elev, ce, te), s.surf)
                     yield ns, Step(ns, "coord_blocked", dn, self.opts.npc_penalty, "座標イベントが起動")
+                continue
+            sd = None if s.surf else self.spin_dir(tb)
+            if sd is not None and not crossed and tm.collision[ty, tx] == 0 and (tx, ty) not in tobjs                     and not elevation_mismatch(s.elev, te) and not w.is_(OPPOSITE_BLOCK[d], cb) and not w.is_(TARGET_BLOCK[d], tb):
+                r_ = self.slide(tm, tx, ty, update_elevation(s.elev, ce, te), sd)
+                if r_ is not None:
+                    fx, fy, fe, n_ = r_
+                    ns = State(tm.map_id, fx, fy, fe, False)
+                    yield ns, Step(ns, "spin", dn, c.walk * (1 + 0.5 * n_) + self._enter_cost(tm, fx, fy, False),
+                                   f"回転床 ({tx},{ty}) から {n_} マス滑る")
                 continue
             if w.unsupported[tb] and (tm.map_id, tx, ty) not in self.opts.open_tiles:
                 self.unsupported_hits.add((tm.map_id, tx, ty, w.bname.get(tb, tb)))
@@ -447,6 +505,13 @@ def find_route(world, start: State, goal_map: str, goal_xy=None, costs=None, cap
     """マップ間の階層探索: まずマップグラフで候補マップを絞り、その中でタイル単位の Dijkstra を行う。
     見つからなければ候補を広げて再探索（最後は全マップ）"""
     g = map_graph(world)
+    dyn = getattr(opts, "dynamic_warp", None) if opts is not None else None
+    if dyn and dyn[0] in g:
+        # エレベーターの出口（MAP_DYNAMIC）は選んだ階へつながる
+        g = {k: set(v) for k, v in g.items()}
+        for mid, m in world.maps.items():
+            if any(w["dest_map"] == "MAP_DYNAMIC" for ws in m.warps.values() for w in ws):
+                g[mid].add(dyn[0])
     rg = {k: set() for k in g}
     for u, vs in g.items():
         for v in vs:
