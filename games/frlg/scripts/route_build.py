@@ -18,6 +18,7 @@
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -91,7 +92,7 @@ def resolve(r, w, g, runner, gs):
                     if best is None or cost < best[0]:
                         best = (cost, sx, sy, face)
         if best is None:
-            raise SystemExit(f"{r['script']} の隣に行けるマスが無い（{mid} {nx},{ny}）")
+            raise SystemExit(f"{r['script']} の隣に行けるマスが無い（{mid} {nx},{ny}。いまの位置 runner {runner.pos} / 仮想 {g.pos[:3]}）")
         _, sx, sy, face = best
         op = {"op": "talk", "target": "npc", "map": mid, "x": sx, "y": sy, "face": face, "script": r["script"], **base}
         if k == "trainer_npc":
@@ -152,14 +153,19 @@ def main(argv=None):
     if a.resume:
         prev = json.loads(OUT.read_text(encoding="utf-8"))
         names = [s_["stage"] for s_ in prev["stages"]]
-        if a.resume not in names:
-            raise SystemExit(f"{a.resume} は procedure_own.json に無い（{names}）")
-        k = names.index(a.resume)
-        kept, snaps_prev = prev["stages"][:k], prev["snapshots"]
+        if a.resume in names:
+            k = names.index(a.resume)
+            kept, snaps_prev = prev["stages"][:k], prev["snapshots"]
+            rs = prev["stages"][k]
+            snap0, pos0 = snaps_prev[rs["state_start"]], rs["start"][:3]
+        else:
+            # まだ無い段階: 最後の段階の終わりから続ける
+            kept, snaps_prev = prev["stages"], prev["snapshots"]
+            if "state_end" not in kept[-1]:
+                raise SystemExit(f"{a.resume} は procedure_own.json に無く、最後の段階の終わりの状態も無い（{names}）")
+            snap0, pos0 = snaps_prev[kept[-1]["state_end"]], kept[-1]["end"]
         if not all(s_.get("replay_ok") for s_ in kept):
             raise SystemExit("前の段階に通らなかったものがある")
-        rs = prev["stages"][k]
-        snap0, pos0 = snaps_prev[rs["state_start"]], rs["start"][:3]
         after = kept[-1]["stage"] if kept else after
         done = {s_["stage"] for s_ in kept}
         files = [f for f in files if json.loads(f.read_text(encoding="utf-8"))["stage"] not in done]
@@ -202,6 +208,12 @@ def main(argv=None):
                 op["state_before"] = sid(js)
                 log(f"[{name} {i}] {op['op']} {op['map']} ({op['x']},{op['y']}) {op.get('script') or ''}")
                 runner.run_op(op, gs, allow_gift=a.allow_gift)
+                if runner.pos and runner.pos[0] != g.pos[0]:
+                    # 台本のワープで別のマップへ移された（フジ老人など）。実機の位置合わせで先に調べるマップを手順に書く
+                    op["warp_map"] = g.pos[0]
+                    log(f"  台本で {g.pos[0]} へ移った（位置合わせは {runner.pos} と読んだ）。手順に warp_map を書いて読み直す")
+                    runner.pos = None
+                    runner.wait_field(Ctx(), prior=[g.pos[0]], expect=tuple(g.pos[:3]))
                 if op["op"] == "teach_hm" and op.get("move"):
                     runner.assume_moves.add(op["move"])
                 if op.get("script") in ("EventScript_CutTree", "EventScript_RockSmash") and r.get("op") == "talk_npc":
@@ -217,13 +229,15 @@ def main(argv=None):
                     if f_.startswith("FLAG_FOUND_BOTH_VERMILION"):
                         g.sim.gs.flags.add(f_)          # 特別な手順が状態に足したもの（仮想ゲームにも反映）
                 m = w.maps[g.pos[0]]
+                if os.environ.get("ROUTE_DEBUG"):
+                    log(f"  → {g.pos[:3]} 不確定 {g.sim.uncertain[-2:]} 変数 {[(k, v) for k, v in g.sim.gs.vars.items() if 'TOWER' in k]}")
                 op["expect_after"] = list(g.pos[:3]) + [int(m.elevation[g.pos[2], g.pos[1]]), False]
                 ops.append(op)
         except Stop as e:
             log(f"停止: {e}")
             ok = False
         stages.append({"stage": name, "start": start, "state_start": st0, "ops": ops, "replay_ok": ok,
-                       "own": True, "after": after})
+                       "own": True, "after": after, "state_end": sid(g.sim.gs.to_json()), "end": list(g.pos[:3])})
         after = name
         if not ok:
             break

@@ -438,6 +438,10 @@ class Sim:
                         self.gs.defeated_trainers.discard(a[0])
                     elif c == "special" and a:
                         rec.setdefault("specials", []).append(a[0])
+                        if a[0] == "StartMarowakBattle":
+                            # シルフスコープを持っていれば正体が分かり、倒すと VAR_RESULT = FALSE（CB2_EndMarowakBattle）
+                            self._assume("ポケモンタワーのガラガラの幽霊に勝つ")
+                            self.setv("VAR_RESULT", 0, local)
                 else:
                     self.unknown_cmds[c] = self.unknown_cmds.get(c, 0) + 1
                 if jump:

@@ -71,6 +71,9 @@ def setup_catching(runner, a, log):
         save_tally()
 
     def policy(species, mon=None):
+        if runner.force_fight:
+            log(f"  {species}: この手順の野生は戦って倒す（捕まえられない・逃げると先へ進めない）")
+            return "fight"
         mark = (mon or {}).get("caught_mark")
         if mark is True and not dex.has(species) and a.real:
             dex.add(species, "戦闘中の図鑑の印で確認")

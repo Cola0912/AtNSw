@@ -176,6 +176,7 @@ class Runner:
         self.leveling = False            # レベル上げの最中（野生とは戦う）
         self.teach_hook = None           # 実機でひでんマシン・わざマシンを覚えさせる（scripts/teach_tool.py）
         self.mart_hook = None            # 実機: ショップで買う（scripts/mart_tool.py）。op と立っている位置を渡す
+        self.force_fight = False         # この手順の野生は捕まえず・逃げずに戦う（ポケモンタワーのガラガラの幽霊）
         self.dynamic_warp = None         # エレベーターで選んだ階（MAP_DYNAMIC のワープの行き先）
         self.flash_active = False        # フラッシュを使った（洞窟の外に出ると消える）
         self.field_move_hook = None      # 実機: 手持ちの画面からフィールドの技（フラッシュ）を使う（party_tool）
@@ -2010,17 +2011,34 @@ class Runner:
                 # 戦わない手順（エレベーターまで歩く等）は、回復できる所へ行けなくても進む（アジトの奥はエレベーターでしか出られない）
                 self.log(f"  {e}。" + ("HP が 3 割以上あるので、このまま戦う" if (kind == "trainer" or op.get("battle"))
                                        else "戦わない手順なので、このまま進む"))
+        self.force_fight = bool(op.get("wild_fight"))
+        try:
+            return self._run_op_body(kind, op, gs, ctx, goal)
+        finally:
+            self.force_fight = False
+
+    def _run_op_body(self, kind, op, gs, ctx, goal):
         if kind == "talk":
             self.goto(goal, gs, ctx)
             self.face(op["face"])
             self.press("A")
-            self.wait_field(ctx, settle_s=self.event_settle)
+            # 台本で別のマップへ移される手順（warp_map）は、そのマップを先に調べて位置を読む
+            self.wait_field(ctx, settle_s=self.event_settle, prior=[op["warp_map"]] if op.get("warp_map") else ())
             if (op.get("script") or "").endswith("_Nurse"):
                 self._healed()
         elif kind == "step_on":
             ui0 = ctx.ui
-            self.goto(goal, gs, ctx, allow_coord=[goal], stop_on_ui=True)
-            self.wait_field(ctx, settle_s=self.event_settle)
+            for _ in range(30):
+                arrived = self.goto(goal, gs, ctx, allow_coord=[goal], stop_on_ui=True)
+                self.wait_field(ctx, settle_s=self.event_settle)
+                if arrived or ctx.ui == ui0 or not self.pos:
+                    break
+                near = self.pos[0] == goal[0] and abs(self.pos[1] - goal[1]) + abs(self.pos[2] - goal[2]) <= 1
+                if near:
+                    break
+                # 途中のトレーナー戦などで止まった（目的のマスから遠い）→ もう一度向かう（2026-12-08 ポケモンタワー 3F）
+                self.log(f"  {goal} へ向かう途中で別のイベント（{self.pos}）。続けて向かう")
+                ui0 = ctx.ui
             if ctx.ui == ui0:
                 # 実機の進行がストーリー再生と違い、イベントが済んでいる（例: メニューを既に開いた）ことがある
                 self.log(f"  {goal} を踏んだがイベントが起きない（{op.get('script')}）。済んでいるとみなして進む")
