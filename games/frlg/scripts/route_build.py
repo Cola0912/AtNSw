@@ -243,7 +243,13 @@ def main(argv=None):
                 op = resolve(r, w, g, runner, gs)
                 op["state_before"] = sid(js)
                 log(f"[{name} {i}] {op['op']} {op['map']} ({op['x']},{op['y']}) {op.get('script') or ''}")
-                runner.run_op(op, gs, allow_gift=a.allow_gift)
+                if any(not x_["yes"] for x_ in op.get("answers", [])):
+                    # いいえ と答える手順（グレンジムのクイズ）: 仮想ゲームの はい/いいえ も手順の答えに合わせる（既定は はい）
+                    g.sim.yesno = [int(x_["yes"]) for x_ in op["answers"]]
+                try:
+                    runner.run_op(op, gs, allow_gift=a.allow_gift)
+                finally:
+                    g.sim.yesno = []
                 if runner.pos and runner.pos[0] != g.pos[0]:
                     # 台本のワープで別のマップへ移された（フジ老人など）。実機の位置合わせで先に調べるマップを手順に書く
                     op["warp_map"] = g.pos[0]

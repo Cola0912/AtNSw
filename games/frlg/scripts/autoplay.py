@@ -40,6 +40,7 @@ GRIND_MAPS = {
     "TRAINER_RIVAL_SILPH": "MAP_ROUTE8",
     "TRAINER_LEADER_SABRINA": "MAP_ROUTE8",
     "TRAINER_LEADER_KOGA": "MAP_ROUTE15",
+    "TRAINER_LEADER_BLAINE": "MAP_ROUTE21_NORTH",
 }
 
 
@@ -288,6 +289,9 @@ def main(argv=None):
     ap.add_argument("--wild-rate", type=float, default=0.0, help="仮想ゲームの遭遇率（検証用）")
     ap.add_argument("--no-catch", action="store_true", help="道中の野生を捕まえない（すべて逃げる）")
     ap.add_argument("--ball-reserve", type=int, default=5, help="投げずに残すボールの数（色違い用）")
+    ap.add_argument("--dex-sweep", action="store_true",
+                    help="段階を終えるたびに、通ったマップの草むらで図鑑に無い種類を捕まえる（ボールに余裕があるとき）")
+    ap.add_argument("--sweep-battles", type=int, default=40, help="図鑑埋めで1つのマップで戦う回数の上限")
     a = ap.parse_args(argv)
     proc = load_procedures()
     stages = pick(proc["stages"], a.stages)
@@ -369,6 +373,49 @@ def main(argv=None):
             summary["ev_mon_battles"].append(b)
             log(f"  注意: {ev_mon} が戦闘に出た（相手 {opp}）。autoplay は努力値を数えないので、あとで記録を直す")
     runner.on_battle_end = on_battle_end
+
+    def dex_sweep(st):
+        """2026-12-08 ユーザー「ボールの数に余裕があれば、図鑑埋めも進めてほしい。目標はポケモンリーグ踏破までの間に
+        捕獲可能なポケモンをすべて捕まえること」。段階で通ったマップの草むら（land）の種類のうち、図鑑に無いものを、
+        ボールに余裕があるあいだ捕まえる。1 マップ --sweep-battles 回まで（出にくい種類は後回し。次に通ったときにまた試す）"""
+        import sqlite3
+        from common.paths import DB_PATH
+        from state import dex
+        maps = []
+        for o in st["ops"]:
+            for m_ in (o.get("map"), (o.get("expect_after") or [None])[0]):
+                if m_ and m_ not in maps:
+                    maps.append(m_)
+        con = sqlite3.connect(DB_PATH)
+        snap_i = st.get("state_end", st["ops"][-1].get("state_before") if st["ops"] else st.get("state_start"))
+        gs_ = GameState.from_json(_dumps(snaps[snap_i]))
+        for m_ in maps:
+            rows = con.execute("SELECT species, SUM(CAST(slot_rate_percent AS INTEGER)) FROM wild_encounters "
+                               "WHERE map_id=? AND version='FIRERED' AND method='land' GROUP BY species", (m_,)).fetchall()
+            missing = {sp: r for sp, r in rows if not dex.has(sp)}
+            if not missing:
+                continue
+            if runner.balls is None or runner.balls <= runner.ball_floor + 2:
+                log(f"  図鑑埋め: {m_} に未登録 {sorted(missing)} がいるが、ボールの残り {runner.balls}（予備 {runner.ball_floor}）。見送る")
+                return
+            log(f"  図鑑埋め: {m_} で未登録 {missing}（出る割合 %）を捕まえる（最大 {a.sweep_battles} 戦）")
+
+            def done(m_=m_):
+                if all(dex.has(sp) for sp in missing):
+                    return True
+                return runner.balls is not None and runner.balls <= runner.ball_floor
+            try:
+                runner.grind(m_, gs_, done, max_battles=a.sweep_battles)
+            except Stop as e:
+                # 上限まで戦った・草むらへ行けない、は図鑑埋めだけ見送って先へ進む。色違い・手持ちが倒れた などは止まる
+                if not ("野生戦の上限" in str(e) or "草むら" in str(e)):
+                    raise
+                log(f"  図鑑埋め: {m_} は見送る（{e}）")
+            left = [sp for sp in missing if not dex.has(sp)]
+            log(f"  図鑑埋め: {m_} 終わり（残り {left}、捕まえた数 {dex.count()}、ボール {runner.balls}）")
+            runner.heal(gs_)
+        con.close()
+
     try:
         if a.where:
             from controller.runner import Ctx
@@ -386,6 +433,8 @@ def main(argv=None):
                                       "end": list(runner.pos) if runner.pos else None, "end_matches_replay": end_ok})
             log(f"== {st['stage']} 完了: 手順 {len(res)} 入力 {len(runner.trace) - n0} 終了位置 {runner.pos}"
                 + ("" if end_ok is None else f" 再生と一致 {end_ok}"))
+            if a.dex_sweep:
+                dex_sweep(st)
     except Stop as e:
         summary["stopped"] = str(e)
         log(f"停止: {e}")

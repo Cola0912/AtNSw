@@ -69,6 +69,12 @@ TRAINER_BARRIERS = {
 FLAG_OPENS = {
     "FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES": ("MAP_VERMILION_CITY_GYM", [(4, 6), (5, 6), (6, 6), (4, 7), (5, 7), (6, 7)]),
 }
+# 旗が立つと起きなくなる座標イベント（マップに入ったときの台本が VAR_TEMP_* を変える。経路探索は VAR_TEMP を UNKNOWN とする）
+# グレンジムの扉: ひみつのカギを拾う（FLAG_HIDE_POKEMON_MANSION_B1F_SECRET_KEY）と、島に入るたび VAR_TEMP_1 = 1 になり
+# 「かぎが かかっている」の床が起きない（CinnabarIsland_EventScript_CheckUnlockGym）
+FLAG_COORD_PASS = {
+    "FLAG_HIDE_POKEMON_MANSION_B1F_SECRET_KEY": [("MAP_CINNABAR_ISLAND", 20, 5)],
+}
 
 
 def hold_ms(n, d, facing):
@@ -531,10 +537,12 @@ class Runner:
         suf = next((x for x in self.SAME_LOOK if h.map_id.endswith(x)), None)
         if suf is None:
             return h
-        # いまの位置が分かっていれば、そこからの近さだけで決める。行き先（prior）を同じ重みで入れると、
-        # セキチクのセンターにいるのに行き先のグレン島のセンターと取り違えた（2026-12-08 仮想ゲーム。名前の順で同点が決まっていた）
-        # 分からないときは、先に調べるマップ（--where・行き先）→ 最後に見た位置 → ホームの順（同点はこの順で決める）
-        refs = [self.pos[0]] if self.pos else list(dict.fromkeys(m for m in list(prior) + [self.last_saved_map, self.home_map] if m))
+        # 2026-12-08 仮想ゲーム: 同点を名前の順で決めていて、セキチクのセンターにいるのに行き先のグレン島のセンターと取り違えた。
+        # また、いまの位置だけで決めると、15ばんどうろのゲートを（同じ近さの）18ばんどうろのゲートと取り違えた
+        # いまの位置 → 先に調べるマップ（経路の次のマップ・--where）の順。同点はこの順で決める。
+        # 最後に見た位置・ホームは、いまの位置が分からないときだけ使う
+        refs = list(dict.fromkeys(m for m in ([self.pos[0]] if self.pos else []) + list(prior)
+                                  + ([] if self.pos else [self.last_saved_map, self.home_map]) if m))
         if not refs:
             return h
         # マップのつながりで近い順に調べる（幅優先、6つ先まで）
@@ -542,7 +550,7 @@ class Runner:
         for d in range(1, 7):
             nxt = []
             for m in frontier:
-                for n in self.graph.get(m, ()):
+                for n in sorted(self.graph.get(m, ())):       # 毎回同じ順にする（集合の順は実行ごとに変わる）
                     if n not in dist:
                         dist[n] = d
                         nxt.append(n)
@@ -1723,6 +1731,7 @@ class Runner:
         c_closed, c_open = closures.tiles_for(self.w, gs)
         barrier |= c_closed
         opened |= c_open
+        allow_coord = set(allow_coord) | {t_ for f_, ts in FLAG_COORD_PASS.items() if f_ in getattr(gs, "flags", set()) for t_ in ts}
         opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked) | barrier,
                        hidden_npcs=set(self.temp_hidden), open_tiles=opened, dynamic_warp=self.dynamic_warp)
         self.can_run = self.run_ok and "FLAG_SYS_B_DASH" in getattr(gs, "flags", set())
