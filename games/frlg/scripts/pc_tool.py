@@ -4,7 +4,7 @@
 
 画面の流れ（2026-12-06 ニビのポケモンセンターで実機の画面を撮って確かめた）:
   A →「レッドは パソコンの スイッチを いれた!」→ A → メニュー（だれかのパソコン / レッドのパソコン / オーキドのパソコン / スイッチをきる）
-  → だれかのパソコン → 「だれかの パソコンに せつぞく した!」→「ポケモンの あずかり システムを よびだした!」
+  → だれかのパソコン（マサキに会ったあとは マサキのパソコン）→ 「だれかの パソコンに せつぞく した!」→「ポケモンの あずかり システムを よびだした!」
   → メニュー（ポケモンを つれていく / ポケモンを あずける / ボックスを せいりする / どうぐを せいりする / さようなら）
   → ポケモンを あずける → あずける画面（左に選んだポケモンの名前、中央に手持ちの列。手のカーソルは 1番目）
   → 1番目から右で 2番目、下で 3〜6番目 → A → 小メニュー（あずける / ようすをみる / マーキング / にがす / やめる）
@@ -34,6 +34,18 @@ class Stop(Exception):
 
 # あずける画面の手持ちの列（GBA 座標）。枠の中の左端の画素が青なら、その枠にポケモンがいる
 COLUMN_PROBE = [(92, 68)] + [(141, 20 + 24 * i) for i in range(5)]
+NAME_LINE2 = (6, 76, 112)          # 2 行目「/しゅぞく」（GBA 座標 x0, x1, y の中心）
+_SMALL = str.maketrans("ァィゥェォッャュョヮぁぃぅぇぉっゃゅょゎ", "アイウエオツヤユヨワあいうえおつやゆよわ")
+
+
+def _plain(t):
+    """濁点・半濁点を外し、小さい字を大きくする（読み違えやすいところをならす）"""
+    import unicodedata
+    t = "".join(c for c in unicodedata.normalize("NFD", t) if c not in "゙゚")
+    return t.translate(_SMALL)
+
+
+COLUMN_RECTS = [(88, 58, 120, 80)] + [(138, 12 + 24 * i, 164, 30 + 24 * i) for i in range(5)]   # GBA 座標 (x0, y0, x1, y1)
 NAME_LINE = (6, 76, 96)            # 左の欄の名前（x0, x1, 行の中心）
 SUB_ARROW = (166, 176, 41, 121)    # 小メニューの矢印の範囲
 SUB_FIRST_ROW = (44, 54)           # 1行目（あずける）の矢印の行の範囲
@@ -45,6 +57,7 @@ class PCTool:
     def __init__(self, src, pad, log=print, wait=0.45):
         self.src, self.pad, self.log, self.wait = src, pad, log, wait
         self.cursor = 0
+        self.name_check = True
         self.deposited = []            # あずけ終えた [(slot, species)]（あずける前の番号）
 
     def gba(self):
@@ -90,10 +103,12 @@ class PCTool:
     @staticmethod
     def column(g):
         """手持ちの列の6枠が埋まっているか（青い枠 = いる）"""
+        # 1 点で見ると、手のカーソルやポケモンの絵（リザードン・オニドリル）が重なって空と読み違えた（2026-12-09 ヤマブキ）。
+        # 枠の四角の中の青の割合で見る（いる枠は 0.29〜0.77）
         out = []
-        for x, y in COLUMN_PROBE:
-            b, gg, r = (int(v) for v in g[y, x])
-            out.append(b > gg + 50)
+        for x0, y0, x1, y1 in COLUMN_RECTS:
+            r = g[y0:y1, x0:x1].astype(int)
+            out.append(float((r[..., 0] > r[..., 1] + 50).mean()) >= 0.12)
         return out
 
     @staticmethod
@@ -116,7 +131,8 @@ class PCTool:
     def _select(self, spec, want, what):
         """メニューで want を含む項目に矢印を合わせて A"""
         items, cur = self.wait_for(lambda: (lambda r: r if r[0] else None)(self.menu(self.gba(), spec)), what=what)
-        idx = next((i for i, t in enumerate(items) if want in t), None)
+        wants = (want,) if isinstance(want, str) else tuple(want)
+        idx = next((i for i, t in enumerate(items) if any(w in t for w in wants)), None)
         if idx is None:
             raise Stop(f"{what} に「{want}」が無い: {items}")
         for _ in range(8):
@@ -135,7 +151,8 @@ class PCTool:
         self.press("A", settle=0.8)
         self.wait_for(lambda: "スイッチ" in self.dialog(), what="「パソコンの スイッチを いれた」")
         self.press("A", settle=0.8)
-        self._select(TOP_MENU, "だれかの", "パソコンのメニュー")
+        # マサキに会うまでは「だれかの パソコン」、会ったあとは「マサキの パソコン」（2026-12-09 ヤマブキで実機の画面で確かめた）
+        self._select(TOP_MENU, ("だれかの", "マサキの"), "パソコンのメニュー")
         self.wait_for(lambda: "せつぞく" in self.dialog(), what="「せつぞく した」")
         self.press("A", settle=0.8)
         self.wait_for(lambda: "よびだした" in self.dialog() or "あずかり" in self.dialog(), what="「あずかり システムを よびだした」")
@@ -168,9 +185,34 @@ class PCTool:
         if not col[slot]:
             raise Stop(f"{slot + 1}番目の枠が空: {col}")
         self.move_to(slot)
-        sp, raw = self.cursor_species(self.gba())
+        for _ in range(6):                      # カーソルを動かした直後は読み違えることがある。何度か読む
+            time.sleep(0.3)
+            sp, raw = self.cursor_species(self.gba())
+            if sp == species:
+                break
         if sp != species:
-            raise Stop(f"{slot + 1}番目は {species} のはずが、画面の名前は {raw!r}（{sp}）")
+            # 小さい字・濁点の読み違い（2026-12-09 ポッポ → 'ポゥポ'・'ポョボ'、2 行目の「/ポッポ」→ '/ボッボ'）。
+            # 濁点・半濁点と小さい字をならし、1 行目（ニックネーム）と 2 行目（/種類）のどちらかが、
+            # 予定の名前に十分近く、ほかのどの名前よりも近ければ同じとみなす
+            g_ = self.gba()
+            reads = [raw, menus.read_dark_line(g_, *NAME_LINE)[0], menus.read_dark_line(g_, *NAME_LINE2)[0]]
+            jp = jp_of_species()
+            for t in reads:
+                t = _plain(t or "").lstrip("/")
+                if not t:
+                    continue
+                want = difflib.SequenceMatcher(None, t, _plain(jp.get(species, ""))).ratio()
+                other = max((difflib.SequenceMatcher(None, t, _plain(n)).ratio() for sp_, n in jp.items() if sp_ != species),
+                            default=0)
+                if want >= 0.6 and want > other:
+                    self.log(f"  PC: 名前の読み {t!r} を {species} とみなす（{want:.2f} > ほか {other:.2f}）")
+                    sp = species
+                    break
+        if sp != species:
+            if not self.name_check:
+                self.log(f"  PC: {slot + 1}番目の名前は {raw!r} と読んだが、照らさずに進む（--no-name-check。画面は人が確かめた）")
+            else:
+                raise Stop(f"{slot + 1}番目は {species} のはずが、画面の名前は {raw!r}（{sp}）")
         n_before = sum(col)
         self.press("A", settle=0.7)
         ar = self.wait_for(lambda: self.sub_arrow_row(self.gba()), what="小メニュー")
@@ -205,6 +247,27 @@ class PCTool:
             self.close()
 
 
+def record_deposited(party, deposited, note="pc_tool であずけた"):
+    """あずけた [(slot, species)] を手持ちの記録から除き、box.json に足す（番号はあずける前のもの）"""
+    import json
+    from battle.brain import save_party
+    from common.paths import DATA
+    box_path = DATA / "story_replay" / "box.json"
+    try:
+        box = json.loads(box_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        box = []
+    for s, sp in sorted(deposited, reverse=True):
+        if party[s]["species"] != sp:
+            raise SystemExit(f"記録の {s + 1} 番目が {party[s]['species']}（あずけたのは {sp}）。記録は変えない")
+        mon = party.pop(s)
+        box.append({**mon, "box": 1, "deposited_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "note": (mon.get("note", "") + " / " + note).strip(" /")})
+        print(f"記録: {sp} を手持ちからボックスへ")
+    box_path.write_text(json.dumps(box, ensure_ascii=False, indent=1), encoding="utf-8")
+    save_party(party)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=("deposit",))
@@ -212,37 +275,26 @@ def main(argv=None):
     ap.add_argument("--real", action="store_true")
     ap.add_argument("--allow-real", action="store_true")
     ap.add_argument("--cam", type=int, default=int(__import__("os").environ.get("AUTONSW_CAM", 3)))
+    ap.add_argument("--no-name-check", action="store_true", help="名前の読みで照らさない（画面を人が確かめたとき）")
     a = ap.parse_args(argv)
     if not (a.real and a.allow_real):
         sys.exit("実機専用（--real --allow-real）")
     from autoplay import RealSource
     from controller.pad import RealPad
-    from battle.brain import load_party, save_party
+    from battle.brain import load_party
     party = load_party()
     if 0 in a.slots:
         sys.exit("先頭はあずけない")
     src, pad = RealSource(a.cam), RealPad("COM4", allow_real=True)
+    pt = PCTool(src, pad)
+    pt.name_check = not a.no_name_check
     try:
-        PCTool(src, pad).deposit([(s, party[s]["species"]) for s in a.slots])
+        pt.deposit([(s, party[s]["species"]) for s in a.slots])
     finally:
         pad.close()
         src.close()
-    # あずけ終わった（途中で止まれば Stop で上に抜けて、記録は変えない）: 手持ちの記録から除き、box.json に足す
-    import json
-    import time
-    from common.paths import DATA
-    box_path = DATA / "story_replay" / "box.json"
-    try:
-        box = json.loads(box_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        box = []
-    for s in sorted(a.slots, reverse=True):
-        mon = party.pop(s)
-        box.append({**mon, "box": 1, "deposited_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-                    "note": (mon.get("note", "") + " / pc_tool であずけた").strip(" /")})
-        print(f"記録: {mon['species']} を手持ちからボックスへ")
-    box_path.write_text(json.dumps(box, ensure_ascii=False, indent=1), encoding="utf-8")
-    save_party(party)
+        if pt.deposited:     # 途中で止まっても、あずけ終えた分は記録する
+            record_deposited(party, pt.deposited)
 
 
 if __name__ == "__main__":

@@ -104,6 +104,17 @@ class Hw:
         self.d.press(b, ms=ms, release_ms=50, wait=True)
         time.sleep(after)
 
+    def _room(self, timeout=90.0):
+        """M5Stack の列に空きができるまで待つ。send_state は 5 秒で諦めるが、タイトルで 34 秒待つ命令などがあるので長く待つ。
+        空きを待つ間も、先に積んだ命令は M5Stack の中で途切れずに続く（時間はずれない）"""
+        d = self.d
+        end = time.monotonic() + timeout
+        with d._cv:
+            while len(d._cmd_pending) >= d._cq_limit:
+                if time.monotonic() > end:
+                    raise RuntimeError("M5Stack の命令の列が空かない")
+                d._cv.wait(1.0)
+
     def queue(self, seq):
         """[(ボタン or None, 押す ms, 離す ms)] を M5Stack に積んで、終わるまで待つ"""
         from pabb2 import BTN
@@ -113,6 +124,7 @@ class Hw:
             for ms, m in ((hold, mask), (rel, 0)):
                 while ms > 0:
                     step = min(ms, 60000)
+                    self._room()
                     self.d.send_state(int(round(step)), m if m else 0)
                     ms -= step
                     total += step
@@ -184,51 +196,152 @@ def check_summary(hw, slot):
     g2 = hw.gba()
     cv2.imwrite(str(SHOTS / f"{time.strftime('%H%M%S')}_stats_gba.png"), g2)
     observed = read_stats(g2)
+    gender = read_gender(g2)
     pt.press("B", settle=1.5)
     pt.press("B", settle=0.6)
     pt.close_party()
     shiny = max(star) >= 6
-    return nat, shiny, text, star, observed
+    return nat, shiny, text, star, observed, gender
 
 
-STAT_ROWS = None    # 実数値の数字の位置（GBA 座標）。実機の 2 枚目の画面を見て決める。None の間は読まない
+# のうりょくのページ（GBA 座標）。数字は縦 9 点の決まった行に、隙間を空けて右寄せで並ぶ（2026-12-09 実機の画面で確かめた）
+STAT_BANDS = {"HP": 23, "Attack": 41, "Defense": 54, "SpAttack": 67, "SpDefense": 80, "Speed": 93}   # 行の上の y
+STAT_X = (190, 238)
+EXP_BANDS = (106, 119)            # 経験値の 2 行（字の形を取るのに使う）
+DIGITS = DATA / "templates" / "summary_digits.json"    # ゲームの画面から取った字の形（リポジトリに入れない）
+
+
+def _glyphs(g, y0, x0=STAT_X[0], x1=STAT_X[1]):
+    """行の中の字を左から [(x, 9 行 × 幅 の 0/1)]。隙間（暗い点の無い列）で分ける"""
+    dark = g[y0:y0 + 9, x0:x1].mean(axis=2) < 110
+    cols = dark.any(axis=0)
+    out, x = [], 0
+    while x < len(cols):
+        if not cols[x]:
+            x += 1
+            continue
+        e = x
+        while e < len(cols) and cols[e]:
+            e += 1
+        out.append((x0 + x, dark[:, x:e].astype(np.uint8)))
+        x = e
+    return out
+
+
+def learn_digits(g, known):
+    """見えている数字が分かっている画面から字の形を取る。known: {行の上の y: "107/107"}"""
+    tm = {}
+    for y0, text in known.items():
+        gl = _glyphs(g, y0, 170 if y0 == STAT_BANDS["HP"] else STAT_X[0])
+        if len(gl) != len(text):
+            raise SystemExit(f"y={y0} の字の数 {len(gl)} が {text!r} と合わない")
+        for ch, (_, m) in zip(text, gl):
+            tm.setdefault(ch, m.tolist())
+    DIGITS.parent.mkdir(parents=True, exist_ok=True)
+    DIGITS.write_text(json.dumps(tm), encoding="utf-8")
+    return tm
+
+
+def _read_line(g, y0, tm, x0=STAT_X[0]):
+    s = ""
+    for _, m in _glyphs(g, y0, x0):
+        best, bd = None, 1e9
+        for ch, t in tm.items():
+            t = np.array(t, np.uint8)
+            if t.shape != m.shape:
+                continue
+            d = int((t != m).sum())
+            if d < bd:
+                best, bd = ch, d
+        if best is None or bd > 4:
+            return None
+        s += best
+    return s
+
+
+GENDER_BOX = (95, 18, 118, 32)      # のうりょくのページの名前の右の ♂♀（GBA 座標）
+
+
+def read_gender(g2):
+    """"F"（赤い ♀）・"M"（青い ♂）・None。背景は紫なので、緑と、反対の色が暗い点だけを数える"""
+    x0, y0, x1, y1 = GENDER_BOX
+    r = g2[y0:y1, x0:x1].astype(int)
+    b, gg, rr = r[..., 0], r[..., 1], r[..., 2]
+    red = int(((rr > 120) & (gg < 70) & (b < 70)).sum())
+    blue = int(((b > 120) & (gg < 110) & (rr < 70)).sum())
+    if red >= 4 and red > 2 * blue:
+        return "F"
+    if blue >= 4 and blue > 2 * red:
+        return "M"
+    return None
 
 
 def read_stats(g2):
     """のうりょくの画面から実数値（HP 最大・攻撃・防御・特攻・特防・素早さ = Mon.ivs と同じ並び）。読めない所は None"""
-    if STAT_ROWS is None:
+    try:
+        tm = json.loads(DIGITS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
-    return None
+    out = []
+    for k in frlg.STAT_KEYS:
+        t = _read_line(g2, STAT_BANDS[k], tm, 170 if k == "HP" else STAT_X[0])
+        if k == "HP" and t and "/" in t:
+            t = t.split("/")[-1]
+        out.append(int(t) if t and t.isdigit() else None)
+    return tuple(out) if any(v is not None for v in out) else None
 
 
 def save_report(hw):
-    """START → レポート → はい → (上書き) はい → 書き終わり。カーソルを読んで確かめてから押す"""
-    from recognition import menus
-    hw.press("PLUS", after=0.8)
-    for _ in range(8):
-        sm = menus.start_menu(hw.gba())
-        if sm is None:
-            raise SystemExit("START メニューが開かない")
-        if sm["cursor_text"] == "レポート":
+    """START → レポート → 「かきこみますか?」はい →（あれば「うわがき しますか?」はい）→ 書き終わりの文を待って B で閉じる。
+    画面の文を読んで押す。書き終わったあとに A を押すと、目の前の研究員に話しかけてしまう"""
+    from recognition import menus, ocr
+
+    def dialog():
+        return "".join(l["text"] for l in ocr.read_box(hw.gba(), "dialog") if l["text"])
+
+    t = dialog()
+    if "かきこみますか" not in t and "かいても" not in t:
+        hw.press("PLUS", after=0.8)
+        for _ in range(8):
+            sm = menus.start_menu(hw.gba())
+            if sm is None:
+                raise SystemExit("START メニューが開かない")
+            if sm["cursor_text"] == "レポート":
+                break
+            hw.press("DOWN", after=0.3)
+        else:
+            raise SystemExit("START メニューで レポート に合わせられない")
+        hw.press("A", after=1.5)               # レポート →「かきこみますか?」はい/いいえ（カーソルは はい）
+        t = dialog()
+    asked = 0
+    for _ in range(60):
+        if ("かきこみますか" in t or "かいても" in t or "うわがき" in t) and asked < 3:
+            log(f"  レポート: {t} → はい")
+            hw.press("A", after=1.5)
+            asked += 1
+        elif "のこした" in t:
             break
-        hw.press("DOWN", after=0.3)
+        else:
+            time.sleep(0.5)
+        t = dialog()
     else:
-        raise SystemExit("START メニューで レポート に合わせられない")
-    hw.press("A", after=1.5)       # レポートを かきますか? はい/いいえ（カーソルは はい）
-    hw.press("A", after=2.0)       # まえの レポートに うわがき しますか?（あれば）
-    hw.press("A", after=6.0)
+        hw.shot("save_unknown")
+        raise SystemExit(f"レポートを書き終えた文が読めない（最後に読んだ文: {t!r}）")
+    log(f"  レポート: {t}")
     hw.shot("saved")
-    hw.press("B", after=1.0)
+    hw.press("B", after=1.2)       # 文を閉じる（B は話しかけない）
     hw.press("B", after=1.0)
 
 
-def calibrate(t, g, nat, seeds, observed=None):
+def calibrate(t, g, nat, seeds, observed=None, gender=None):
     """外れたポケモンの性格（と読めれば実数値）から、当たった (シードのずれ, 消費のずれ) の候補（近い順）。
     実数値があればほぼ 1 つに絞れる。性格だけだと 25 消費おきに候補があるので粗い"""
     from battle import data
     base = data.species()[g["species"]]["base"]
     if observed:
-        c = frlg.identify(t, nat, observed, base, g["level"], seeds=seeds, seed_span=2, adv_span=1000)
+        # 2026-12-09 1 回目はシードが表の 14 個後ろ・消費が 572 多かった。広く探す（実数値まで合う偶然はほぼ無い）
+        c = frlg.identify(t, nat, observed, base, g["level"], gender=gender, ratio=g["gender_ratio"], seeds=seeds,
+                          seed_span=40, adv_span=2000)
         if c:
             return [(di, dn) for di, dn, _ in c[:5]], True
     c = frlg.identify(t, nat, seeds=seeds, seed_span=0, adv_span=600)
@@ -260,7 +373,7 @@ def main():
     ap.add_argument("--save-first", action="store_true")
     ap.add_argument("--resets", type=int, default=20)
     ap.add_argument("--slot", type=int, default=None, help="受け取ったポケモンが入る手持ちの位置（0 始まり。既定: 記録の手持ちの数）")
-    ap.add_argument("--cam", type=int, default=4)
+    ap.add_argument("--cam", type=int, default=int(__import__("os").environ.get("AUTONSW_CAM", 3)))
     ap.add_argument("--port", default="COM4")
     a = ap.parse_args()
     g = GIFTS[a.target]
@@ -289,12 +402,12 @@ def main():
         ext = M5StackExt.attach(hw.d)
     except Exception:
         ext = None
+    if a.save_first:                 # ゲームを終了する前に（--probe でも終了する）
+        save_report(hw)
     if a.probe:
         reset_to_home(hw)
         log(f"試し: 画面は {SHOTS} に保存した")
         return
-    if a.save_first:
-        save_report(hw)
     from battle.brain import load_party
     slot = a.slot if a.slot is not None else len(load_party())
     if slot >= 6:
@@ -310,8 +423,8 @@ def main():
         else:
             blind_sequence(hw, g, tm)
         time.sleep(1.0)
-        nat, shiny, text, star, observed = check_summary(hw, slot)
-        log(f"  結果: 性格 {nat} 色違い {shiny}（星の黄色 {star}） メモ「{text}」 実数値 {observed}")
+        nat, shiny, text, star, observed, gender = check_summary(hw, slot)
+        log(f"  結果: 性格 {nat} 色違い {shiny}（星の黄色 {star}） メモ「{text}」 実数値 {observed} 性別 {gender}")
         if shiny and nat in g["natures"]:
             save_report(hw)
             log("  色違いで性格も合った。レポートを書いた")
@@ -323,18 +436,21 @@ def main():
         if shiny:
             log("  色違いだが性格が違う。性格を優先してやり直す（レポートは書かない）")
         if nat:
-            d, sure = calibrate(t, g, nat, seeds, observed)
+            d, sure = calibrate(t, g, nat, seeds, observed, gender)
             log(f"  当たった (シードのずれ, 消費のずれ) の候補（近い順、{'実数値で絞った' if sure else '性格だけ'}）: {d}")
-            if d:
+            if d and sure:
                 di, dn = d[0]
-                if di and sure:
+                if di:
                     # 隣のシードに当たった = タイトルで A を押すのがずれた。表の Delay の差だけタイトルの補正を戻す
                     idx = next(i for i, (ms, sd) in enumerate(seeds) if ms == t.delay_ms and sd == t.seed)
                     calib["seed"] = calib["seed"] - (seeds[idx + di][0] - seeds[idx][0]) / frlg.FRAME_MS
-                    log(f"  タイトルの補正を {calib['seed']:.1f} に直す")
-                elif not di and (sure or abs(dn) <= 300):
+                    log(f"  タイトルの補正を {calib['seed']:.2f} に直す")
+                if dn:
                     calib["ingame"] = calib["ingame"] - dn
-                    log(f"  ゲーム内の補正を {calib['ingame']} に直す")
+                    log(f"  ゲーム内の補正を {calib['ingame']:.1f} に直す")
+            elif d and not d[0][0] and abs(d[0][1]) <= 300:
+                calib["ingame"] = calib["ingame"] - d[0][1]
+                log(f"  （性格だけの見当で）ゲーム内の補正を {calib['ingame']:.1f} に直す")
             st.setdefault("misses", []).append({"nature": nat, "observed": observed, "cands": d[:3], "calib": dict(calib)})
         st.update({"pick": idx, "calib": calib})
         all_ = load_state()
