@@ -1695,6 +1695,11 @@ class Runner:
         if ctx.last_q not in ("forget_q", "giveup_q"):
             ctx.q_wait = 0
             return False
+        last_t = (self.text.recent(1) or [""])[-1]
+        if "おぼえずに" in last_t or ("おぼえた" in last_t and "おぼえたい" not in last_t) or "わすれた" in last_t:
+            # 問いの答えはもう済んでいる（最後の文が結果）。送ってよい
+            ctx.last_q, ctx.q_wait, ctx.moves_full = None, 0, False
+            return False
         ctx.q_wait += 1
         if ctx.q_wait == 1:
             self.log(f"  技の問い（{ctx.last_q}）の文が出た。はい/いいえ が出るまで文送りのボタンを押さない（画面 {kind}）")
@@ -1858,6 +1863,9 @@ class Runner:
                 u = lu if species_of(lu) == e["species"] else self._resolve(e["species"], ctx)
                 self._party_forget(u, e["move"])
             elif t == "not_learned":
+                # 問いは終わった。あとから届いた「あきらめますか」の文で、問いの待ちに戻らない
+                # （2026-12-09 実機: リザードンの つばさでうつ。「おぼえずに おわった!」のあとも はい/いいえ を待って止まった）
+                ctx.last_q, ctx.moves_full = None, False
                 mv = e.get("move") or ctx.learning
                 self.log(f"  文: {e.get('name') or '?'} は {e.get('move_name') or mv} を覚えなかった")
                 for lst in self._expect().values():
