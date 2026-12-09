@@ -109,7 +109,10 @@ class PartyTool:
                 self.press("B", settle=0.6)
                 clear = 0
                 continue
-            if float(g.mean()) < 60:
+            h_, w_ = g.shape[:2]
+            if float(g.mean()) < 60 and float(g[h_ // 2 - 24:h_ // 2 + 24, w_ // 2 - 24:w_ // 2 + 24].mean()) < 40:
+                # 画面の真ん中（主人公のまわり）まで暗い。小さな部屋は周りが真っ黒で全体の平均だけでは暗転と区別できない
+                # （2026-12-09 実機: サントアンヌ号の客室で閉じられなかった）
                 clear = 0             # 画面の切り替え（暗転）の途中。閉じたかはまだ分からない
                 time.sleep(0.25)
                 continue
