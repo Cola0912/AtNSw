@@ -81,11 +81,16 @@ def item_menu(gba):
         return None
     off = len(CTX_Y) - len(items)
     cur = None
+    cands = []
     for i, yc in enumerate(CTX_Y[off:]):
         a, sa = menus.read_dark_line(gba, 168, 232, yc)
-        # 戦闘中の小メニューでは ▶ の前に枠の線を 1 文字に読むことがある（2026-12-10 実機: 'N▶つかう'）
+        # 戦闘中の小メニューでは ▶ の前に枠の線を 1 文字に読むことがある（2026-12-10 実機: 'N▶つかう'）。
+        # ただし 2 文字目まで許すと、フィールドの小メニューで別の行の字を ▶ と読んで取り違えた（2026-12-10 実機:
+        # つかう にいるのに もたせる と読んだ）。先頭が ▶ の行を先に、同じなら読みの良い行を選ぶ
         if "▶" in a[:2]:
-            cur = i
+            cands.append((a.index("▶"), -sa, i))
+    if cands:
+        cur = min(cands)[2]
     return {"items": items, "cursor": cur}
 
 
