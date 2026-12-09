@@ -122,6 +122,48 @@ MUST_KEEP = {"SPECIES_FARFETCHD": {"MOVE_KNOCK_OFF"}, "SPECIES_MR_MIME": {"MOVE_
 MUST_LEARN = {"SPECIES_MR_MIME": {"MOVE_RECYCLE"}, "SPECIES_FARFETCHD": {"MOVE_KNOCK_OFF"}}
 
 
+# 種類ごとの育成方針（2026-12-10 ユーザー「バリヤンの覚えるレベル技も育成方針を立てて必要な物を覚えさせて」）。
+# learn: 覚える技（必要な物）。decline: 覚えない技。forget: 忘れてよい順（先頭から忘れる）。
+# バリヤード: 役目はメールバグの リサイクル（Lv33）。育てるあいだ自分で戦えるよう、エスパーの攻撃技（ねんりき → サイケこうせん
+# → サイコキネシス。上位の技を覚えたら下位を忘れる）と、相性を補う マジカルリーフ を持つ。
+# おうふくビンタ（攻撃の低いバリヤードの物理）・壁・アンコール などは自動の戦いでは使わないので覚えない
+SPECIES_PLAN = {
+    "SPECIES_MR_MIME": {
+        "learn": {"MOVE_MAGICAL_LEAF", "MOVE_PSYBEAM", "MOVE_RECYCLE", "MOVE_PSYCHIC"},
+        "decline": {"MOVE_DOUBLE_SLAP", "MOVE_LIGHT_SCREEN", "MOVE_REFLECT", "MOVE_ENCORE", "MOVE_TRICK",
+                    "MOVE_ROLE_PLAY", "MOVE_BATON_PASS", "MOVE_SAFEGUARD"},
+        "forget": ["MOVE_MEDITATE", "MOVE_BARRIER", "MOVE_DOUBLE_SLAP", "MOVE_LIGHT_SCREEN", "MOVE_REFLECT",
+                   "MOVE_ENCORE", "MOVE_SUBSTITUTE", "MOVE_CONFUSION"],
+    },
+}
+# 上位の技を覚えたら下位の技と入れ替える、から外す技の効果（威力が低くても役目が違う: 先制・みねうち）
+NO_SUPERSEDE = {"EFFECT_QUICK_ATTACK", "EFFECT_FALSE_SWIPE"}
+
+
+def _power(move):
+    from battle import data as _d
+    m = _d.moves().get(move) or {}
+    hits = 3.0 if m.get("effect") == "EFFECT_MULTI_HIT" else (2.0 if m.get("effect") == "EFFECT_DOUBLE_HIT" else 1.0)
+    return (m.get("power") or 0) * hits * (m.get("accuracy") or 100) / 100
+
+
+def superseded(moves, new_move, keep=()):
+    """new_move の下位の技（同じタイプの攻撃技で、威力×命中×回数が new_move より 1 割以上低い）の位置。
+    いちばん弱いものを返す。無ければ None（2026-12-10 ユーザー「上位互換になる技は下位互換と交換して。念力はサイコキネシスと交換等」）"""
+    from battle import data as _d
+    nm = _d.moves().get(new_move) or {}
+    if not is_damaging(new_move) or nm.get("effect") in NO_SUPERSEDE:
+        return None
+    cand = []
+    for k, mv in enumerate(moves):
+        om = _d.moves().get(mv) or {}
+        if mv in keep or not is_damaging(mv) or om.get("effect") in NO_SUPERSEDE:
+            continue
+        if om.get("type") == nm.get("type") and _power(mv) * 1.1 <= _power(new_move):
+            cand.append(k)
+    return min(cand, key=lambda k: _power(moves[k])) if cand else None
+
+
 def choose_forget_plan(me, new_move, defeated=(), trainers=None):
     """レベルアップで new_move を覚えるとき、忘れる技の位置（0 始まり）。覚えない方がよければ None。
     この先の相手が分からなければ、技の値うちだけで決める（battle.learn.choose_forget）"""
@@ -129,6 +171,22 @@ def choose_forget_plan(me, new_move, defeated=(), trainers=None):
     if len(moves) < 4 or new_move in moves:
         return None
     keep = HM_MOVES | MUST_KEEP.get(me.get("species"), set())
+    plan = SPECIES_PLAN.get(me.get("species"))
+    sup = superseded(moves, new_move, keep)
+    if plan:
+        if new_move in plan.get("decline", ()):
+            return None
+        if new_move in plan.get("learn", ()) or new_move in MUST_LEARN.get(me.get("species"), set()):
+            if sup is not None:
+                return sup
+            for mv in plan.get("forget", []):
+                if mv in moves and mv not in keep and mv not in plan.get("learn", ()):
+                    return moves.index(mv)
+            from battle.learn import move_value
+            cand = [k for k, mv in enumerate(moves) if mv not in keep and mv not in plan.get("learn", ())]
+            return min(cand, key=lambda k: move_value(me["species"], moves[k])) if cand else None
+    if sup is not None:
+        return sup
     if new_move in MUST_LEARN.get(me.get("species"), set()):
         # 必ず覚える: 忘れてよい技のうち、値うちのいちばん低いもの
         from battle.learn import move_value
