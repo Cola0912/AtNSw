@@ -99,8 +99,42 @@ class MonRecognizer:
         elif n - sh >= self.SHINY_MARGIN:
             shiny = False
         else:
-            shiny = None       # 通常色と色違いの差が小さい（色の違いが少ない種類など）→ 判定しない
+            shiny = self._shiny_by_color(gba, best)     # 形の合い方の差が小さい: 平均の色で見分ける（決まらなければ None）
         return {"species": best, "shiny": shiny, "scores": scores}
+
+    COLOR_RATIO = 0.6       # 片方の色との距離が、もう片方の COLOR_RATIO 倍以下なら、そちらの色とみなす
+
+    def _shiny_by_color(self, gba, species):
+        """スプライトのある場所（通常色で最もよく合う位置）の、マスク内の平均の色を、通常色・色違いの平均の色と比べる。
+        2026-12-09 実機: 灰色のイワーク（色違いは黄色っぽい）で、形の合い方が 0.976 / 0.955 と近く判定できずに止まった"""
+        x0, y0, x1, y1 = REGION
+        region = gba[y0:y1, x0:x1].astype(np.float32)
+        img_n, m = self._tmpl(species, False)
+        img_s, _ = self._tmpl(species, True)
+        r = cv2.matchTemplate(region, img_n, cv2.TM_CCOEFF_NORMED, mask=m)
+        r = np.nan_to_num(r, nan=-1.0, posinf=-1.0, neginf=-1.0)
+        _, _, _, (bx, by) = cv2.minMaxLoc(r)
+        h, w = img_n.shape[:2]
+        patch = region[by:by + h, bx:bx + w]
+        mk = m[:, :, 0] > 0
+        if patch.shape[:2] != (h, w) or mk.sum() < 50:
+            return None
+        # 明るさはカメラで変わるので、色合い（B:G:R の比）で比べる（実機のイワーク: 画面 .322/.333/.344、通常色 .322/.333/.343、
+        # 色違い .216/.392/.392）
+        def chroma(px):
+            mu = px.mean(axis=0)
+            return mu / max(float(mu.sum()), 1.0)
+        got = chroma(patch[mk])
+        dn = float(np.linalg.norm(got - chroma(img_n[mk])))
+        ds = float(np.linalg.norm(got - chroma(img_s[mk])))
+        self.last_color = {"normal": round(dn, 4), "shiny": round(ds, 4)}
+        if max(dn, ds) < 0.02:
+            return None         # 通常色と色違いの色合いがほとんど同じ種類
+        if dn <= ds * self.COLOR_RATIO:
+            return False
+        if ds <= dn * self.COLOR_RATIO:
+            return True
+        return None
 
 
 # 自分のHPバー（GBA座標）。実機の撮影で確認: 長さ48px、x 174..221、y 92..94（16/20 で 38px、11/20 で 26px、6/20 で 14px）
