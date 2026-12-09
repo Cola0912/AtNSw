@@ -1263,7 +1263,8 @@ class Runner:
         if self._status_before_catch(ctx, party, lead):
             return True
         wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=lead, pp=self.pp.get(uid_of(party[lead])),
-                         my_stages=self._stages().get("me"), opp_stages=self._stages().get("opp"))
+                         my_stages=self._stages().get("me"), opp_stages=self._stages().get("opp"),
+                         opp_level=ctx.mon.get("level"))
         if wm is None:
             if ctx.weaken == 0 and not ctx.switched and self.allow_switch and self._switch_for_weaken(ctx, party, lead, mid, opp):
                 return True
@@ -1590,7 +1591,7 @@ class Runner:
                 c.update(ok=False, reason=v.reason)
                 continue          # HPが分からない・入れ替えた先で倒されうる → 入れ替え先にしない
             wm = weaken_move(party, ctx.mon["species"], mid, opp, lead=k, pp=self.pp.get(uid_of(p_)),
-                             opp_stages=self._stages().get("opp"))
+                             opp_stages=self._stages().get("opp"), opp_level=ctx.mon.get("level"))
             if not wm:
                 c.update(ok=False, reason="急所でも倒さない技が無い（倒してしまうリスク）")
                 continue

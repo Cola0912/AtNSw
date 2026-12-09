@@ -202,7 +202,7 @@ def wild_level_range(species, map_id, version="FIRERED", db_path=DB_PATH):
     return min(r[0] for r in rows), max(r[1] for r in rows)
 
 
-def weaken_move(party, opp_species, map_id, opp_hp_frac, lead=0, pp=None, my_stages=None, opp_stages=None):
+def weaken_move(party, opp_species, map_id, opp_hp_frac, lead=0, pp=None, my_stages=None, opp_stages=None, opp_level=None):
     """捕まえる前に相手を弱らせる技。急所に当たっても倒さない技のうち、いちばん削れるもの。
     (技の番号, 技, {"max_crit": 急所の最大ダメージ, "hp": 相手の残りHPの少なめの見積もり}) を返す。無ければ None。
     倒してしまわないよう、見積もりはどれも相手に厳しく（ダメージが大きく出る側に）とる:
@@ -214,8 +214,15 @@ def weaken_move(party, opp_species, map_id, opp_hp_frac, lead=0, pp=None, my_sta
     me = party[lead]
     att = Mon(me["species"], me["level"], moves=me["moves"], ivs={k: 31 for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")},
               evs=me.get("evs", {}), stages=dict(my_stages or {}))
+    # 画面で読めたレベルがあればそれを使う。出現表で分からないときに「自分のレベル -5」としていたため、Lv41 のリザードンで
+    # Lv13 のイワークを Lv36 とみなし（HP 71）、ひのこで倒してしまった（2026-12-09 実機 イワヤマトンネル。途中から始めて位置が未確定だった）
     rng = wild_level_range(opp_species, map_id)
-    lv = rng[0] if rng else max(1, me["level"] - 5)
+    if opp_level:
+        lv = int(opp_level)
+    elif rng:
+        lv = rng[0]
+    else:
+        return None         # レベルが分からない: 倒すおそれがあるので弱らせない
     dfn = Mon(opp_species, lv, ivs={k: 0 for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")},
               stages=dict(opp_stages or {}))
     hp = int(dfn.stats()["HP"] * (opp_hp_frac - 1 / 48))
