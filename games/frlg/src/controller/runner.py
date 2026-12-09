@@ -50,6 +50,7 @@ STILL_OFFSET = 3             # マス揃いからのずれ（px）がこれ以�
 LOW_ACCEPT = 0.55
 # 霧のかかったマップ（ポケモンタワーの 3F より上。画面に霧が重なり、位置推定の一致度が 0.55〜0.7 に下がる）
 FOG_MAPS = {f"MAP_POKEMON_TOWER_{i}F" for i in range(3, 8)}
+FOG_LOW_ACCEPT = 0.38        # 霧のマップの下限（6F でイタコが 3 人並ぶ所は 0.42。別のマップの最良は 0.30）
 LOW_MARGIN = 0.15            # 森の中は別マップ（きのみのもり 0.42）も似る。実機の森の北: 0.625 と 0.418
 LOW_NEAR = 3                 # 直前の位置・行き先からのマス数
 LOW_MARGIN_FAR = 0.08        # つながっていないマップとの差（ワープしないと行けないので、似ていても小さい差でよい）
@@ -394,7 +395,8 @@ class Runner:
                 if n and n.score >= LOW_ACCEPT and h.score - n.score <= LOW_FAR_MARGIN:
                     h = n
                     break
-        if h and not strict and LOW_ACCEPT <= h.score < FIELD_ACCEPT and self._low_accept_ok(h, hits, expect, prior):
+        low_ = FOG_LOW_ACCEPT if h is not None and h.map_id in FOG_MAPS else LOW_ACCEPT
+        if h and not strict and low_ <= h.score < FIELD_ACCEPT and self._low_accept_ok(h, hits, expect, prior):
             self.log(f"  位置の一致が低い（{h.score:.2f}）が、続きの位置で別のマップより十分高いのでフィールドとみなす: "
                      f"{h.map_id} ({h.x}, {h.y})")
             h = type(h)(h.map_id, h.x, h.y, FIELD_ACCEPT, h.offset)
