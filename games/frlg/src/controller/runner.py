@@ -159,6 +159,7 @@ class Ctx:
     active: str | None = None                       # 「〜は どうする?」の種類（場に出ている自分のポケモン）
     wild_decided: bool | None = None                 # 野生の相手への方針: False=これから決める、True=決めた、None=決める相手がいない
     trainer_mon: dict | None = None                 # トレーナー戦で相手が繰り出したポケモン（「〜は 〜を くりだした」の種類）
+    trainer_id: str | None = None                   # この戦闘の相手のトレーナー（手持ちのデータから 1 人に決まったとき）
     trainer_seen: list = field(default_factory=list)  # この戦闘で相手が繰り出した種類（どのトレーナーかを絞る）
     status_tries: int = 0                           # 捕まえる前に状態異常の技を使った回数
     q_wait: int = 0                                 # 技の問いの はい/いいえ が出るのを待った回数（_hold_for_question）
@@ -1244,8 +1245,9 @@ class Runner:
             except Exception as e_:
                 self.log(f"  トレーナーのデータを読めない: {e_!r}")
             if g:
-                if g.get("candidates") == 1:
-                    ctx.trainer_id = g["trainer"]      # 勝ったら勝った記録に足す（技の見積もりの「この先の相手」から外す）
+                # 同じデータのポケモンを持つトレーナーが何人もいると candidates は 1 でも人は決まらない（2026-12-09 タマムシジム:
+                # マダツボミ Lv24 の別のトレーナーを メアリー とみなし、2 回記録した）。人が 1 人に決まるときだけ
+                ctx.trainer_id = g["trainer"] if g.get("trainers", g.get("candidates")) == 1 else None      # 勝ったら勝った記録に足す（技の見積もりの「この先の相手」から外す）
                 ivs = {k: g["iv"] for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")}
                 src = f"トレーナーのデータ {g['trainer']}" + (f"（候補 {g['candidates']}）" if g["candidates"] > 1 else "")
                 return {"species": sp, "level": lv or g["level"], "level_src": src, "moves": g["moves"], "ivs": ivs,
@@ -2272,6 +2274,9 @@ class Runner:
                 if ctx.in_battle == "wild" and self.pos and not encounter_species(self.pos[0]):
                     ctx.in_battle = "trainer"     # 野生が出ないマップの戦闘（トキワのおじいさんの捕獲の見本など）
                 self.log(f"  戦闘開始（{'トレーナー' if ctx.in_battle == 'trainer' else '野生'}）")
+                # 前の戦闘の相手の記録を消す（同じ Ctx で続けて戦うと、前のトレーナーの種類が残り、別の人とみなした。
+                # 2026-12-09 タマムシジム: ビューティの マダツボミ を メアリー とみなし、勝った記録を取り違えた）
+                ctx.trainer_seen, ctx.trainer_mon, ctx.trainer_id = [], None, None
                 # 文の出来事に戦闘の識別子を付ける（同じ文が別の戦闘で出ても、別の出来事として扱う。次期開発指示 1.2）
                 self._battle_seq = getattr(self, "_battle_seq", 0) + 1
                 self.text.battle_id = f"{self.text.session_id}:b{self._battle_seq}"

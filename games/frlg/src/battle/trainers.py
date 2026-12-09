@@ -116,4 +116,5 @@ def guess_mon(map_id, species, seen=(), trainer=None, level=None):
     if level and any(c[1]["level"] == level for c in cands):
         cands = [c for c in cands if c[1]["level"] == level]
     t, m = max(cands, key=lambda c: c[1]["level"])
-    return dict(m, trainer=t, candidates=len({(c[1]["level"], tuple(c[1]["moves"])) for c in cands}))
+    return dict(m, trainer=t, candidates=len({(c[1]["level"], tuple(c[1]["moves"])) for c in cands}),
+                trainers=len({c[0] for c in cands}))
