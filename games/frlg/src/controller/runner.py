@@ -1286,10 +1286,11 @@ class Runner:
         u = species or ctx.active or (uid_of(party[0]) if party else None)      # uid（同じ種類が2匹でも区別する）
         me = next((p_ for p_ in party if uid_of(p_) == u), None) or next((p_ for p_ in party if p_["species"] == u), None)
         sp = me["species"] if me else species_of(u)
-        mid = self.pos[0] if self.pos else self.home_map
+        mid = self.pos[0] if self.pos else (self.last_saved_map or self.home_map)
         if me is None or not ctx.mon:
             return self.safety.approve_stay(None, None, None)
-        inc = incoming_damage(ctx.mon["species"], mid, sp, me["level"], me.get("evs"))
+        lv_seen = ctx.mon.get("level") if isinstance(ctx.mon.get("level"), int) else None
+        inc = incoming_damage(ctx.mon["species"], mid, sp, me["level"], me.get("evs"), opp_level=lv_seen)
         risk = self.lead_ko_risk if uid_of(me) == self._main() else self.sub_ko_risk
         mx = my_max_hp_low(sp, me["level"], me.get("evs"))
         hs = me.get("hp_seen") or {}

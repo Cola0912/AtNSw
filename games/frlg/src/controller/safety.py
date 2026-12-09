@@ -126,7 +126,7 @@ def ko_chance(lo, hi, hp):
     return (hi - hp + 1) / (hi - lo + 1)
 
 
-def incoming_damage(opp_species, map_id, my_species, my_level, my_evs=None, wild_choice=True):
+def incoming_damage(opp_species, map_id, my_species, my_level, my_evs=None, wild_choice=True, opp_level=None):
     """相手の1回の行動で受けるダメージの見積もり (急所なしの最大, 急所の最小, 急所の最大, 命中)。
     相手は出現表の最高レベル・個体値31、自分は個体値0（防御が最小）。相手の技は野生の決め方（そのレベルまでに覚える最後の4つ）。
     技ごとに、急所の最大が最も大きい技を代表にとる（命中はその技のもの）。見積もれなければ None"""
@@ -136,9 +136,10 @@ def incoming_damage(opp_species, map_id, my_species, my_level, my_evs=None, wild
     if opp_species not in data.species() or my_species not in data.species():
         return None
     rng = wild_level_range(opp_species, map_id) if map_id else None
-    if not rng:
+    if not rng and not opp_level:
         return None
-    lv = rng[1]
+    # 出現表の最高レベル。マップが分からない（戦闘の途中から始めた）ときは画面で読んだレベル
+    lv = max(rng[1], opp_level or 0) if rng else opp_level
     stats = ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")
     opp = Mon(opp_species, lv, moves=data.wild_moves(opp_species, lv), ivs={k: 31 for k in stats})
     me = Mon(my_species, my_level, ivs={k: 0 for k in stats}, evs=my_evs or {})
