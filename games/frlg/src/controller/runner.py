@@ -857,6 +857,12 @@ class Runner:
                 if (self.pos or ("",))[0].startswith("MAP_SAFARI_ZONE"):
                     pol = "run"        # サファリの戦闘はコマンドが違う（ボール・エサ・いし・にげる）。にげる は同じ右下で、必ず逃げられる
                     self.log(f"  サファリゾーンの {ctx.mon['species']}。サファリの戦闘は扱わないので逃げる")
+                if (self.pos or ("",))[0] == "MAP_POKEMON_TOWER_6F" and ctx.mon["species"] == "SPECIES_MAROWAK":
+                    # ゆうれいの ガラガラ（シルフスコープで正体が見える）。ボールは よけられて捕まえられず、逃げられない。
+                    # 倒すとフジろうじんの所へ進める（PokemonTower_6F_EventScript_MarowakGhost）
+                    pol = "fight"
+                    ctx.catch_target = False
+                    self.log("  ゆうれいの ガラガラ。捕まえられない（ボールをよける）ので倒す")
                 if self.static_catch:
                     pol = "catch"
                     self.log(f"  固定シンボルの {ctx.mon['species']}。逃げる・倒すと二度と会えないので捕まえる（逃げない）")
