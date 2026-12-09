@@ -296,6 +296,14 @@ def reconcile(party, screen):
         if sp is None:
             raise Stop(f"{i + 1} 番目の種類が読めない（{s.get('name')}）")
         cands = [(j, r) for j, r in left if r["species"] == sp and (gd is None or r.get("gender") in (None, gd))]
+        if not cands:
+            # ゲームの中の人と交換したポケモンはニックネームが付いていて、名前から種類を引くと別の種類になる
+            # （2026-12-09 任意コード実行の準備のカモネギ・バリヤード）。同じ並びの交換のポケモンでレベルが合えばそれとみなす
+            tr = [(j, r) for j, r in left if r.get("ot") and j == i and (lv is None or abs((r.get("level") or 0) - lv) <= 3)]
+            if tr:
+                notes.append(f"{i + 1}番目: 名前の読み {s.get('name')!r}（{sp}）は交換の {tr[0][1]['species']} のニックネームとみなす")
+                sp = tr[0][1]["species"]
+                cands = tr
         if cands:
             # レベルが画面以下で最も近いもの（レベルは下がらない）
             cands.sort(key=lambda t: (lv is not None and t[1]["level"] > lv, abs((lv or t[1]["level"]) - t[1]["level"])))
