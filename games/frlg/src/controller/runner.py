@@ -137,6 +137,7 @@ class Ctx:
     mon: dict | None = None                         # 野生戦の相手（種類・色違い）
     fled: bool = False
     catching: bool = False                          # 捕まえようとしている（ボールを投げる）
+    ball_only: bool = False                         # 弱らせ役が削られたので、主力に入れ替えてボールだけ投げる
     catch_target: bool = False                      # 捕まえたい相手（途中で逃げることにしても、倒さないようにする）
     throws: int = 0
     weaken: int = 0                                 # 捕まえる前に弱らせた回数
@@ -933,9 +934,17 @@ class Runner:
                         ctx.training = True
                         self.log(f"  {act} で {ctx.mon['species']} と戦って育てる")
             if ctx.in_battle == "wild" and ctx.catching and hp is not None and hp < self.catch_hp:
-                # 捕まえる途中でHPが減った（入れ替えたキャタピーなど）。技で攻撃すると目的の相手を倒しうるので逃げる
-                self.log(f"  捕まえる途中で HP {hp:.0%}。逃げる")
-                ctx.catching, ctx.avoid = False, True
+                # 捕まえる途中でHPが減った（入れ替えたキャタピーなど）。技で攻撃すると目的の相手を倒しうる。
+                # 主力（HP が半分以上）が控えにいれば入れ替えて、弱らせずにボールだけ投げる（2026-12-09 実機 タワー:
+                # ゴーストを弱らせるズバットが削られて逃げ、逃げられずにズバットが倒れた）。いなければ逃げる
+                main = self._main()
+                if (not ctx.ball_only and main and main != ctx.active and (self.member_hp.get(main) or 0) >= 0.5
+                        and self._switch_to(ctx, main, why=f"捕まえる途中で HP {hp:.0%}。ボールだけ投げる")):
+                    ctx.ball_only = True
+                    return
+                if not ctx.ball_only:
+                    self.log(f"  捕まえる途中で HP {hp:.0%}。逃げる")
+                    ctx.catching, ctx.avoid = False, True
             if ctx.in_battle == "wild" and ctx.catching:
                 v = self._stay_ok(ctx, hp)
                 if not v.ok:
@@ -946,7 +955,7 @@ class Runner:
                 self.log(f"  ボールの残り {self.balls}（予備 {self.ball_floor} 個は残す）。捕獲をやめて逃げる")
                 ctx.catching, ctx.avoid = False, True
             if ctx.in_battle == "wild" and ctx.catching:
-                if self._weaken(ctx):
+                if not ctx.ball_only and self._weaken(ctx):
                     return
                 self.throw_ball(ctx)
                 return
@@ -1563,6 +1572,11 @@ class Runner:
                     time.sleep(0.15)
                 return None
             ps = wait(party_ps, timeout=5.0)
+            if not ps and any("にげきれた" in t_ for t_ in self.text.recent(3)):
+                # はい を押したつもりが いいえ になって逃げられた（2026-12-09 実機 タワー: ズバットが倒れたあと
+                # 「うまく にげきれた!」が出たのに手持ち画面を待って止まった）。戦闘は終わったので、そのまま続ける
+                self.log("  手持ち画面は開かず「うまく にげきれた」。戦闘から逃げたので続ける")
+                return False
             if not ps:
                 raise Stop("場のポケモンが倒れたあと、手持ち画面が開かない。止まる")
             for _ in range(len(order) + 2):
@@ -2373,6 +2387,7 @@ class Runner:
                 # 前の戦闘の相手の記録を消す（同じ Ctx で続けて戦うと、前のトレーナーの種類が残り、別の人とみなした。
                 # 2026-12-09 タマムシジム: ビューティの マダツボミ を メアリー とみなし、勝った記録を取り違えた）
                 ctx.trainer_seen, ctx.trainer_mon, ctx.trainer_id = [], None, None
+                ctx.ball_only = False
                 # 文の出来事に戦闘の識別子を付ける（同じ文が別の戦闘で出ても、別の出来事として扱う。次期開発指示 1.2）
                 self._battle_seq = getattr(self, "_battle_seq", 0) + 1
                 self.text.battle_id = f"{self.text.session_id}:b{self._battle_seq}"
