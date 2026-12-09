@@ -162,6 +162,83 @@ def hp_fraction(gba, bar_rect=HP_BAR):
     return float(colored.mean())
 
 
+# ---------- ダブルバトル ----------
+# HP 枠の位置（pokefirered battle_interface.c の枠の中心）: 1 匹どうし 相手 (44,30)・自分 (158,88)、
+# ダブルは 相手の左 (44,19)・右 (32,44)、自分の左 (159,75)・右 (171,100)。1 匹どうしの枠からのずれ (dx, dy) で表す。
+# 実機の撮影（2026-12-10 12ばんどうろ? わかいカップル、logs/stops/20261210_050058）で確かめた:
+#   相手の左の「HP」の札 x 39..49・y 22..25、右 x 27..37・y 47..51、自分の左 x 162..172・y 80..84、右 x 174..184・y 105..109
+SINGLE_TAG = {"opp": (39, 33, 50, 38), "me": (161, 91, 172, 96)}
+DOUBLE_OPP = {"L": (0, -11), "R": (-12, 14)}
+DOUBLE_ME = {"L": (1, -11), "R": (13, 14)}
+
+
+def _shift(rect, d):
+    x0, y0, x1, y1 = rect
+    return x0 + d[0], y0 + d[1], x1 + d[0], y1 + d[1]
+
+
+def _tag_px(gba, rect, pad=0):
+    x0, y0, x1, y1 = rect
+    p = gba[max(0, y0 - pad):y1 + pad, max(0, x0 - pad):x1 + pad].astype(int)
+    return int(((p[..., 2] > 170) & (p[..., 1] > 110) & (p[..., 1] < 200) & (p[..., 0] < 110)).sum())
+
+
+def double_field(gba):
+    """ダブルバトルの場。ダブルでなければ None。
+    戻り値 {"opp": {"L": {"present", "hp"}, "R": {...}}, "me": {"L": {...}, "R": {...}}}。
+    倒れて控えがいない側は枠が消える（present False）。自分の枠は行動を選ぶあいだ上下に揺れるので、札は上下 2 画素まで探す"""
+    if gba is None:
+        return None
+    out = {"opp": {}, "me": {}}
+    for side, table, base_bar, base_tag, pad in (("opp", DOUBLE_OPP, OPP_HP_BAR, SINGLE_TAG["opp"], 1),
+                                                 ("me", DOUBLE_ME, HP_BAR, SINGLE_TAG["me"], 2)):
+        for pos, d in table.items():
+            tag = _shift(base_tag, d)
+            present = _tag_px(gba, tag, pad) >= 12
+            hp = None
+            if present:
+                # 揺れに備えて、上下 2 画素の範囲で色のついた列がいちばん多い位置を使う
+                hp = max(hp_fraction(gba, _shift(base_bar, (d[0], d[1] + k))) or 0.0 for k in range(-pad, pad + 1))
+            out[side][pos] = {"present": present, "hp": hp}
+    single_opp = _tag_px(gba, SINGLE_TAG["opp"], 1) >= 12
+    single_me = _tag_px(gba, SINGLE_TAG["me"], 0) >= 12
+    any_opp = any(v["present"] for v in out["opp"].values())
+    any_me = any(v["present"] for v in out["me"].values())
+    # 自分・相手とも少なくとも 1 つの枠がダブルの位置にあり、1 匹どうしの位置には無い（フィールドの橙色を枠と取り違えないように両方を見る）
+    if any_opp and any_me and not single_opp and not single_me:
+        return out
+    return None
+
+
+def double_opp_name(gba, pos, candidates=None):
+    """ダブルバトルの相手（pos "L"/"R"）の名前。opp_name と同じ読み方を、枠のずれの分だけ動かして使う"""
+    if gba is None:
+        return None
+    from recognition import ocr, menus
+    dx, dy = DOUBLE_OPP[pos]
+    x0, y0, x1, y1 = _shift(OPP_NAME_AREA, (dx, dy))
+    x0, y0 = max(0, x0), max(0, y0)
+    m = np.zeros(gba.shape[:2], dtype=bool)
+    m[y0:y1, x0:x1] = ocr.fg_mask(gba[y0:y1, x0:x1])
+    best = None
+    for xx in range(OPP_NAME_XS.start + dx - 1, OPP_NAME_XS.stop + dx + 1):
+        for yy in range(OPP_NAME_YS.start + dy - 1, OPP_NAME_YS.stop + dy + 1):
+            if xx < 0 or yy < 0:
+                continue
+            nm, sid, sc, gap = menus.match_species_name(m, xx, yy, n=6, candidates=candidates)
+            if best is None or (sc, gap) > (best[2], best[3]):
+                best = (nm, sid, sc, gap)
+    if best is None or best[1] is None or best[2] < OPP_NAME_ACCEPT or best[3] < OPP_NAME_GAP:
+        return None
+    return {"species": best[1], "name": best[0], "score": best[2], "gap": best[3]}
+
+
+def double_opp_level(gba, pos):
+    from recognition.hpdigits import opp_level
+    dx, dy = DOUBLE_OPP[pos]
+    return opp_level(gba, dx, dy)
+
+
 # 相手の名前の枠（GBA座標）。名前の右に ♂（青）・♀（赤）が出る。性別の無い種類は何も出ない
 NAME_BOX = (10, 14, 115, 40)
 

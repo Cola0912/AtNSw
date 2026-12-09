@@ -72,7 +72,8 @@ def low_kick_power(species_id):
 
 @lru_cache(None)
 def moves():
-    """{MOVE_X: {power, type, accuracy, pp, effect, priority, chance}}"""
+    """{MOVE_X: {power, type, accuracy, pp, effect, priority, chance, target}}。target はダブルバトルの対象
+    （MOVE_TARGET_SELECTED: 相手を 1 匹選ぶ / MOVE_TARGET_BOTH: 相手 2 匹 / MOVE_TARGET_USER: 自分 など）"""
     text = _read("src/data/battle_moves.h")
     out = {}
     for m in re.finditer(r"\[(MOVE_\w+)\]\s*=\s*\{(.*?)\n\s*\},", text, re.S):
@@ -88,7 +89,7 @@ def moves():
                 return mm.group(1)
         out[m.group(1)] = {"power": val("power"), "type": val("type", str), "accuracy": val("accuracy"),
                            "pp": val("pp"), "effect": val("effect", str), "priority": val("priority"),
-                           "chance": val("secondaryEffectChance")}
+                           "chance": val("secondaryEffectChance"), "target": val("target", str)}
     return out
 
 

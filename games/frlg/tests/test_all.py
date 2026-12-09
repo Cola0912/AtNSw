@@ -2239,3 +2239,47 @@ class TestStopDump(unittest.TestCase):
         h = (d / "handoff.md").read_text(encoding="utf-8")
         self.assertIn("試験の停止", h)
         self.assertIn("replay_dump.py", h)
+
+
+class TestDoubleBattle(unittest.TestCase):
+    """ダブルバトル（controller/double.py）: 対象を選ぶキー（pokefirered HandleInputChooseTarget）と場の読み取り"""
+
+    def fld(self, oL=True, oR=True, mL=True, mR=True):
+        return {"opp": {"L": {"present": oL, "hp": 1.0}, "R": {"present": oR, "hp": 1.0}},
+                "me": {"L": {"present": mL, "hp": 1.0}, "R": {"present": mR, "hp": 1.0}}}
+
+    def test_target_presses(self):
+        from controller.double import target_presses
+        f = self.fld()
+        self.assertEqual(target_presses(None, f, "L", "MOVE_PSYBEAM", "L"), ["A"])          # 初めは相手の左
+        self.assertEqual(target_presses(None, f, "L", "MOVE_PSYBEAM", "R"), ["LEFT", "A"])  # 左 1 回で相手の右
+        self.assertEqual(target_presses(None, f, "R", "MOVE_KNOCK_OFF", "ally"), ["RIGHT", "A"])
+        self.assertEqual(target_presses(None, f, "L", "MOVE_GROWL", "L"), [])               # 相手 2 匹の技は選ばない
+        self.assertEqual(target_presses(None, f, "L", "MOVE_RECYCLE", None), [])            # 自分の技
+        # 相手の左がいない: 初めから相手の右
+        self.assertEqual(target_presses(None, self.fld(oL=False), "L", "MOVE_PSYBEAM", "R"), ["A"])
+        # 自分以外に生きているのが 1 匹だけ: 対象を選ぶ画面は出ない
+        self.assertEqual(target_presses(None, self.fld(oL=False, mR=False), "L", "MOVE_PSYBEAM", "R"), [])
+
+    def test_double_field_image(self):
+        import cv2
+        from recognition import battle as rb
+        p = ROOT / "logs" / "stops" / "20261210_050058" / "gba.png"
+        if not p.exists():
+            self.skipTest("実機の画像が無い")
+        g = cv2.imread(str(p))
+        f = rb.double_field(g)
+        self.assertIsNotNone(f)
+        self.assertTrue(all(f[s][q]["present"] for s in ("opp", "me") for q in ("L", "R")))
+        self.assertEqual(rb.double_opp_name(g, "L")["species"], "SPECIES_RAPIDASH")
+        self.assertEqual(rb.double_opp_name(g, "R")["species"], "SPECIES_NINETALES")
+
+    def test_party_layout_single(self):
+        import cv2
+        from recognition import menus
+        p = ROOT / "logs" / "party_sel1.png"
+        if not p.exists():
+            self.skipTest("実機の画像が無い")
+        ps = menus.party_screen(cv2.imread(str(p)))
+        self.assertEqual(ps["layout"], "single")
+        self.assertEqual(ps["selected"], 1)

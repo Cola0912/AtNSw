@@ -25,13 +25,15 @@ from battle.calc import TURN_TIE
 from battle.data import moves as moves_data
 from navigation.items import approaches, load_collected, mark_collected, pickups
 from navigation.pathfind import Caps, Costs, Options, State, find_route, map_graph
-from recognition.battle import MonRecognizer, caught_mark, encounter_species, hp_fraction, opp_hp_fraction, opp_name, wild_gender
+from recognition.battle import (MonRecognizer, caught_mark, double_field, encounter_species, hp_fraction, opp_hp_fraction, opp_name,
+                                wild_gender)
 from recognition.hpdigits import battle_hp, opp_level
 from recognition.localize import to_gba
 from recognition.screen import sign_box, text_waiting
 from recognition.textwatch import STREAM, TextWatcher
 from common.paths import DATA, LOGS as LOGS_DIR
 from controller.safety import SafetyMonitor, incoming_damage, my_max_hp_low
+from controller import double as dbl
 from telemetry.client import NullTelemetry, det
 
 # 文で読んだ状態異常（表示名）→ ダメージ計算の状態（calc.Mon.status。やけどは物理半減、まひは素早さ 1/4）
@@ -173,6 +175,14 @@ class Ctx:
     trainer_seen: list = field(default_factory=list)  # この戦闘で相手が繰り出した種類（どのトレーナーかを絞る）
     status_tries: int = 0                           # 捕まえる前に状態異常の技を使った回数
     q_wait: int = 0                                 # 技の問いの はい/いいえ が出るのを待った回数（_hold_for_question）
+    # ダブルバトル（controller/double.py）
+    double: bool = False                            # ダブルバトル中
+    what_do_mt: float = 0.0                         # 最後の「〜は どうする?」が見えた時刻
+    d_last_t: float = 0.0                           # 最後に 1 匹分の行動を選び終えた時刻
+    d_last_pos: str | None = None                   # 最後に行動を選んだ自分の位置 "L"/"R"
+    d_wait: int = 0                                 # 「〜は どうする?」の新しい文を待った回数
+    d_opp: dict = field(default_factory=dict)       # 相手の位置 → 種類・レベル など
+    d_turn: int = 0                                 # ダブルバトルのターン数（左を選んだ回数）
 
 
 class Runner:
@@ -900,6 +910,22 @@ class Runner:
                 self.log(f"  はい/いいえ（問い {q}・画面の文 {q_now}・直前の文 {q_last}・技 {ctx.learning}・戦闘 {ctx.in_battle}）"
                          f"→ {'はい' if want else 'いいえ'}（カーソル {cur}）")
         elif kind == "battle_menu":
+            fld = double_field(self.last_gba) if ctx.in_battle else None
+            if fld or ctx.double:
+                # ダブルバトル（2 対 2）。野生のダブルは無いので、野生とみなしていたらトレーナー戦に直す
+                if ctx.in_battle == "wild":
+                    self.log("  ダブルバトルの画面。野生ではなくトレーナー戦として戦う")
+                    ctx.in_battle = "trainer"
+                    ctx.mon, ctx.catching, ctx.avoid, ctx.fled, ctx.training = None, False, False, False, False
+                    self.text.encounter_id = None
+                if fld is None:
+                    ctx.d_wait += 1
+                    if ctx.d_wait > 25:
+                        raise Stop("ダブルバトルの場（HP の枠）を読めない。止まる")
+                    self.sleep(0.2)
+                    return
+                dbl.menu(self, ctx, fld)
+                return
             self._move_turn_end(ctx)
             hp = hp_fraction(self.last_gba)
             party_ = load_party()
@@ -1576,6 +1602,13 @@ class Runner:
         次に出すポケモンを手持ち画面で選ぶ。主に戦うポケモン（HPが分かっていて半分以上）を優先し、
         いなければ HP が分かっていて半分以上のうちレベルがいちばん高いポケモン。出せたら True。
         選べなければ Stop（2026-12-09 実機 4ばんどうろ: まきつくで逃げられないオニスズメが倒れ、手持ち画面で止まった）"""
+        if not self.dry_run:
+            from recognition import menus as _m0, ocr as _o0
+            ps_d = _m0.party_screen(_o0.sample_gba(self.src.frame(), off=(0, 0)))
+            if ctx.double or (ps_d and ps_d.get("layout") == "double"):
+                if not ps_d:
+                    raise Stop("ダブル: 倒れたあとの手持ち画面を読めない。止まる")
+                return dbl.send_out(self, ctx, ps_d)
         fainted = ctx.active or self._field_lead()
         if fainted:
             self.member_hp[fainted] = 0.0
@@ -2212,7 +2245,9 @@ class Runner:
                     # 2026-12-06 「バタフリーは どうする?」でリザードへの入れ替えを上書きし、バタフリーの技で選んでいた
                     self.log(f"  入れ替える前の文「{e.get('name')}は どうする」なので、場のポケモン {ctx.active} は変えない")
                     continue
-                if ctx.active and new != ctx.active:
+                if t == "what_do":
+                    ctx.what_do_mt = e.get("mt") or time.monotonic()
+                if ctx.active and new != ctx.active and not ctx.double:
                     self._clear_volatile(ctx.active)
                     self._stages()["me"] = {}
                 ctx.active = new
@@ -2574,6 +2609,8 @@ class Runner:
                 # 2026-12-09 タマムシジム: ビューティの マダツボミ を メアリー とみなし、勝った記録を取り違えた）
                 ctx.trainer_seen, ctx.trainer_mon, ctx.trainer_id = [], None, None
                 ctx.ball_only = False
+                dbl.reset(ctx)
+                ctx.what_do_mt = 0.0
                 # 文の出来事に戦闘の識別子を付ける（同じ文が別の戦闘で出ても、別の出来事として扱う。次期開発指示 1.2）
                 self._battle_seq = getattr(self, "_battle_seq", 0) + 1
                 self.text.battle_id = f"{self.text.session_id}:b{self._battle_seq}"

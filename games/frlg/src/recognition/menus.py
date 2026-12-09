@@ -132,10 +132,40 @@ def right_box(i):
     return 95, t - 2, 239, t + 20
 
 
-def _right_parts(i):
-    t = 13 + 24 * (i - 1)
+def _right_parts(i, t=None):
+    t = 13 + 24 * (i - 1) if t is None else t
     return {"name": (128, t - 1), "level_y": t + 8, "level_x": (130, 160), "hp_bar": (184, t + 6, 232, t + 9),
-            "gender": (158, t + 8, 170, t + 20), "hp_label": (168, t + 3, 184, t + 11)}
+            "gender": (158, t + 8, 170, t + 20), "hp_label": (168, t + 3, 184, t + 11),
+            "box": (95, t - 2, 239, t + 20)}
+
+
+def _left_parts(top):
+    """左の大きい枠（窓の上端 top）の各部。1 匹並びの先頭は top=24（MAIN_BOX などと同じ）"""
+    return {"box": (6, top + 1, 90, top + 54), "name": (39, top + 11), "level_y": top + 22, "level_x": (44, 70),
+            "hp_bar": (32, top + 36, 80, top + 39), "gender": (70, top + 22, 82, top + 34),
+            "hp_label": (19, top + 34, 30, top + 40)}
+
+
+# ダブルバトルの手持ち画面（pokefirered sDoublePartyMenuWindowTemplate）: 左に 2 つ（窓の上端 8・64）、右に 4 つ（8・40・72・104）。
+# 1 匹並び（sSinglePartyMenuWindowTemplate）は 左に 1 つ（24）、右に 5 つ（8・32・56・80・104）
+def _layout_parts(layout):
+    if layout == "double":
+        return [_left_parts(8), _left_parts(64)] + [_right_parts(0, t=13 + 32 * k) for k in range(4)]
+    return [_left_parts(24)] + [_right_parts(i) for i in range(1, 6)]
+
+
+def _tag_px(gba, rect):
+    x0, y0, x1, y1 = rect
+    lab = gba[y0:y1, x0:x1].astype(int)
+    return int(((lab[..., 2] > 170) & (lab[..., 1] > 110) & (lab[..., 0] < 110)).sum())
+
+
+def party_layout(gba):
+    """手持ち画面の並び。"single"（左に 1 つ）/ "double"（ダブルバトル中: 左に 2 つ）。左の枠の「HP」の札（橙）の位置で決める。
+    1 匹並びの先頭の札は y 59..63（実機 logs/party_sel0.png）。2 匹並びは窓が 16 上（43..47）と 40 下（99..103）"""
+    single = _tag_px(gba, _left_parts(24)["hp_label"])
+    double = max(_tag_px(gba, _left_parts(8)["hp_label"]), _tag_px(gba, _left_parts(64)["hp_label"]))
+    return "double" if double >= 6 and double > single else "single"
 
 
 @lru_cache(None)
@@ -296,8 +326,8 @@ def is_party_screen(gba):
     """手持ち画面か（左の先頭の枠・右の HP バーの並び・下の「えらんで」枠）。"""
     # 先頭の枠の HP バーの位置に、バーの枠（濃い色）か色のついたバーがある。右の枠の左端の色が並ぶ
     o = _orange(gba)
-    sel = o[MAIN_BOX[1]:MAIN_BOX[3], MAIN_BOX[0]:MAIN_BOX[2]].sum() > 200 or \
-        any(o[y0:y1, x0:x1].sum() > 200 for x0, y0, x1, y1 in (right_box(i) for i in range(1, 6)))
+    sel = any(o[y0:y1, x0:x1].sum() > 200 for x0, y0, x1, y1 in
+              [p["box"] for p in _layout_parts("single") + _layout_parts("double")])
     if not sel:
         return False
     # 下のメッセージ枠（白）
@@ -311,6 +341,8 @@ def party_screen(gba):
     名前は小さい字形の照合（スコアは 0..1、撮影の具合で 0.5 前後にもなる）。種類は名前から引く（ニックネームは付けない方針）"""
     if not is_party_screen(gba):
         return None
+    layout = party_layout(gba)
+    parts = _layout_parts(layout)
     o = _orange(gba)
     mask = _text_mask(gba)
     # 選んでいる枠は縁がオレンジになる。枠の中まで数えると、HP の少ないポケモンの赤い HP バーやアイコンの色を
@@ -324,21 +356,12 @@ def party_screen(gba):
         sub = o_sel[y0:y1, x0:x1].copy()
         sub[w:-w, w:-w] = False
         return int(sub.sum())
-    counts = [_border(*MAIN_BOX)] + [_border(*right_box(i)) for i in range(1, 6)]
+    counts = [_border(*p["box"]) for p in parts]
     selected = int(np.argmax(counts)) if max(counts) > 40 else None
     slots = []
-    # 先頭
-    nm, sid, ns, gap = match_species_name(mask, *MAIN_NAME)
-    lv, ls = read_digits(mask, 44, 70, MAIN_LEVEL_Y)
-    slots.append({"present": True, "name": nm, "species": sid, "level": int(lv) if lv.isdigit() else None,
-                  "hp_frac": _hp_frac(gba, MAIN_HP_BAR), "gender": _gender(gba, MAIN_GENDER),
-                  "scores": {"name": ns, "name_gap": gap, "level": ls}})
-    for i in range(1, 6):
-        p = _right_parts(i)
-        x0, y0, x1, y1 = p["hp_label"]
-        lab = gba[y0:y1, x0:x1].astype(int)
-        # 「HP」の札（橙地に黒の字）。空の枠には無い
-        present = int(((lab[..., 2] > 170) & (lab[..., 1] > 110) & (lab[..., 0] < 110)).sum()) >= 6
+    for i, p in enumerate(parts):
+        # 「HP」の札（橙地に黒の字）。空の枠には無い（1 匹並びの先頭はいつもいる）
+        present = (i == 0) or _tag_px(gba, p["hp_label"]) >= 6
         if not present:
             slots.append({"present": False})
             continue
@@ -347,7 +370,7 @@ def party_screen(gba):
         slots.append({"present": True, "name": nm, "species": sid,
                       "level": int(lv) if lv.isdigit() else None, "hp_frac": _hp_frac(gba, p["hp_bar"]),
                       "gender": _gender(gba, p["gender"]), "scores": {"name": ns, "name_gap": gap, "level": ls}})
-    return {"selected": selected, "slots": slots, "message": read_party_message(gba)}
+    return {"selected": selected, "slots": slots, "message": read_party_message(gba), "layout": layout}
 
 
 def read_party_message(gba):

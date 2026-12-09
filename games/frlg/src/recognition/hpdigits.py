@@ -87,9 +87,13 @@ def battle_hp(gba):
 OPP_LEVEL = (83, 104, 24)
 
 
-def opp_level(gba):
-    """戦闘画面の相手のレベル（1〜100, スコア）。読めなければ None"""
+def opp_level(gba, dx=0, dy=0):
+    """戦闘画面の相手のレベル（1〜100, スコア）。読めなければ None。
+    dx, dy: ダブルバトルの HP 枠のずれ（battle.DOUBLE_OPP）"""
+    if gba is None:
+        return None
     x0, x1, y0 = OPP_LEVEL
+    x0, x1, y0 = x0 + dx, x1 + dx, y0 + dy
     band = gba[y0 - 4:y0 + DIGIT_H + 4, x0 - 2:x1 + 2]
     mask = fg_mask(band)
     text, score = read_digits(mask, 4, 2, mask.shape[1] - 2)
