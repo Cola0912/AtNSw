@@ -286,7 +286,7 @@ def setup_catching(runner, a, log):
         def to_front(i):
             if i == 0:
                 return
-            tool = PartyTool(src, pad, log=log)
+            tool = PartyTool(runner.src, runner.pad, log=log)
             try:
                 tool.swap(0, i)
             except PartyStop as e:
