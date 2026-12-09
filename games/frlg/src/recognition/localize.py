@@ -85,6 +85,19 @@ class Hit:
     offset: tuple = (0, 0)   # マス揃いからのずれ（px）。歩行中なら大きくなる
 
 
+# 霧のかかったマップ（ポケモンタワー 3F〜7F）。霧（ゆっくり動く雲の模様）が画面に重なり、そのままの照合は 0.4〜0.7 に
+# 下がって階も取り違えた（2026-12-09 実機）。霧は大きな模様なので、画面と地形画像の両方から ぼかした画像を引いた
+# 細かい模様（墓石・床の縁）だけで照合する（実機の 5 枚で正しい階が 0.37〜0.50、別の階は 0.29 以下）。
+# ほかのマップの一致度と並べられるよう FOG_BOOST を足す
+FOG_MAPS = {f"MAP_POKEMON_TOWER_{i}F" for i in range(3, 8)}
+FOG_SIGMA = 3
+FOG_BOOST = 0.3
+
+
+def _highpass(a):
+    return a - cv2.GaussianBlur(a, (0, 0), FOG_SIGMA)
+
+
 class Localizer:
     def __init__(self, tmpl_dir=TEMPLATES, maps=None, db_path=None):
         """地形画像の周囲を黒で埋めるが、地続きの接続（例: マサラの北は1ばんどうろ）がある辺には、
@@ -115,6 +128,8 @@ class Localizer:
                 _paste(canvas, D, P + x, P + y)
             canvas[P:P + h, P:P + w] = im
             im = canvas.astype(np.float32)
+            if mid in FOG_MAPS:
+                im = _highpass(im)
             self.full[mid] = im
             self.small[mid] = cv2.resize(im, (im.shape[1] // 4, im.shape[0] // 4), interpolation=cv2.INTER_AREA)
 
@@ -127,6 +142,12 @@ class Localizer:
         return tx, ty, (px - tx * TILE, py - ty * TILE)
 
     def _score_full(self, mid, gba, around=None, win=12):
+        if mid in FOG_MAPS:
+            s_, loc_ = self._score_full_raw(mid, _highpass(gba), around, win)
+            return (s_ + FOG_BOOST if s_ >= 0 else s_), loc_
+        return self._score_full_raw(mid, gba, around, win)
+
+    def _score_full_raw(self, mid, gba, around=None, win=12):
         T = self.full[mid]
         if around is None:
             r = cv2.matchTemplate(T, gba, cv2.TM_CCOEFF_NORMED)
@@ -248,11 +269,19 @@ class Localizer:
                 return hits[:top]
         gs = cv2.resize(g, (GBA_W // 4, GBA_H // 4), interpolation=cv2.INTER_AREA)
         coarse = []
+        gs_fog = None
         for mid, S in self.small.items():
             if S.shape[0] < gs.shape[0] or S.shape[1] < gs.shape[1]:
                 continue
-            r = cv2.matchTemplate(S, gs, cv2.TM_CCOEFF_NORMED)
-            _, mx, _, loc = cv2.minMaxLoc(r)
+            if mid in FOG_MAPS:
+                if gs_fog is None:
+                    gs_fog = cv2.resize(_highpass(g), (GBA_W // 4, GBA_H // 4), interpolation=cv2.INTER_AREA)
+                r = cv2.matchTemplate(S, gs_fog, cv2.TM_CCOEFF_NORMED)
+                _, mx, _, loc = cv2.minMaxLoc(r)
+                mx += FOG_BOOST
+            else:
+                r = cv2.matchTemplate(S, gs, cv2.TM_CCOEFF_NORMED)
+                _, mx, _, loc = cv2.minMaxLoc(r)
             coarse.append((mx, mid, (loc[0] * 4, loc[1] * 4)))
         coarse.sort(key=lambda c: -c[0])
         hits = []
