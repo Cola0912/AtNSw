@@ -120,6 +120,28 @@ TARGETS = {
                 "natures": ["ひかえめ", "おくびょう"], "min_ivs": (0, 0, 0, 15, 0, 10),
                 "steps": [("PLUS", 200, 300), (None, 0, W), ("B", 200, 300), _a(800), ("MASH_A", 1000)], "fixed_ms": 5000,
                 "script": "MtEmber_Summit_EventScript_Moltres", "stand": None},
+    # --- 任意コード実行でチケットを出して行く島（2026-12-09 ユーザー「任意コード実行により行けるミュウやホウオウにも」）---
+    # ホウオウ（へそのいわ 頂上）: 話しかけず、上へ歩いて出会う（PA の encounter_hooh_after_delay）。
+    # 第 3 世代は ほのお が特殊なので、聖なる炎（ほのお）を主に使う → ひかえめ・れいせい
+    "hooh": {"kind": "static", "species": "SPECIES_HO_OH", "gender_ratio": 255, "level": 70,
+             "natures": ["ひかえめ", "れいせい"], "min_ivs": (10, 0, 10, 15, 10, 0),
+             "steps": [(None, 0, W), ("UP", 800, 700)], "fixed_ms": 4000,
+             "script": "NavelRock_Summit_EventScript_HoOh", "stand": None},
+    # ルギア（へそのいわ 地下）: 第 3 世代は ひこう が物理なので、エアロブラスト（ひこう）を主に使う → いじっぱり・ようき
+    "lugia": {"kind": "static", "species": "SPECIES_LUGIA", "gender_ratio": 255, "level": 70,
+              "natures": ["いじっぱり", "ようき"], "min_ivs": (0, 15, 0, 0, 0, 0),
+              "steps": [("PLUS", 200, 300), (None, 0, W), ("B", 200, 300), _a(800), ("MASH_A", 1000)], "fixed_ms": 5000,
+              "script": "NavelRock_Base_EventScript_Lugia", "stand": None},
+    # デオキシス（たんじょうのしま。三角の石を解いた後）: ファイアレッドはアタックフォルム、サイコブースト（特殊）→ ひかえめ・おくびょう
+    "deoxys": {"kind": "static", "species": "SPECIES_DEOXYS", "gender_ratio": 255, "level": 30,
+               "natures": ["ひかえめ", "おくびょう"], "min_ivs": (0, 0, 0, 15, 0, 15),
+               "steps": [("PLUS", 200, 300), (None, 0, W), ("B", 200, 300), _a(800), ("MASH_A", 1000)], "fixed_ms": 5000,
+               "script": "BirthIsland_Exterior_EventScript_Deoxys", "stand": None},
+    # ミュウ: ファイアレッドのマップには出てこない。任意コード実行でどう戦闘を始めるか（レベル・押し方）が決まってから steps を入れる。
+    # サイコキネシスなど特殊で戦う → ひかえめ・おくびょう
+    "mew": {"kind": "static", "species": "SPECIES_MEW", "gender_ratio": 255, "level": None,
+            "natures": ["ひかえめ", "おくびょう"], "min_ivs": (0, 0, 0, 15, 0, 15),
+            "steps": None, "fixed_ms": None, "script": None, "stand": None},
 }
 GIFTS = TARGETS      # 前の名前（ほかのスクリプトから読まれていたとき用）
 MIN_GAP_MS = 300     # ゲーム内の待ちの最小（PA の MIN_PRESS_GAP）
@@ -148,6 +170,8 @@ def save_state(st):
 
 def pick_target(g, idx=0, calib=None):
     """条件に合う目標（消費の少ない順）。ゲーム内の待ちが fixed_ms + MIN_GAP_MS 以上になるものだけ（補正を入れた後で）"""
+    if not g.get("steps"):
+        raise SystemExit("押し方が決まっていない（TARGETS の steps）。任意コード実行で戦闘を始める方法が決まってから入れる")
     if not g.get("natures"):
         raise SystemExit("狙う性格が決まっていない（TARGETS の natures）。進化先などをユーザーに聞いてから決める")
     c = dict(frlg.CALIB, **(calib or {}))
@@ -482,13 +506,15 @@ def list_targets():
     state = load_state()
     by_script = {}
     for k, g in TARGETS.items():
-        by_script.setdefault(g["script"], []).append(k)
+        if g["script"]:
+            by_script.setdefault(g["script"], []).append(k)
     for e in pend:
         ks = by_script.get(e["script"], [])
         log(f"後回し: {e['script']}（{e.get('map')}）{'済み' if e.get('done') else 'まだ'} → 対象 {ks or '（TARGETS に無い）'}")
     for k, g in TARGETS.items():
         st = state.get(k, {})
         log(f"  {k:11s} {g['kind']:6s} {g['species']:20s} 性格 {g['natures']} 立つ位置 {g['stand'] or '未確認'}"
+            f"{'' if g['steps'] else ' 押し方 未定'}"
             f"{' 済み' if st.get('done') else ''}")
 
 
