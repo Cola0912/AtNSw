@@ -22,6 +22,7 @@ from controller.pad import DryRunPad, RealPad, AUTONSW  # noqa: E402
 from controller.runner import Runner, Stop, _dumps  # noqa: E402
 from navigation.gamestate import GameState  # noqa: E402
 from navigation.world import World  # noqa: E402
+from navigation.items import load_collected  # noqa: E402
 from recognition.localize import Localizer  # noqa: E402
 from recognition.screen import ScreenClassifier  # noqa: E402
 
@@ -828,7 +829,7 @@ def main(argv=None):
                     maps.append(m_)
         con = sqlite3.connect(DB_PATH)
         snap_i = st.get("state_end", st["ops"][-1].get("state_before") if st["ops"] else st.get("state_start"))
-        gs_ = GameState.from_json(_dumps(snaps[snap_i]))
+        gs_ = stage_gs(st)
         for m_ in maps:
             rows = con.execute("SELECT species, SUM(CAST(slot_rate_percent AS INTEGER)) FROM wild_encounters "
                                "WHERE map_id=? AND version='FIRERED' AND method='land' GROUP BY species", (m_,)).fetchall()
@@ -867,7 +868,9 @@ def main(argv=None):
 
     def stage_gs(st):
         snap_i = st.get("state_end", st["ops"][-1].get("state_before") if st["ops"] else st.get("state_start"))
-        return GameState.from_json(_dumps(snaps[snap_i]))
+        g_ = GameState.from_json(_dumps(snaps[snap_i]))
+        g_.flags |= {k for k in load_collected() if k.startswith("FLAG_HIDE_")}    # 拾って消えたボール
+        return g_
 
     def restock(gs_, want=20):
         """モンスターボールを近くのフレンドリィショップで買い足す（店の並びの 1 番目がモンスターボールの店だけ）"""

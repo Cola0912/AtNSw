@@ -3575,6 +3575,9 @@ class Runner:
             if i > start_op:
                 self.check_stop_request()          # 手順の区切り（フィールド・戦闘外）。スマホの停止予約で止まる
             gs = GameState.from_json(_dumps(snapshots[op["state_before"]]))
+            # 手順の外で拾ったボール（道具集め）は、手順の状態に入っていない。消えたボールを障害物とみなすと、
+            # ボールの横の行き止まりから出られない（2026-12-09 アジト B2F: すごいキズぐすりを拾った (1,14) で「経路なし」）
+            gs.flags |= {k for k in load_collected() if k.startswith("FLAG_HIDE_")}
             self.log(f"[{stage['stage']} {i}] {op['op']} {op['map']} ({op['x']},{op['y']}) {op.get('script') or ''}")
             if self.progress_hook:
                 try:
