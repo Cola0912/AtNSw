@@ -692,14 +692,26 @@ class Runner:
                              f" {'はい' if ans else 'いいえ'}")
                     ctx.answers.insert(0, ans)
                 elif q != "want_learn" and mv:
-                    # どの技を忘れるか（覚えないか）を技の値うちで決める（battle/learn.py。ひでん技は忘れない）
-                    from battle.learn import choose_forget
+                    # どの技を忘れるか（覚えないか）を、この先の強い相手への効き目で決める（battle/moveplan.py。
+                    # 2026-12-09 ユーザー「どの技を覚えさせておくのが1番ストーリー攻略に使えるかを考慮して育成して」。ひでん技は忘れない）
+                    from battle.moveplan import choose_forget_plan, upcoming, score
                     lu = getattr(self, "_last_leveled", None)
                     mon = next((p_ for p_ in load_party() if uid_of(p_) == lu), None) if lu else None
                     if mon is None or len(mon.get("moves") or []) < 4:
                         raise Stop(f"技を覚える・忘れるかの問い（{mv}）。覚えるポケモンか、その技が記録から分からないので止まる（最近の文: "
                                    + " / ".join(self.text.recent(4)) + "）")
-                    k = choose_forget(mon["species"], mon["moves"], mv)
+                    beaten = getattr(getattr(self, "_gs", None), "defeated_trainers", ()) or ()
+                    k = choose_forget_plan(mon, mv, defeated=beaten)
+                    try:
+                        tr_ = upcoming(beaten)
+                        s0, _ = score(mon, mon["moves"], tr_)
+                        s1 = None
+                        if k is not None:
+                            s1, _ = score(mon, mon["moves"][:k] + [mv] + mon["moves"][k + 1:], tr_)
+                        self.log(f"  技の見積もり（この先の相手 {[t_.replace('TRAINER_', '') for t_ in tr_]}）: 今の技 {round(s0, 3)}"
+                                 + (f" → {mon['moves'][k]} を {mv} に替えると {round(s1, 3)}" if s1 is not None else f"、{mv} を覚えても上がらない"))
+                    except Exception as e_:
+                        self.log(f"  技の見積もりの表示に失敗: {e_!r}")
                     if k is None:
                         ans = (q == "giveup_q")
                         self.log(f"  {mon['species']} は {mv} を覚えない（今の技 {mon['moves']} の方がよい）: "
@@ -2963,6 +2975,7 @@ class Runner:
         self.log(f"  {why}。勝手に使わない（once_pending.json に記録）。先へ進む")
 
     def run_op(self, op, gs, allow_gift=False, allow_menu=False):
+        self._gs = gs             # 技を覚えるときに「この先の強い相手」を決めるため（倒したトレーナー）
         kind = op["op"]
         once = self.once_only(op)
         if once:

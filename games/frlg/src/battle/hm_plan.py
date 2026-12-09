@@ -42,6 +42,24 @@ def forget_choice(mon_moves, keep=()):
     return min(cand, key=lambda m: ((md.get(m) or {}).get("power") or 0, mon_moves.index(m)))
 
 
+def forget_for_story(mon, new_move, defeated=()):
+    """ひでん技を覚えさせるとき、この先の強い相手への効き目がいちばん下がらない技（battle.moveplan）。分からなければ None"""
+    try:
+        from battle.moveplan import score, upcoming
+        tr = upcoming(defeated)
+        mv = list(mon.get("moves") or [])
+        best = None
+        for i, m in enumerate(mv):
+            if m in HM_MOVES:
+                continue
+            s, _ = score(mon, mv[:i] + [new_move] + mv[i + 1:], tr)
+            if best is None or s > best[0]:
+                best = (s, m)
+        return best[1] if best else None
+    except Exception:
+        return None
+
+
 def teach_target(op, party, hm_slaves=True):
     """(手持ちの番号, 忘れる技 or None)。覚えさせられるポケモンがいなければ (None, 理由)"""
     move = op["move"]
@@ -62,5 +80,5 @@ def teach_target(op, party, hm_slaves=True):
             if len(mv) < 4:
                 return k, None
             f = op.get("forget") if (op.get("mon") == want and op.get("forget") in mv) else None
-            return k, (f or forget_choice(mv))
+            return k, (f or forget_for_story(p, move) or forget_choice(mv))
     return None, f"{move} を覚えさせるポケモン（{names}）が手持ちにいない"

@@ -2114,3 +2114,27 @@ class TestMoveLog(unittest.TestCase):
         self.assertEqual(alt["move"], "MOVE_METAL_CLAW")
         # 確かな技でも倒すのに 1 ターン以上多くかかるなら温存しない
         self.assertIsNone(r._spare_move(table[:1] + table[2:], "MOVE_MEGA_KICK", {"turns": 1.333, "acc": 0.75, "pp_left": 4}))
+
+
+class TestMovePlan(unittest.TestCase):
+    """この先の強い相手への効き目で技を選ぶ（2026-12-09 ユーザー「どの技を覚えさせておくのが1番ストーリー攻略に使えるか」）"""
+
+    def test_flamethrower_replaces_weak_move(self):
+        from battle.moveplan import choose_forget_plan, upcoming
+        me = {"species": "SPECIES_CHARMELEON", "level": 34,
+              "moves": ["MOVE_SCRATCH", "MOVE_MEGA_KICK", "MOVE_EMBER", "MOVE_METAL_CLAW"]}
+        k = choose_forget_plan(me, "MOVE_FLAMETHROWER", trainers=upcoming(["TRAINER_LEADER_MISTY"]))
+        self.assertIsNotNone(k)
+        self.assertNotEqual(me["moves"][k], "MOVE_MEGA_KICK")
+
+    def test_no_change_for_useless_move(self):
+        from battle.moveplan import choose_forget_plan, upcoming
+        me = {"species": "SPECIES_BUTTERFREE", "level": 40,
+              "moves": ["MOVE_SLEEP_POWDER", "MOVE_CONFUSION", "MOVE_GUST", "MOVE_PSYBEAM"]}
+        self.assertIsNone(choose_forget_plan(me, "MOVE_SAFEGUARD", trainers=upcoming()))
+
+    def test_hm_kept(self):
+        from battle.moveplan import choose_forget_plan, upcoming
+        me = {"species": "SPECIES_NIDORINO", "level": 22, "moves": ["MOVE_CUT", "MOVE_PECK", "MOVE_POISON_STING", "MOVE_DOUBLE_KICK"]}
+        k = choose_forget_plan(me, "MOVE_HORN_ATTACK", trainers=upcoming())
+        self.assertNotEqual(k, 0)
