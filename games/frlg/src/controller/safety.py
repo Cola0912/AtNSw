@@ -126,7 +126,7 @@ def ko_chance(lo, hi, hp):
     return (hi - hp + 1) / (hi - lo + 1)
 
 
-def incoming_damage(opp_species, map_id, my_species, my_level, my_evs=None):
+def incoming_damage(opp_species, map_id, my_species, my_level, my_evs=None, wild_choice=True):
     """相手の1回の行動で受けるダメージの見積もり (急所なしの最大, 急所の最小, 急所の最大, 命中)。
     相手は出現表の最高レベル・個体値31、自分は個体値0（防御が最小）。相手の技は野生の決め方（そのレベルまでに覚える最後の4つ）。
     技ごとに、急所の最大が最も大きい技を代表にとる（命中はその技のもの）。見積もれなければ None"""
@@ -144,13 +144,40 @@ def incoming_damage(opp_species, map_id, my_species, my_level, my_evs=None):
     me = Mon(my_species, my_level, ivs={k: 0 for k in stats}, evs=my_evs or {})
     my_hp = me.stats()["HP"]
     best = (0, 0, 0, 1.0)
+    rows = []
     for mv in opp.moves:
+        eff = (data.moves().get(mv) or {}).get("effect")
         n_hi = move_max_damage(opp, me, mv, my_hp, crit=False)
         c_lo, c_hi = move_damage_range(opp, me, mv, my_hp, crit=True)
         acc = (data.moves().get(mv, {}).get("accuracy") or 100) / 100
+        if eff == "EFFECT_MAGNITUDE":
+            # マグニチュードの威力は 10/30/50/70/90/110/150 を 5/10/20/30/20/10/5%（battle_script_commands.c Cmd_magnitudedamagecalculation）。
+            # 急所なしの最大は威力 110 まで（150 は 5%）、急所で届くのは 110・150 の 15% だけとして命中に掛ける
+            # （2026-12-09 実機: ディグダを毎回 150 とみなし、捕まえずに逃げようとした）
+            n_hi = _with_power(opp, me, mv, 110, crit=False)[1]
+            acc *= 0.15
+        rows.append((mv, n_hi, c_lo, c_hi, acc))
         if (c_hi, n_hi) > (best[2], best[0]):
             best = (n_hi, c_lo, c_hi, acc)
+    if wild_choice and rows:
+        # 野生のポケモンは覚えている技から 1 つを同じ確率で選ぶ（AI なし。battle_ai は トレーナーだけ）。
+        # 急所で倒されうる技（急所の最大が代表の最小以上）を使う確率を、代表の命中に掛けて重みにする
+        w = sum(r[4] for r in rows if r[3] >= best[1]) / len(rows)
+        best = (best[0], best[1], best[2], round(w, 4))
     return best
+
+
+def _with_power(att, dfn, move_id, power, crit):
+    from battle import data
+    from battle.calc import damage_range
+    mv = data.moves()[move_id]
+    tmp = dict(mv)
+    tmp["power"], tmp["effect"] = power, "EFFECT_HIT"
+    data.moves()[move_id] = tmp
+    try:
+        return damage_range(att, dfn, move_id, crit=crit)
+    finally:
+        data.moves()[move_id] = mv
 
 
 def incoming_max_crit(opp_species, map_id, my_species, my_level, my_evs=None):

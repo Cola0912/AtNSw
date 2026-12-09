@@ -777,7 +777,10 @@ class Runner:
             act = ctx.active or (uid_of(party_[0]) if party_ else None)
             hd = battle_hp(self.last_gba)
             # HP の数字（日本語版だけ出る「38/ 40」）。バーと大きく食い違うときは読み違いとみなして使わない
-            if hd and (hp is None or abs(hd[0] / hd[1] - hp) <= 0.2):
+            mx_known = (self.member_hp_exact.get(act) or (None, None))[1] if act else None
+            if hd and (hp is None or abs(hd[0] / hd[1] - hp) <= 0.2 or (mx_known and abs(hd[1] - mx_known) <= 3 and 0 <= hd[0] <= hd[1])):
+                # 最大 HP が前に読んだ値とほぼ同じなら、数字の方を信じる（地面の色でバーを 0% と読み違えた。2026-12-09 実機
+                # ディグダのあな: 96/96 なのに HP 0% とみなし、逃げられない相手から逃げようとし続けた）
                 hp = hd[0] / hd[1]
                 if act:
                     self.member_hp_exact[act] = (hd[0], hd[1])
@@ -881,7 +884,8 @@ class Runner:
                            f"（HP {hp if hp is None else f'{hp:.0%}'}、ボール残り {self.balls}）。逃げると二度と会えないので、"
                            "戦闘コマンドの画面で止まる")
             trapped = ctx.in_battle == "wild" and (low or ctx.avoid) and any(
-                "にげることが できない" in t_ for t_ in self.text.recent(2))
+                "にげることが できない" in t_ or "にげられない" in t_.replace("  ", " ") for t_ in self.text.recent(2))
+            # 「やせいの ディグダの ありじごくで にげられない!」（特性 ありじごく・かげふみ）も同じ（2026-12-09 実機 ディグダのあな）
             if trapped:
                 # まきつく・しめつける などで逃げられない（入れ替えもできない）。にげる を押してもターンが進まず
                 # 同じ画面に戻るだけなので、このターンは技で戦う（2026-12-09 実機 4ばんどうろ: アーボで止まった）
