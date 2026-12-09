@@ -161,6 +161,7 @@ class Ctx:
     result: str | None = None                       # 文で確かめた戦闘の結果 fled / caught / defeated
     decline_q: tuple | None = None                  # 覚えない技の問いで最後に答えた問い（技, forget_q / giveup_q）
     last_q: str | None = None                       # 直前の問いの種類 nickname_q / forget_q / want_learn
+    yn_answered: tuple | None = None                # 最後に答えた問いの文と時刻（枠が閉じても残す）
     yn_last: tuple | None = None                    # 最後に答えた はい/いいえ（問いの種類, 問いの文, 答え）。枠が閉じたら None
     evo: str | None = None                          # 進化しかけている種類（「〜の ようすが」）
     evo_uid: str | None = None                      # 進化しそうな手持ちの uid（同じ種類が2匹いるとき、レベルが上がった方）
@@ -839,6 +840,14 @@ class Runner:
                         # （2026-12-09 実機 アジト: リザードンの きりさく で 5 回以上回った）。同じ技の 2 つ目の問いは はい にする
                         dq = getattr(ctx, "decline_q", None)
                         if dq and dq[0] == mv and dq[1] == "forget_q" and q == "forget_q":
+                            ya = getattr(ctx, "yn_answered", None)
+                            if ya and ya[0] == getattr(self, "_q_text", None) and time.monotonic() - ya[1] < 4.0:
+                                # いいえ と答えた「わすれさせますか」の文がまだ出ている。次の「あきらめますか」の文が出るまで待つ
+                                # （2026-12-10 実機: 文が替わる前に はい を押して文を送るだけになり、出てきた「あきらめますか」に
+                                # 次の観測で いいえ を押して、アンコールの問いを繰り返した）
+                                ctx.last_q = q_last
+                                time.sleep(0.3)
+                                return
                             self.log("  同じ技の 2 つ目の問い（あきらめますか）とみなす（画面の文は前の問いのまま）")
                             ans = True
                         ctx.decline_q = (mv, "giveup_q" if ans else "forget_q")
@@ -884,6 +893,7 @@ class Runner:
                 self.press("DOWN")
             self.press("A")
             ctx.yn_last = (q_now, getattr(self, "_q_text", None), want) if q_now else None
+            ctx.yn_answered = (getattr(self, "_q_text", None), time.monotonic())
             ctx.log.append({"answer": "はい" if want else "いいえ"})
             if q in ("forget_q", "giveup_q", "want_learn") or ctx.learning:
                 # 技の問いの答えは必ずログに残す（2026-12-09 実機: おいうち の問いで いいえ を繰り返し、どこで答えたか追えなかった）
