@@ -698,6 +698,18 @@ class Runner:
                                 self._last_leveled = self._resolve(hit["species"], ctx)
                             self.log(f"  覚えようとしている技を最近の文から読み直した: {mv}")
                             break
+                if mv is None:
+                    # 起動し直した直後で最近の文が無い。問いの文「きりさくの かわりに ほかの わざを わすれさせますか?」
+                    # 「きりさくを おぼえるのを あきらめますか?」から技の名前を読む（2026-12-09 実機 アジト）
+                    import re as _re
+                    from recognition import names as _names
+                    qt = (getattr(self, "_q_text", "") or "").replace("\n", " ")
+                    mm = _re.search(r"(\S+?)の\s*かわりに", qt) or _re.search(r"(\S+?)を\s*おぼえるのを", qt)
+                    if mm:
+                        mv = _names.move_id(mm.group(1))
+                        if mv:
+                            ctx.learning = mv
+                            self.log(f"  覚えようとしている技を問いの文から読んだ: {mv}")
                 if q != "want_learn" and mv and mv in getattr(self, "decline_moves", set()):
                     # 覚えないと決めた技（--decline-move）: 「わすれさせますか?」→ いいえ、「あきらめますか?」→ はい
                     ans = (q == "giveup_q")
@@ -710,7 +722,8 @@ class Runner:
                     from battle.moveplan import choose_forget_plan, upcoming, score
                     lu = getattr(self, "_last_leveled", None)
                     if lu is None:
-                        # 起動し直した直後などで、レベルが上がったポケモンを見ていない。「〜は あたらしく 〜を おぼえたい」から読む
+                        # 起動し直した直後などで、レベルが上がったポケモンを見ていない。「〜は あたらしく 〜を おぼえたい」から読む。
+                        # 文が無ければ、手持ちでその技をいまのレベルで覚えるポケモンが 1 匹だけならそれにする
                         from recognition.text_events import parse as _te_parse
                         for t_ in reversed(self.text.recent(8)):
                             hit = next((e_ for e_ in _te_parse(t_) if e_.get("type") == "want_learn" and e_.get("species")), None)
@@ -718,6 +731,17 @@ class Runner:
                                 lu = self._last_leveled = self._resolve(hit["species"], ctx)
                                 self.log(f"  技を覚えようとしているポケモンを最近の文から読んだ: {lu}")
                                 break
+                        if lu is None:
+                            try:
+                                from battle import data as _bd
+                                ls_ = _bd.learnsets()
+                                c_ = [p_ for p_ in load_party() if any(m_ == mv and abs(l_ - p_["level"]) <= 6
+                                                                        for l_, m_ in ls_.get(p_["species"], []))]
+                            except Exception:
+                                c_ = []
+                            if len(c_) == 1:
+                                lu = self._last_leveled = uid_of(c_[0])
+                                self.log(f"  技を覚えようとしているポケモンを手持ちから決めた: {lu}（{mv} をいまのレベルで覚えるのはこの 1 匹）")
                     mon = next((p_ for p_ in load_party() if uid_of(p_) == lu), None) if lu else None
                     if mon is None or len(mon.get("moves") or []) < 4:
                         raise Stop(f"技を覚える・忘れるかの問い（{mv}）。覚えるポケモンか、その技が記録から分からないので止まる（最近の文: "
@@ -2187,7 +2211,8 @@ class Runner:
             return None
         if score < 0.8:
             return None
-        types = [e["type"] for e in _parse(_correct(text)[0])]
+        self._q_text = _correct(text)[0]       # 問いの文（起動し直した直後で前の文が無いとき、技の名前をここから読む）
+        types = [e["type"] for e in _parse(self._q_text)]
         for q in ("giveup_q", "forget_q", "nickname_q", "want_learn"):
             if q in types:
                 return q
