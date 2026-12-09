@@ -243,7 +243,23 @@ def weaken_move(party, opp_species, map_id, opp_hp_frac, lead=0, pp=None, my_sta
 CATCH_STATUS_EFFECTS = ("EFFECT_SLEEP", "EFFECT_PARALYZE")
 
 
-def status_move(party, opp_species, lead=0, pp=None, opp_status=None):
+def speed_range(species, level):
+    """素早さの幅（個体値 0・下がる性格 〜 個体値 31・上がる性格。努力値は 0 とみなす）"""
+    b = data.species()[species]["base"]["Speed"]
+    lo = int((int((2 * b) * level / 100) + 5) * 0.9)
+    hi = int((int((2 * b + 31) * level / 100) + 5) * 1.1)
+    return lo, hi
+
+
+def surely_faster(me_species, me_level, opp_species, opp_level):
+    """自分がかならず先に動けるか（いちばん遅い自分 > いちばん速い相手）"""
+    try:
+        return speed_range(me_species, me_level)[0] > speed_range(opp_species, opp_level)[1]
+    except (KeyError, TypeError):
+        return False
+
+
+def status_move(party, opp_species, lead=0, pp=None, opp_status=None, effects=None):
     """捕まえる前に使う状態異常の技 (技の番号, 技, {"effect", "acc"})。相手がもう状態異常・使える技が無ければ None。
     相性で効かない技（でんじは は じめん に効かない: 技のタイプの相性が 0）は使わない"""
     if not party or opp_species not in data.species() or opp_status:
@@ -256,7 +272,7 @@ def status_move(party, opp_species, lead=0, pp=None, opp_status=None):
             continue
         mv = data.moves().get(mv_id) or {}
         eff = mv.get("effect")
-        if eff not in CATCH_STATUS_EFFECTS or data.effectiveness(mv.get("type"), types) == 0:
+        if eff not in (effects or CATCH_STATUS_EFFECTS) or data.effectiveness(mv.get("type"), types) == 0:
             continue
         key = (-CATCH_STATUS_EFFECTS.index(eff), mv.get("accuracy") or 100)
         if best is None or key > best[0]:

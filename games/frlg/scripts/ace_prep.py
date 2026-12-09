@@ -152,6 +152,7 @@ class AcePrep:
         """maps の草むらで species を捕まえる。now: 1 ターン目にボール（ケーシィはテレポートで逃げるので弱らせない）"""
         self.free_slot()
         self.r.ace_want = {species: {"min_level": min_level, "now": now}}
+        swapped = self.sleeper_to_front(species, maps) if now else None
         try:
             for m in maps:
                 if self.r.balls is not None and self.r.balls <= self.r.ball_floor + 3:
@@ -182,6 +183,56 @@ class AcePrep:
             raise RuntimeError(f"{species} を捕まえられなかった（{maps}）")
         finally:
             self.r.ace_want = {}
+            if swapped:
+                self.swap_front(swapped)         # 先頭を元に戻す
+
+    def sleeper_to_front(self, species, maps):
+        """すぐ逃げる相手（ケーシィ）用に、眠らせる技を持ち、かならず先に動ける手持ちを先頭にする。入れ替えた番号を返す
+        （2026-12-09 ユーザー「戦闘からすぐに逃げちゃうポケモンは眠らせたら？」。先頭でないと入れ替えのあいだに逃げられる）"""
+        import sqlite3
+        from battle import data as bdata
+        from battle.brain import surely_faster
+        from common.paths import DB_PATH
+        con = sqlite3.connect(DB_PATH)
+        try:
+            top = max((r[0] for m in maps for r in con.execute(
+                "SELECT max_level FROM wild_encounters WHERE map_id=? AND version='FIRERED' AND method='land' AND species=?",
+                (m, species))), default=None)
+        finally:
+            con.close()
+        if top is None:
+            return None
+        party = self.party()
+        for i, p in enumerate(party):
+            sleepy = any((bdata.moves().get(mv) or {}).get("effect") == "EFFECT_SLEEP" for mv in p.get("moves") or [])
+            if sleepy and surely_faster(p["species"], p.get("level") or 1, species, top):
+                if i == 0:
+                    return None
+                self.log(f"  {species} は眠らせてから捕まえる: {p['species']}（{i + 1} 番目）を先頭にする")
+                self.swap_front(i)
+                return i
+        self.log(f"  {species} を眠らせられる・先に動ける手持ちがいない。すぐボールを投げる")
+        return None
+
+    def swap_front(self, i):
+        """先頭と i 番目を入れ替える（手持ち画面で確かめる）"""
+        if not self.a.real:
+            pl = self.party()
+            pl[0], pl[i] = pl[i], pl[0]
+            self.save(pl)
+            return
+        from party_tool import PartyTool
+        from controller.runner import Ctx
+        tool = PartyTool(self.r.src, self.r.pad, log=self.log)
+        try:
+            tool.swap(0, i)
+        finally:
+            tool.close_party()
+            self.r.facing = None
+            self.r.wait_field(Ctx(), prior=[self.r.pos[0]] if self.r.pos else [])
+        pl = load_party()
+        pl[0], pl[i] = pl[i], pl[0]
+        save_party(pl)
 
     # ---------------------------------------------------------------- 交換
     def trade(self, t):

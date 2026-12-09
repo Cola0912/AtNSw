@@ -967,6 +967,8 @@ class Runner:
             if ctx.in_battle == "wild" and ctx.catching:
                 if not ctx.ball_only and self._weaken(ctx):
                     return
+                if ctx.ball_only and ctx.mon and self._sleep_first(ctx, ctx.mon.get("level") or 1):
+                    return             # すぐ逃げる相手: 投げる前に 1 度だけ眠らせる
                 self.throw_ball(ctx)
                 return
             if ctx.in_battle == "wild" and ctx.training and not ctx.avoid and ctx.train_turns >= self.max_train_turns:
@@ -1374,6 +1376,8 @@ class Runner:
             if "MOVE_TELEPORT" in bdata_.wild_moves(ctx.mon["species"], lv_):
                 # テレポートを覚えている野生（ケーシィ）は最初のターンに逃げる。弱らせず・入れ替えずに、すぐ投げる
                 # （2026-12-09 ケーシィ 2 匹とも、入れ替え・弱らせるあいだに逃げられた）
+                if self._sleep_first(ctx, lv_):
+                    return True
                 if ctx.weaken == 0 and not ctx.switched:
                     self.log(f"  {ctx.mon['species']} はテレポートで逃げるので、弱らせずにすぐボールを投げる")
                 return False
@@ -1667,6 +1671,40 @@ class Runner:
             return back_out(f"小メニューのカーソルが「いれかえる」でない（{sub and sub['items']}）")
         self.press("A")                    # いれかえる
         self.sleep(1.0)
+        return True
+
+    def _sleep_first(self, ctx, opp_level):
+        """すぐ逃げる相手（テレポートのケーシィ）を、先に眠らせる。場のポケモンが眠らせる技を持ち、かならず先に動けるときだけ
+        （遅ければ眠らせる前に逃げられる）。眠っていればテレポートできず、捕まえやすさも 2 倍。
+        1 ターン目だけ試す（外れたら相手は逃げる）。使ったら True
+        （2026-12-09 ユーザー「戦闘からすぐに逃げちゃうポケモンは眠らせたら？」）"""
+        if ctx.status_tries > 0 or ctx.weaken > 0 or ctx.switched:
+            return False
+        from recognition.text_events import MAJOR_CONDS
+        if any(c in MAJOR_CONDS for c in getattr(self, "opp_conds", [])):
+            return False
+        from battle.brain import status_move, surely_faster
+        party = load_party()
+        lead = next((i for i, p_ in enumerate(party) if ctx.active and uid_of(p_) == ctx.active), 0)
+        if not party:
+            return False
+        me = party[lead]
+        if not surely_faster(me["species"], me.get("level") or 1, ctx.mon["species"], opp_level):
+            return False
+        sm = status_move(party, ctx.mon["species"], lead=lead, pp=self.pp.get(uid_of(me)), effects=("EFFECT_SLEEP",))
+        if sm is None:
+            return False
+        idx, mv, est = sm
+        ctx.status_tries += 1
+        left = self._use_pp(uid_of(me), idx)
+        self.log(f"  {ctx.mon['species']} はすぐ逃げるので、先に眠らせる: {mv}（命中 {est['acc']:.0%}、"
+                 f"{species_of(uid_of(me))} が先に動ける、残りPP {left}）")
+        self.press("UP")
+        self.press("LEFT")
+        self.press("A")     # たたかう
+        for b in move_cursor_presses(idx):
+            self.press(b)
+        self.press("A")
         return True
 
     def _status_before_catch(self, ctx, party, lead):
