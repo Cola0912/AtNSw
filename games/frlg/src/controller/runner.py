@@ -722,6 +722,12 @@ class Runner:
             q_now = self._question_now(ctx)
             yl = getattr(ctx, "yn_last", None)
             cur0 = getattr(st, "cursor", None)
+            if yl and yl[0] == "forget_q" and yl[2] and cur0 == "yes":
+                # 「わすれさせますか」に はい と答えたあとは忘れる技の一覧が開く。ここで A を押し直すと一覧の先頭の技を
+                # 忘れてしまうので、押さずに一覧が開くのを待つ
+                ctx.last_q = q_last
+                time.sleep(0.3)
+                return
             if yl and cur0 == ("yes" if yl[2] else "no"):
                 # 答えを押したのに、同じ問いの枠が同じ文・答えたカーソルのまま残っている（A が効かなかった）。
                 # 問いを考え直さず、同じ答えをもう一度押す（2026-12-10 実機: バリヤードの ひかりのかべ で、
