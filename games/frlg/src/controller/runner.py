@@ -666,6 +666,7 @@ class Runner:
             self.press(self._battle_key(ctx) if ctx.in_battle else "B")
         elif kind == "yesno":
             ctx.q_wait = 0
+            ctx.moves_full = False
             q_last, ctx.last_q = ctx.last_q, None
             q_now = self._question_now(ctx)
             q = q_now or q_last
@@ -1673,6 +1674,19 @@ class Runner:
         （2026-12-06 育成22: 戦闘中の はい/いいえ を判定できず、B で いいえ と答え続け、問いが最初からやり直しになり続けた）。
         はい/いいえ が判定できれば handle_ui の yesno の処理に進む。判定できないまま長く続けば止まる。
         ニックネームの問いは除く（B の いいえ が方針どおりの答え）。押さずに待つなら True"""
+        if getattr(ctx, "moves_full", False) and ctx.last_q not in ("forget_q", "giveup_q"):
+            # 「わざを 4つ おぼえるので せいいっぱいだ!」は 1 回だけ送る。続く「わすれさせますか?」は はい/いいえ が
+            # すぐ出るので、2 回目のボタンが「いいえ」になる（2026-12-09 実機: リザードの かえんほうしゃ で
+            # わすれさせますか→いいえ→あきらめますか→いいえ を繰り返した）
+            if not getattr(ctx, "mf_pressed", False):
+                ctx.mf_pressed = True
+                return False
+            ctx.q_wait += 1
+            if ctx.q_wait > self.Q_WAIT_MAX:
+                raise Stop("「せいいっぱいだ!」のあと、技を忘れるかの はい/いいえ が判定できない（最近の文: "
+                           + " / ".join(self.text.recent(4)) + "）")
+            self.sleep(0.2)
+            return True
         if ctx.last_q not in ("forget_q", "giveup_q"):
             ctx.q_wait = 0
             return False
@@ -1847,6 +1861,7 @@ class Runner:
                 ctx.learning = None
             elif t == "moves_full":
                 self.log("  文: 技が4つあるので、新しい技を覚えるには忘れさせる必要がある")
+                ctx.moves_full, ctx.mf_pressed = True, False
             elif t == "want_learn":
                 ctx.last_q = t
                 if e.get("move"):

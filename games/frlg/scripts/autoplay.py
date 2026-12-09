@@ -1163,7 +1163,9 @@ def main(argv=None):
         if a.where:
             from controller.runner import Ctx
             runner.wait_field(Ctx(), prior=[a.where])
-        if a.real:
+        if a.real and runner.observe([a.where] if a.where else [])[0] != "field":
+            log("  始めの画面がフィールドでない（戦闘の途中など）。手持ちの確認はしない")
+        elif a.real:
             # 始めに手持ち画面を読み、並び・レベルを記録に合わせる（2026-12-09 実機: 先頭はリザードなのに記録はオニドリルが
             # 先頭のままだった。どこで食い違ったかは分からない）
             try:
