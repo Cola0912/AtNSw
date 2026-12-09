@@ -196,7 +196,15 @@ class PartyTool:
         self.press("A", settle=1.5)          # 入れ替えのアニメーション
         after = self.wait_for(lambda: (lambda p: p if p and "えらんで" in p["message"] else None)(self.party_open()),
                               timeout=5.0, what="入れ替えの後の手持ち画面")
-        k = lambda s: (s.get("species"), s.get("level"), s.get("gender"))  # noqa: E731
+        def k(s):
+            # ニックネームのポケモン（交換で来たもの）は、先頭の枠と右の枠で名前の読みが違う種類になる
+            # （2026-12-10 実機: バリヤン → 'ポリゴン' / 'アサナン'）。名前の一致が低い枠は種類を比べない
+            # 実機の値: 本当の名前は 一致 0.55〜0.77・次点との差 0.07〜0.24、ニックネームは 0.31〜0.52・差 0.03〜0.05
+            sc_ = s.get("scores") or {}
+            sc, gap = sc_.get("name"), sc_.get("name_gap")
+            nick = (sc is not None and sc < 0.45) or (gap is not None and gap < 0.06)
+            sp = None if nick else s.get("species")
+            return (sp, s.get("level"), s.get("gender"))
         exp = [k(s) for s in before["slots"]]
         exp[a], exp[b] = exp[b], exp[a]
         got = [k(s) for s in after["slots"]]
@@ -299,7 +307,10 @@ def reconcile(party, screen):
         if not cands:
             # ゲームの中の人と交換したポケモンはニックネームが付いていて、名前から種類を引くと別の種類になる
             # （2026-12-09 任意コード実行の準備のカモネギ・バリヤード）。同じ並びの交換のポケモンでレベルが合えばそれとみなす
-            tr = [(j, r) for j, r in left if r.get("ot") and j == i and (lv is None or abs((r.get("level") or 0) - lv) <= 3)]
+            tr = [(j, r) for j, r in left if r.get("ot") and (lv is None or abs((r.get("level") or 0) - lv) <= 3)
+                  and (gd is None or r.get("gender") in (None, gd))]
+            if len(tr) > 1:
+                tr = [t for t in tr if t[0] == i] or tr[:0]      # 交換のポケモンが何匹も合うときは、同じ並びのものだけ
             if tr:
                 notes.append(f"{i + 1}番目: 名前の読み {s.get('name')!r}（{sp}）は交換の {tr[0][1]['species']} のニックネームとみなす")
                 sp = tr[0][1]["species"]
