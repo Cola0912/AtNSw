@@ -360,6 +360,14 @@ class Runner:
         h = hits[0] if hits else None
         if h is not None:
             h = self._disambiguate_same_look(gba, h, hits, prior)
+        if h is not None and not strict and expect and expect[0] != h.map_id and expect[0] in self.loc.full:
+            # 見た目が同じ別のマップ（サントアンヌ号の地下の 1 号室と 2 号室など）と同点: ドアの行き先として予想したマップを採る
+            # （2026-12-09 実機: 2 号室に入ると 1 号室と読み、出て入り直すのを繰り返して止まった）
+            sc_ = self.loc.score_at(gba, expect[0], expect[1], expect[2])
+            if sc_ >= h.score - 0.01:
+                if (h.x, h.y) == tuple(expect[1:3]):
+                    self.log(f"  見た目が同じ {h.map_id} と {expect[0]} を区別: 予想した {expect[0]} とする")
+                h = type(h)(expect[0], expect[1], expect[2], sc_, h.offset if (h.x, h.y) == tuple(expect[1:3]) else (0, -1))
         for e in ([] if strict else [expect, self.pos]):
             if h is None or not e or e[0] != h.map_id:
                 continue
