@@ -178,7 +178,8 @@ def setup_catching(runner, a, log):
         if dex.add(species, f"捕獲（{where}）"):
             log(f"  図鑑: {species} を登録（捕まえた数 {dex.count()}）")
         party = load_party()
-        lv = (runner.static_catch or {}).get("level") or wild_level(species, where) or 1
+        # 戦闘の画面で読めたレベル（出現表の範囲に入るときだけ入っている）を先に使う
+        lv = (runner.static_catch or {}).get("level") or (mon or {}).get("level") or wild_level(species, where) or 1
         mon_ = {"species": species, "level": lv, "gender": g, "moves": bdata.wild_moves(species, lv),
                 "note": f"{time.strftime('%Y-%m-%d')} 道中で捕獲（autoplay）。レベルは出現表の中央の見込み（未確認）",
                 "role": catch_role(species, party)}

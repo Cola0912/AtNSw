@@ -2798,13 +2798,26 @@ class Runner:
             self.facing = d if ctx.ui == ui0 else None
             if now == expect:
                 stuck = 0
+                self._miss_hist = []
                 self.surfing = bool(step.get("surf"))      # 水の上を進んだ・陸に上がった（surf_stop）・ワープした
             elif now != before:
                 stuck = 0
                 self.log(f"  予定 {expect} と違う位置 {now}。その場から探し直す")
-                hist_ = getattr(self, "_miss_hist", [])[-3:] + [(expect, now)]
+                if ctx.ui == ui0 and not ctx.in_battle:
+                    self.check_stop_request()      # フィールド・戦闘外（移動の途中でも、予約があれば止まる）
+                moved_ = abs(now[1] - before[1]) + abs(now[2] - before[2]) if now[0] == before[0] else 0
+                if not self.on_bike and n > 1 and moved_ >= 2 * n + 3:
+                    # 歩きの長押しで、予定の倍より大きく進んだ: 実は自転車に乗っている（降りたとみなしたのが違った。
+                    # 2026-12-09 実機 タマムシ: 自転車のまま歩きの長さで押し、13 マス行き過ぎて往復し続けた）
+                    self.log(f"  {n} マスのつもりが {moved_} マス進んだ。自転車に乗っているとみなす")
+                    self.on_bike = True
+                    self.no_bike_maps.discard(now[0])
+                    self.bike_short = 0
+                hist_ = getattr(self, "_miss_hist", [])[-7:] + [(expect, now)]
                 self._miss_hist = hist_
-                if self.on_bike and len(hist_) >= 3 and hist_[-1] == hist_[-3]:
+                if hist_.count(hist_[-1]) >= 3 and not self.on_bike:
+                    raise Stop(f"同じ所を行き来している（予定 {expect} → いつも {now}）。押し方と位置の読みが合っていない")
+                if self.on_bike and len(hist_) >= 3 and hist_.count(hist_[-1]) >= 2:
                     # 同じ所を行き過ぎて往復している: 自転車を降りて歩く
                     self.log("  自転車で行き過ぎて往復している。降りて歩く")
                     self.press("MINUS")
