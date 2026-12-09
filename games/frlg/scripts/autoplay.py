@@ -65,6 +65,9 @@ HM_SLAVES = [
     {"want": "SPECIES_SPEAROW", "line": ["SPECIES_SPEAROW", "SPECIES_FEAROW"], "role": "そらをとぶ"},
 ]
 
+# メールバグに使うダブルバトルの相手（8・12・14 ばんどうろ）。済むまで道中で戦わない（mail_doubles_kept）
+MAIL_DOUBLES = ("TRAINER_TWINS_ELI_ANNE", "TRAINER_YOUNG_COUPLE_GIA_JES", "TRAINER_TWINS_KIRI_JAN")
+
 # 品ぞろえの 1 番目がモンスターボールの店（各店の scripts.inc の *_Items）。どれも LAYOUT_MART で、
 # 店員は (2,3)、カウンター越しに (2,5) で上を向いて話す（route_build が 12_ssanne で解決した位置と同じ）
 MART_FIRST_ITEM = {m_: "ITEM_POKE_BALL" for m_ in (
@@ -903,6 +906,18 @@ def main(argv=None):
         except (OSError, ValueError):
             return set()
 
+    def mail_doubles_kept():
+        """メールバグ（はたきおとす + リサイクル）にはダブルバトルが要る（data/research/ace_plan.md）。
+        カントーのダブルバトルの相手（pokefirered trainers.h の doubleBattle）を、メールバグが済むまで道中で倒さずに残す。
+        済んだら data/research/mail_glitch.json に {"done": true} を書く（2026-12-09 ユーザー「メールバグの準備も進めて」）"""
+        f = DATA / "research" / "mail_glitch.json"
+        try:
+            if json.loads(f.read_text(encoding="utf-8")).get("done"):
+                return set()
+        except (OSError, ValueError):
+            pass
+        return set(MAIL_DOUBLES)
+
     def trainer_sweep(st):
         """2026-12-08 ユーザー「NPC戦は不都合がなければ全て道中で終わらせて欲しい」。段階で通ったマップの、まだ戦っていない
         トレーナーに話しかけて戦う（近い順）。ジムリーダー・ライバル・ボスは手順のとおりに戦うので除く。
@@ -910,6 +925,7 @@ def main(argv=None):
         DIRS_ = {(0, -1): "UP", (0, 1): "DOWN", (-1, 0): "LEFT", (1, 0): "RIGHT"}
         SKIP = ("TRAINER_LEADER_", "TRAINER_RIVAL_", "TRAINER_BOSS_", "TRAINER_CHAMPION", "TRAINER_ELITE_FOUR_")
         gs_ = stage_gs(st)
+        keep = mail_doubles_kept()
         done_ = extra_defeated()
         beaten = set(getattr(gs_, "defeated_trainers", set())) | done_
         gs_.defeated_trainers = set(beaten)
@@ -922,6 +938,9 @@ def main(argv=None):
             for n in m.npcs:
                 tids = n.get("trainer_ids") or []
                 if not tids or any(t.startswith(SKIP) for t in tids) or all(t in beaten for t in tids):
+                    continue
+                if set(tids) & keep:
+                    log(f"  トレーナー: {n['script']}（{tids}）はメールバグに使うダブルバトルなので、済むまで戦わない")
                     continue
                 if n.get("flag") not in (None, "0") and n["flag"] in flags:
                     continue                    # 旗で消えている人（ロケット団の去ったあとなど）
