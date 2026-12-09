@@ -60,29 +60,80 @@ class AcePrep:
             self.trade(FARFETCHD_TRADE)
         else:
             self.log("  カモネギは手持ちにいる")
-        k = self.slot_of("SPECIES_FARFETCHD")
-        if k is not None and (self.party()[k].get("level") or 0) < FARF_GOAL:
-            # Lv20 のオニスズメと交換したら Lv20 のカモネギ。Lv21 で はたきおとす を覚える（必ず覚える。battle/moveplan.py）
-            self.log(f"  カモネギを Lv{FARF_GOAL}（はたきおとす）まで育てる（{MIME_TRAIN_MAP}）")
-            if self.a.real:
-                self.train_member(k, FARF_GOAL, MIME_TRAIN_MAP, self.gs)
+        # Lv20 のオニスズメと交換したら Lv20 のカモネギ。Lv21 で はたきおとす を覚える（必ず覚える。battle/moveplan.py）
+        self.train_up("SPECIES_FARFETCHD", FARF_GOAL)
         if not self.has("SPECIES_MR_MIME"):
             if not self.has("SPECIES_ABRA"):
                 self.catch("SPECIES_ABRA", ABRA_MAPS, now=True)
             self.trade(MIME_TRADE)
         else:
             self.log("  バリヤードは手持ちにいる")
-        k = self.slot_of("SPECIES_MR_MIME")
-        if k is not None and (self.party()[k].get("level") or 0) < MIME_GOAL:
-            self.log(f"  バリヤードを Lv{MIME_GOAL}（リサイクル）まで育てる（{MIME_TRAIN_MAP}）")
-            if self.a.real:
-                self.train_member(k, MIME_GOAL, MIME_TRAIN_MAP, self.gs)
+        self.train_up("SPECIES_MR_MIME", MIME_GOAL)
         p = next((p for p in self.party() if p.get("species") == "SPECIES_MR_MIME"), None)
         if p and "MOVE_RECYCLE" in (p.get("moves") or []):
             self.log("[任意コード実行の準備] カモネギ（はたきおとす）とバリヤード（リサイクル）がそろった。"
                      "次はレトロメールを買って、セーブしてからメールバグ")
         else:
             self.log(f"[任意コード実行の準備] バリヤードの技（記録）: {p.get('moves') if p else None}。リサイクルを画面で確かめる")
+
+    # ---------------------------------------------------------------- 育てる
+    def train_maps(self):
+        """草むらのある道路 [(野生のいちばん高いレベル, マップ)]（低い順。行けないマップは除く）"""
+        import sqlite3
+        from common.paths import DB_PATH
+        con = sqlite3.connect(DB_PATH)
+        try:
+            rows = con.execute("SELECT map_id, MAX(max_level) FROM wild_encounters WHERE version='FIRERED' AND method='land'"
+                               " AND map_id LIKE 'MAP_ROUTE%' GROUP BY map_id").fetchall()
+        finally:
+            con.close()
+        import numpy as np
+        out = []
+        for mid, top in sorted(rows, key=lambda r: r[1]):
+            # 行けるかは、草むらのマスのどれか 1 つへの経路で見る（grass_pair は 1 マップ 30 秒かかる）
+            m = self.r.w.maps.get(mid)
+            if m is None:
+                continue
+            ys, xs = np.where((m.encounter_type == 1) & (m.collision == 0))
+            ok = False
+            for x, y in list(zip(xs.tolist(), ys.tolist()))[::max(1, len(xs) // 4)][:4]:
+                try:
+                    if self.r.plan((mid, x, y), self.gs).get("found"):
+                        ok = True
+                        break
+                except Exception:
+                    pass
+            if ok:
+                out.append((top, mid))
+        self.log(f"  育てる場所の候補: {[(m_.replace('MAP_', ''), t_) for t_, m_ in out]}")
+        return out
+
+    def train_up(self, species, goal):
+        """species を goal まで育てる。野生のいちばん高いレベルが「いまのレベル + 2」以下の道路のうち、いちばん高い所で育て、
+        レベルが上がったら次の道路へ移る（2026-12-10 ユーザー「バリやんに対して野生がレベル高すぎる」: Lv10 のバリヤードを
+        野生 Lv18〜25 の 16 ばんどうろで育てようとしていた）"""
+        maps = None
+        while True:
+            k = self.slot_of(species)
+            if k is None:
+                return
+            lv = self.party()[k].get("level") or 1
+            if lv >= goal:
+                return
+            maps = maps or self.train_maps()
+            fit = [(top, m) for top, m in maps if top <= lv + 2]
+            if not fit:
+                fit = maps[:1]
+            top, m = fit[-1]
+            nxt = next((t for t, _m in maps if t > top), None)
+            step_goal = min(goal, max(lv + 1, (nxt - 2) if nxt else goal))
+            self.log(f"  {species} Lv{lv} を Lv{step_goal} まで {m}（野生は Lv{top} まで）で育てる（目標 Lv{goal}）")
+            if not self.a.real:
+                pl = self.party()
+                pl[k]["level"] = step_goal
+                self.save(pl)
+                continue
+            self.train_member(k, step_goal, m, self.gs)
 
     # ---------------------------------------------------------------- 手持ちの空き
     def free_slot(self):
