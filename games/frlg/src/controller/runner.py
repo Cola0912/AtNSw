@@ -3214,9 +3214,10 @@ class Runner:
         if any(k in t for k in ("ドアがひらいた", "ひらいた", "だい2", "だい２", "2つめ", "ふたつめ", "２つめ")) or                 (any(k in t for k in ("もうひとつ", "また")) and any(k in t for k in ("ロック", "はずれ", "スイッチ", "スケッチ"))):
             # 2つ目は「だい2の ロック」「でんどうドアが ひらいた」（英語版 The second electric lock opened! The motorized door opened!）
             return "second"
-        if any(k in t for k in ("ロックがはずれ", "はずれた", "スイッチ", "スケッチ", "ポチッ", "おしてみよう")):
+        if any(k in t for k in ("ロックがはずれ", "はずれた", "スイッチ", "スケッチ", "ポチッ", "おしてみよう", "おっと", "そこに")):
             return "first"
-        if "ばっかり" in t or "ガサゴソ" in t or "ゴミ" in t:
+        if "ばっかり" in t or "ガサゴソ" in t or ("ゴミ" in t and "ゴミばこ" not in t):
+            # 1つ目の文の頭「おっと! ゴミばこの そこに」にも ゴミ があるので、ゴミばこ は外れの印にしない
             return "trash"
         return "unknown"
 
