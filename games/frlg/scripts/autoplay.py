@@ -437,13 +437,16 @@ def setup_catching(runner, a, log):
                 r = bt.use_on(it, k)
                 if r["used"]:
                     IT.add(bag, it, -1)
-                    if r.get("hp_after") is not None:
-                        runner.member_hp[u] = r["hp_after"]
-                    elif it in IT.HEAL_HP:
-                        # 使えた文は読めたが HP を読み直せなかった（2026-12-09 実機）。回復量から見積もる
+                    est = None
+                    if it in IT.HEAL_HP:
+                        # 回復量からの見積もり。読み直した HP はゲージが伸びきる前のことがある（2026-12-09 実機:
+                        # いいキズぐすりで 0.438 → 0.5 と読んだ）ので、大きい方を使う
                         mx = my_mon(party[k]).stats()["HP"]
                         add = 1.0 if IT.HEAL_HP[it] is None else IT.HEAL_HP[it] / max(1, mx)
-                        runner.member_hp[u] = min(1.0, (runner.member_hp.get(u) or 0) + add)
+                        est = min(1.0, (runner.member_hp.get(u) or 0) + add)
+                    got = [v for v in (r.get("hp_after"), est) if v is not None]
+                    if got:
+                        runner.member_hp[u] = max(got)
                     if it in IT.CURE:
                         from recognition.text_events import MAJOR_CONDS
                         runner.conds[u] = [c for c in runner.conds.get(u, []) if c not in MAJOR_CONDS]
