@@ -159,7 +159,14 @@ class PartyTool:
             if ps is None:
                 raise Stop("手持ち画面でなくなった")
             if ps["selected"] == slot:
-                return ps
+                # 押した直後の読みが先に進んで見えることがある（2026-12-10 実機: 6 番目に合わせたつもりが 5 番目と入れ替えた）。
+                # 少し待って読み直し、同じなら確定
+                time.sleep(0.35)
+                ps2 = self.party_open()
+                if ps2 is not None and ps2["selected"] == slot:
+                    return ps2
+                ps = ps2
+                continue
             if ps["selected"] is None:
                 raise Stop("手持ち画面のカーソルが読めない")
             self.press("DOWN" if slot > ps["selected"] else "UP")
