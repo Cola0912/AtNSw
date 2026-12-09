@@ -89,7 +89,7 @@ class Hit:
 # 下がって階も取り違えた（2026-12-09 実機）。霧は大きな模様なので、画面と地形画像の両方から ぼかした画像を引いた
 # 細かい模様（墓石・床の縁）だけで照合する（実機の 5 枚で正しい階が 0.37〜0.50、別の階は 0.29 以下）。
 # ほかのマップの一致度と並べられるよう FOG_BOOST を足す
-FOG_MAPS = {f"MAP_POKEMON_TOWER_{i}F" for i in range(3, 8)}
+FOG_MAPS = {f"MAP_POKEMON_TOWER_{i}F" for i in range(1, 8)}   # 霧のない 1F・2F も同じ照合にする（点数を揃えないと、霧のない 2F の画面を 4F と取り違えた）
 FOG_SIGMA = 3
 FOG_BOOST = 0.3
 
