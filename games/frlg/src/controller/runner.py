@@ -30,7 +30,7 @@ from recognition.hpdigits import battle_hp, opp_level
 from recognition.localize import to_gba
 from recognition.screen import sign_box, text_waiting
 from recognition.textwatch import STREAM, TextWatcher
-from common.paths import LOGS as LOGS_DIR
+from common.paths import DATA, LOGS as LOGS_DIR
 from controller.safety import SafetyMonitor, incoming_damage, my_max_hp_low
 from telemetry.client import NullTelemetry, det
 
@@ -710,7 +710,7 @@ class Runner:
                     if mon is None or len(mon.get("moves") or []) < 4:
                         raise Stop(f"技を覚える・忘れるかの問い（{mv}）。覚えるポケモンか、その技が記録から分からないので止まる（最近の文: "
                                    + " / ".join(self.text.recent(4)) + "）")
-                    beaten = getattr(getattr(self, "_gs", None), "defeated_trainers", ()) or ()
+                    beaten = set(getattr(getattr(self, "_gs", None), "defeated_trainers", ()) or ()) | load_defeated_extra()
                     k = choose_forget_plan(mon, mv, defeated=beaten)
                     try:
                         tr_ = upcoming(beaten)
@@ -1229,6 +1229,8 @@ class Runner:
             except Exception as e_:
                 self.log(f"  トレーナーのデータを読めない: {e_!r}")
             if g:
+                if g.get("candidates") == 1:
+                    ctx.trainer_id = g["trainer"]      # 勝ったら勝った記録に足す（技の見積もりの「この先の相手」から外す）
                 ivs = {k: g["iv"] for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")}
                 src = f"トレーナーのデータ {g['trainer']}" + (f"（候補 {g['candidates']}）" if g["candidates"] > 1 else "")
                 return {"species": sp, "level": lv or g["level"], "level_src": src, "moves": g["moves"], "ivs": ivs,
@@ -1826,6 +1828,14 @@ class Runner:
                 self.log("  文: 野生のポケモンが逃げた（捕まえていない）")
             elif t == "caught":
                 ctx.result = "caught"
+            elif t == "trainer_won" and ctx.in_battle == "trainer":
+                tid = getattr(ctx, "trainer_id", None)
+                hint = getattr(self, "trainer_hint", None)
+                if not tid and isinstance(hint, str) and hint.startswith("TRAINER_"):
+                    tid = hint
+                if tid:
+                    add_defeated_extra(tid)
+                    self.log(f"  文: {tid} に勝った（勝った記録に足す）")
             elif t == "opp_fainted" and ctx.in_battle == "wild":
                 ctx.result = "defeated"
             elif t == "fainted" and ctx.in_battle in ("wild", "trainer") and not self.static_catch:
@@ -3562,6 +3572,28 @@ class Runner:
             if stop_after is not None and i >= stop_after:
                 break
         return results
+
+
+DEFEATED_EXTRA = DATA / "story_replay" / "defeated_extra.json"
+
+
+def load_defeated_extra():
+    """段階の状態に入っていない、実機で勝ったトレーナー（autoplay のトレーナー巡り・戦闘の文で足す）"""
+    try:
+        return set(json.loads(DEFEATED_EXTRA.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return set()
+
+
+def add_defeated_extra(tid):
+    s_ = load_defeated_extra()
+    if tid in s_:
+        return
+    s_.add(tid)
+    try:
+        DEFEATED_EXTRA.write_text(json.dumps(sorted(s_), ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _nurse_tiles(world):
