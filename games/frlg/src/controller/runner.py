@@ -161,6 +161,7 @@ class Ctx:
     result: str | None = None                       # 文で確かめた戦闘の結果 fled / caught / defeated
     decline_q: tuple | None = None                  # 覚えない技の問いで最後に答えた問い（技, forget_q / giveup_q）
     last_q: str | None = None                       # 直前の問いの種類 nickname_q / forget_q / want_learn
+    yn_last: tuple | None = None                    # 最後に答えた はい/いいえ（問いの種類, 問いの文, 答え）。枠が閉じたら None
     evo: str | None = None                          # 進化しかけている種類（「〜の ようすが」）
     evo_uid: str | None = None                      # 進化しそうな手持ちの uid（同じ種類が2匹いるとき、レベルが上がった方）
     evo_done: str | None = None                     # 「おめでとう」で進化の記録を直した後の種類（二重に直さない）
@@ -700,6 +701,8 @@ class Runner:
 
     def handle_ui(self, kind, st, ctx: Ctx):
         """会話・はい/いいえ・戦闘を1回分すすめる"""
+        if kind != "yesno":
+            ctx.yn_last = None          # はい/いいえ の枠が閉じた（次の枠は新しい問い）
         if kind != "black":
             # 暗転（ドアを出入りしたときの画面の切り替え）は会話・イベントに数えない。数えると、踏むと起きる
             # イベントへ向かう途中でドアを出ただけで「イベントが起きた」とみなし、手前で手順を終えていた（2026-12-08）
@@ -717,6 +720,17 @@ class Runner:
             ctx.moves_full = False
             q_last, ctx.last_q = ctx.last_q, None
             q_now = self._question_now(ctx)
+            yl = getattr(ctx, "yn_last", None)
+            cur0 = getattr(st, "cursor", None)
+            if (yl and q_now and yl[0] == q_now and yl[1] == getattr(self, "_q_text", None)
+                    and cur0 == ("yes" if yl[2] else "no")):
+                # 答えを押したのに、同じ問いの枠が同じ文・答えたカーソルのまま残っている（A が効かなかった）。
+                # 問いを考え直さず、同じ答えをもう一度押す（2026-12-10 実機: バリヤードの ひかりのかべ で、
+                # 「あきらめますか」に はい が効かず、次の観測で いいえ を押して最初からの繰り返しになった）
+                self.log(f"  はい/いいえ の枠が答えたあとも同じ問い（{q_now}）のまま。同じ答え（{'はい' if yl[2] else 'いいえ'}）をもう一度押す")
+                ctx.last_q = q_last
+                self.press("A")
+                return
             q = q_now or q_last
             if q_now and q_last and q_now != q_last:
                 # 2026-12-06: 「あきらめますか」の文が確定する前に はい/いいえ が出て、1つ前の「わすれさせますか」の答え（いいえ）を
@@ -854,6 +868,7 @@ class Runner:
             if not want and cur != "no":
                 self.press("DOWN")
             self.press("A")
+            ctx.yn_last = (q_now, getattr(self, "_q_text", None), want) if q_now else None
             ctx.log.append({"answer": "はい" if want else "いいえ"})
             if q in ("forget_q", "giveup_q", "want_learn") or ctx.learning:
                 # 技の問いの答えは必ずログに残す（2026-12-09 実機: おいうち の問いで いいえ を繰り返し、どこで答えたか追えなかった）
