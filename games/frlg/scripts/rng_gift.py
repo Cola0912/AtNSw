@@ -1,18 +1,28 @@
-"""もらうポケモン（ラプラスなど）の色違いを、乱数調整で自動で狙う（実機）。
+"""もらうポケモン・固定シンボルの色違いを、乱数調整で自動で狙う（実機）。
 
 2026-12-09 ユーザー「同じようなシステムを組み込んでこのまま自動で乱数調整で狙ってほしい」。
-流れは Pokémon Automation の Gift RNG（MIT、external/ref/frlg_rng）と同じ考え方で、自前で書いた:
+2026-12-09 ユーザー「乱数調整ツールが完成したら、今後も活用して、カビゴンとかミュウツーとかに」。
+流れは Pokémon Automation の Gift / Static RNG（MIT、external/ref/frlg_rng）と同じ考え方で、自前で書いた:
   1. ホームでゲームを終了 → 起動 → ユーザーを選ぶ → 起動の黒い画面でホームに戻る（ここまでは時間を問わない）
   2. ホームで A（ゲームに戻る）→ タイトルで決まった ms だけ待って A を 3 秒押す（初期シードが決まる）
   3. つづきからの画面で決まったフレームだけ待って A → B（前回までのあらすじを飛ばす）
-  4. ゲームの中で決まった時間だけ待ち、研究員の話を進めて受け取る（ラプラス: A 3 回 → 待つ → A で受け取る → B で名前を付けない）
-  5. 手持ちの最後のポケモンの つよさをみる で、性格と色違いの星（GBA 座標 106,40 の黄色い 8x8）を見る
-  6. 色違いで性格が合えばレポートを書く。違えば、性格・性別から当たった消費の見当をつけてゲーム内の補正を直し、1 に戻る
+  4. ゲームの中で決まった時間だけ待ち、対象ごとの押し方（TARGETS の steps）で受け取る・戦闘に入る
+  5. もらうポケモン: 手持ちの最後の つよさをみる で、性格・色違いの星・実数値・性別を読む
+     固定シンボル: 戦闘の画面で相手の絵を通常色・色違いの色と照らす（recognition/battle.py の MonRecognizer）
+  6. 当たれば: もらうポケモンはレポートを書く。固定シンボルは戦闘のまま止まる（色違いを捕まえる処理は自動進行と同じく人が見る。
+     マスターボールは使わない）。外れれば、もらうポケモンは実数値から当たったシード・消費を割り出して補正を直し、1 に戻る
   2〜4 は M5Stack のコマンドの列（押す ms・離す ms）でまとめて送るので、PC 側の待ちのぶれが入らない。
 
-前提: autoplay を止めてある（COM4 を開くのはこのスクリプトだけ）。研究員の方を向いて立ち、レポートを書いてある
-（--save-first で書く）。手持ちに空きがある（受け取ったポケモンを手持ちの最後で調べる）。
+補正: タイトル（seed）とつづきから（csf）は本体ごとの値なので、どの対象にも記録の "_global" を使う（ラプラスで合わせた値）。
+ゲーム内（ingame）は対象ごとに違いうる（ラプラスは PA の式より 572 消費多かった。日本語版の文の長さの違いと見ている）。
+固定シンボルは外れても何に当たったか分からない（戦闘では性格も実数値も見えない）ので、ゲーム内の補正は
+PA の式の値（ユーザーの -1.2）に、もらうポケモンで分かった「PA の式との差」を足さずに使う。最初はもらうポケモン（コイキング）で
+PA の式どおりに当たるか確かめてから使うこと。
 
+前提: autoplay を止めてある（COM4 を開くのはこのスクリプトだけ）。対象の方を向いて立ち、レポートを書いてある
+（--save-first で書く）。もらうポケモンは手持ちに空きがある（受け取ったポケモンを手持ちの最後で調べる）。
+
+  python scripts/rng_gift.py --list                            # 対象と、後回しの一覧（rng_pending.json）とのつながり
   python scripts/rng_gift.py --target lapras --plan            # 目標の候補と待ち時間を出すだけ（実機に触らない）
   python scripts/rng_gift.py --target lapras --probe           # ホーム → 終了 → 起動 → ホーム まで試し、画面を撮る
   python scripts/rng_gift.py --target lapras --save-first --resets 30
@@ -33,21 +43,85 @@ import numpy as np  # noqa: E402
 from common.paths import DATA, LOGS  # noqa: E402
 from rng import frlg  # noqa: E402
 
-GIFTS = {
-    # name: 種類・性別の割合・狙う性格・個体値の下限 (H,A,B,C,D,S)・受け取る前の A の回数・受け取りの固定の時間 ms・最小のゲーム内の時間 ms
-    # ラプラス: 波乗り・冷凍ビームなど特殊技で戦う → ひかえめ（特攻↑攻撃↓）・れいせい（特攻↑素早さ↓）
-    "lapras": {"species": "SPECIES_LAPRAS", "gender_ratio": 127, "natures": ["ひかえめ", "れいせい"],
-               "min_ivs": (15, 0, 0, 20, 0, 10), "talk_a": 3, "fixed_ms": 7200, "min_ingame_ms": 7500,
-               "script": "SilphCo_7F_EventScript_LaprasGuy", "pick": 3, "level": 25,
-               "stand": ("MAP_SILPH_CO_7F", 1, 7, "LEFT"), "mash_ms": 7500},
-    # コイキング売り（4 ばんどうろのポケモンセンター、500 円。リセットするのでお金は減らない）: ギャラドスは物理で戦う
-    # → いじっぱり（攻撃↑特攻↓）・ようき（素早さ↑特攻↓）。日本語版は話を 3 回 A で進めてから はい（PA の collect_magikarp_after_delay）
-    # 立つ位置は実機で確かめるまで決めない（売り手は (2,3)）
-    "magikarp": {"species": "SPECIES_MAGIKARP", "gender_ratio": 127, "natures": ["いじっぱり", "ようき"],
-                 "min_ivs": (0, 20, 0, 0, 0, 15), "talk_a": 4, "fixed_ms": 8700, "min_ingame_ms": 9000,
-                 "script": "Route4_PokemonCenter_1F_EventScript_MagikarpSalesman", "pick": 0, "level": 5,
-                 "stand": None, "mash_ms": 2000},
+W = "WAIT"     # steps の中の、ゲーム内の待ち（ゲーム内の時間 − fixed_ms）を入れる所
+
+
+def _a(rel, hold=200):
+    return ("A", hold, rel)
+
+
+# 押し方（steps）は PA の BlindNavigation.cpp の collect_* / encounter_*（日本語版の分を含む）と同じ並び。
+# ("ボタン" か None, 押す ms, 離す ms)。("MASH_B", ms) / ("MASH_A", ms) は 100ms ごとに押す。
+# 性格は「その種類の主な攻撃の能力が上がり、使う能力が下がらない」もの（2026-12-08 ユーザーの指示）。
+# stand は手順（procedure*.json）の talk の位置と向き。None は実機で確かめていない
+TARGETS = {
+    # --- もらうポケモン（つよさをみる で調べる）---
+    # ラプラス: 波乗り・冷凍ビーム → ひかえめ・れいせい
+    "lapras": {"kind": "gift", "species": "SPECIES_LAPRAS", "gender_ratio": 127, "level": 25,
+               "natures": ["ひかえめ", "れいせい"], "min_ivs": (15, 0, 0, 20, 0, 10),
+               "steps": [_a(1300), _a(1300), _a(W), _a(3800), ("MASH_B", 7500)], "fixed_ms": 7200,
+               "script": "SilphCo_7F_EventScript_LaprasGuy", "pick": 3, "stand": ("MAP_SILPH_CO_7F", 1, 7, "LEFT")},
+    # コイキング売り（500 円。リセットするのでお金は減らない）: ギャラドスは物理 → いじっぱり・ようき。日本語版は A が 1 回多い
+    "magikarp": {"kind": "gift", "species": "SPECIES_MAGIKARP", "gender_ratio": 127, "level": 5,
+                 "natures": ["いじっぱり", "ようき"], "min_ivs": (0, 20, 0, 0, 0, 15),
+                 "steps": [_a(1300), _a(1300), _a(1300), _a(W), _a(3800), ("MASH_B", 2000)], "fixed_ms": 8700,
+                 "script": "Route4_PokemonCenter_1F_EventScript_MagikarpSalesman",
+                 "stand": ("MAP_ROUTE4_POKEMON_CENTER_1F", 2, 3, "LEFT")},
+    # イーブイ（タマムシマンションの屋上の部屋のボール）: 進化先がまだ決まっていないので性格は決めない（使う前にユーザーに聞く）
+    "eevee": {"kind": "gift", "species": "SPECIES_EEVEE", "gender_ratio": 31, "level": 25,
+              "natures": None, "min_ivs": (0,) * 6,
+              "steps": [(None, 0, W), _a(3800), ("MASH_B", 2000)], "fixed_ms": 4000,
+              "script": "CeladonCity_Condominiums_RoofRoom_EventScript_EeveeBall", "stand": None},
+    # エビワラー・サワムラー（ヤマブキの格闘道場）: 物理 → いじっぱり（エビワラーは ゆうかん、サワムラーは ようき も）
+    "hitmonlee": {"kind": "gift", "species": "SPECIES_HITMONLEE", "gender_ratio": 0, "level": 25,
+                  "natures": ["いじっぱり", "ようき"], "min_ivs": (0, 15, 0, 0, 0, 10),
+                  "steps": [_a(W), _a(1800), ("MASH_B", 2000)], "fixed_ms": 4200,
+                  "script": "SaffronCity_Dojo_EventScript_HitmonleeBall", "stand": None},
+    "hitmonchan": {"kind": "gift", "species": "SPECIES_HITMONCHAN", "gender_ratio": 0, "level": 25,
+                   "natures": ["いじっぱり", "ゆうかん"], "min_ivs": (0, 15, 0, 0, 0, 0),
+                   "steps": [_a(W), _a(1800), ("MASH_B", 2000)], "fixed_ms": 4200,
+                   "script": "SaffronCity_Dojo_EventScript_HitmonchanBall", "stand": None},
+    # 化石（グレンのポケモン研究所）: オムナイトは特殊（ひかえめ）、カブトは物理（いじっぱり）、プテラは物理で速い（いじっぱり・ようき）
+    "omanyte": {"kind": "gift", "species": "SPECIES_OMANYTE", "gender_ratio": 31, "level": 5,
+                "natures": ["ひかえめ", "れいせい"], "min_ivs": (0, 0, 0, 15, 0, 0),
+                "steps": [_a(1300), _a(W), _a(2800), ("MASH_B", 2000)], "fixed_ms": 5700,
+                "script": "CinnabarIsland_PokemonLab_ExperimentRoom_EventScript_FossilScientist", "stand": None},
+    "kabuto": {"kind": "gift", "species": "SPECIES_KABUTO", "gender_ratio": 31, "level": 5,
+               "natures": ["いじっぱり", "ゆうかん"], "min_ivs": (0, 15, 0, 0, 0, 0),
+               "steps": [_a(1300), _a(W), _a(2800), ("MASH_B", 2000)], "fixed_ms": 5700,
+               "script": "CinnabarIsland_PokemonLab_ExperimentRoom_EventScript_FossilScientist", "stand": None},
+    "aerodactyl": {"kind": "gift", "species": "SPECIES_AERODACTYL", "gender_ratio": 31, "level": 5,
+                   "natures": ["いじっぱり", "ようき"], "min_ivs": (0, 15, 0, 0, 0, 15),
+                   "steps": [_a(1300), _a(W), _a(2800), ("MASH_B", 2000)], "fixed_ms": 5700,
+                   "script": "CinnabarIsland_PokemonLab_ExperimentRoom_EventScript_FossilScientist", "stand": None},
+    # --- 固定シンボル（戦闘の画面で色違いを見る）---
+    # カビゴン（16 ばんどうろ）: ポケモンのふえ → 起きる → 戦闘。物理 → いじっぱり・ゆうかん
+    "snorlax16": {"kind": "static", "species": "SPECIES_SNORLAX", "gender_ratio": 31, "level": 30,
+                  "natures": ["いじっぱり", "ゆうかん"], "min_ivs": (0, 15, 0, 0, 0, 0),
+                  "steps": [_a(1300), _a(9800), _a(W), _a(200)], "fixed_ms": 15700,
+                  "script": "Route16_EventScript_Snorlax", "stand": None},
+    # ミュウツー（ハナダの洞窟の奥）: 特殊 → ひかえめ・おくびょう
+    "mewtwo": {"kind": "static", "species": "SPECIES_MEWTWO", "gender_ratio": 255, "level": 70,
+               "natures": ["ひかえめ", "おくびょう"], "min_ivs": (0, 0, 0, 20, 0, 20),
+               "steps": [_a(W), _a(200)], "fixed_ms": 4200,
+               "script": "CeruleanCave_B1F_EventScript_Mewtwo", "stand": None},
+    # 伝説の鳥: 文が無いので、START メニューを開いて待つ（ふたごじま・ともしびやまの岩などで消費が増えないように）→ 閉じて A
+    # フリーザー（ふたごじま）: 冷凍ビーム → ひかえめ・おくびょう。サンダー・ファイヤーも特殊で同じ
+    "articuno": {"kind": "static", "species": "SPECIES_ARTICUNO", "gender_ratio": 255, "level": 50,
+                 "natures": ["ひかえめ", "おくびょう"], "min_ivs": (0, 0, 0, 15, 0, 10),
+                 "steps": [("PLUS", 200, 300), (None, 0, W), ("B", 200, 300), _a(800), ("MASH_A", 1000)], "fixed_ms": 5000,
+                 "script": "SeafoamIslands_B4F_EventScript_Articuno", "stand": None},
+    "zapdos": {"kind": "static", "species": "SPECIES_ZAPDOS", "gender_ratio": 255, "level": 50,
+               "natures": ["ひかえめ", "おくびょう"], "min_ivs": (0, 0, 0, 15, 0, 10),
+               "steps": [("PLUS", 200, 300), (None, 0, W), ("B", 200, 300), _a(800), ("MASH_A", 1000)], "fixed_ms": 5000,
+               "script": "PowerPlant_EventScript_Zapdos", "stand": None},
+    "moltres": {"kind": "static", "species": "SPECIES_MOLTRES", "gender_ratio": 255, "level": 50,
+                "natures": ["ひかえめ", "おくびょう"], "min_ivs": (0, 0, 0, 15, 0, 10),
+                "steps": [("PLUS", 200, 300), (None, 0, W), ("B", 200, 300), _a(800), ("MASH_A", 1000)], "fixed_ms": 5000,
+                "script": "MtEmber_Summit_EventScript_Moltres", "stand": None},
 }
+GIFTS = TARGETS      # 前の名前（ほかのスクリプトから読まれていたとき用）
+MIN_GAP_MS = 300     # ゲーム内の待ちの最小（PA の MIN_PRESS_GAP）
 STATE = DATA / "story_replay" / "rng_state.json"
 SHOTS = LOGS / "rng"
 STAR_BOX = (100, 34, 112, 46)        # GBA 座標。色違いの星（スプライトの中心 106,40、8x8）
@@ -71,8 +145,14 @@ def save_state(st):
     STATE.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def pick_target(g, idx=0):
-    min_ingame_adv = int(g["min_ingame_ms"] * 2 / frlg.FRAME_MS) - frlg.INGAME_FIXED_ADVANCES + 60
+def pick_target(g, idx=0, calib=None):
+    """条件に合う目標（消費の少ない順）。ゲーム内の待ちが fixed_ms + MIN_GAP_MS 以上になるものだけ（補正を入れた後で）"""
+    if not g.get("natures"):
+        raise SystemExit("狙う性格が決まっていない（TARGETS の natures）。進化先などをユーザーに聞いてから決める")
+    c = dict(frlg.CALIB, **(calib or {}))
+    min_ms = g["fixed_ms"] + MIN_GAP_MS
+    # ゲーム内の時間 = (消費 + 補正 + 160) × フレーム ÷ 2 ≥ min_ms となる消費（＋余裕 60）
+    min_ingame_adv = int(min_ms * 2 / frlg.FRAME_MS) - frlg.INGAME_FIXED_ADVANCES - int(c["ingame"]) + 60
     ts = frlg.search(g["natures"], min_ivs=g["min_ivs"], adv_range=(1500, 9000), min_ingame=min_ingame_adv, limit=20)
     if not ts:
         raise SystemExit("条件に合う目標が無い")
@@ -149,21 +229,42 @@ def reset_to_home(hw, launch_ms=950):
 
 
 def blind_sequence(hw, g, tm):
-    """ホームで A を押してから受け取るまでを、まとめて送る"""
+    """ホームで A を押してから、受け取る・戦闘に入るまでを、まとめて送る"""
+    wait = tm.ingame_ms - g["fixed_ms"]
+    if wait < MIN_GAP_MS:
+        raise SystemExit(f"ゲーム内の待ちが短すぎる（{wait:.0f}ms）。消費の多い目標を選ぶ")
     seq = [("A", 80, 0),                                   # ゲームに戻る（ここから時間を数える）
            (None, 0, tm.seed_ms),                          # タイトル画面
            ("A", 3000, 0),                                 # 押した瞬間に初期シードが決まる。つづきからの画面まで押し続ける
            (None, 0, tm.csf_ms - 3000),
            ("A", 50, 1450),                                # つづきから
            ("B", 50, 2450)]                                # 前回までのあらすじを飛ばす
-    talk = g["talk_a"]
-    for k in range(talk):
-        last = k == talk - 1
-        seq.append(("A", 200, (tm.ingame_ms - g["fixed_ms"]) if last else 1300))
-    seq.append(("A", 200, 3800))                           # 受け取る（このときの消費で決まる）
-    for _ in range(int(g.get("mash_ms", 7500) / 100)):
-        seq.append(("B", 50, 50))                          # 名前を付けない・話を閉じる
+    for st_ in g["steps"]:
+        if st_[0] in ("MASH_A", "MASH_B"):
+            seq += [(st_[0][-1], 50, 50)] * int(st_[1] / 100)
+            continue
+        b, hold, rel = st_
+        seq.append((b, hold, wait if rel == W else rel))
     hw.queue(seq)
+
+
+def check_battle(hw, g, timeout=25.0):
+    """固定シンボルの戦闘の画面で、相手の絵を通常色・色違いの色と照らす。(色違いか True/False/None, 記録)。
+    出てくる動きの途中で読み違えないよう、同じ答えが 3 回続くまで見る"""
+    from recognition.battle import MonRecognizer
+    mr = MonRecognizer()
+    end = time.monotonic() + timeout
+    seen = []
+    while time.monotonic() < end:
+        r = mr.identify(hw.gba(), [g["species"]])
+        if r["species"] == g["species"] and r["shiny"] is not None:
+            seen.append(r["shiny"])
+            if len(seen) >= 3 and len(set(seen[-3:])) == 1:
+                hw.shot("battle_" + ("shiny" if seen[-1] else "normal"))
+                return seen[-1], r
+        time.sleep(0.4)
+    hw.shot("battle_unknown")
+    return None, {"seen": seen}
 
 
 def check_summary(hw, slot):
@@ -371,9 +472,37 @@ def com4_users():
     return [l.strip()[:120] for l in out.splitlines() if pat.search(l) and "Get-CimInstance" not in l]
 
 
+def list_targets():
+    """対象と、自動進行の後回しの一覧（data/story_replay/rng_pending.json）・記録（rng_state.json）とのつながり"""
+    try:
+        pend = json.loads((DATA / "story_replay" / "rng_pending.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pend = []
+    state = load_state()
+    by_script = {}
+    for k, g in TARGETS.items():
+        by_script.setdefault(g["script"], []).append(k)
+    for e in pend:
+        ks = by_script.get(e["script"], [])
+        log(f"後回し: {e['script']}（{e.get('map')}）{'済み' if e.get('done') else 'まだ'} → 対象 {ks or '（TARGETS に無い）'}")
+    for k, g in TARGETS.items():
+        st = state.get(k, {})
+        log(f"  {k:11s} {g['kind']:6s} {g['species']:20s} 性格 {g['natures']} 立つ位置 {g['stand'] or '未確認'}"
+            f"{' 済み' if st.get('done') else ''}")
+
+
+def target_calib(state, key):
+    """対象の補正: PA の式の値 ← 本体の値（_global の seed・csf）← 対象で合わせた値"""
+    c = dict(frlg.CALIB)
+    c.update({k: v for k, v in state.get("_global", {}).items() if k in ("seed", "csf")})
+    c.update(state.get(key, {}).get("calib", {}))
+    return c
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--target", default="lapras", choices=sorted(GIFTS))
+    ap.add_argument("--target", default="lapras", choices=sorted(TARGETS))
+    ap.add_argument("--list", action="store_true", help="対象と後回しの一覧のつながりを出すだけ")
     ap.add_argument("--pick", type=int, default=None, help="候補の何番目を狙うか（既定: 記録の続き、無ければ 0）")
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--probe", action="store_true")
@@ -383,15 +512,21 @@ def main():
     ap.add_argument("--cam", type=int, default=int(__import__("os").environ.get("AUTONSW_CAM", 3)))
     ap.add_argument("--port", default="COM4")
     a = ap.parse_args()
-    g = GIFTS[a.target]
-    st = load_state().get(a.target, {})
+    if a.list:
+        list_targets()
+        return
+    g = TARGETS[a.target]
+    state = load_state()
+    st = state.get(a.target, {})
+    if st.get("done"):
+        raise SystemExit(f"{a.target} は済んでいる（rng_state.json）")
     seeds = frlg.load_seeds()
-    ts, _ = pick_target(g)
+    calib = target_calib(state, a.target)
+    ts, _ = pick_target(g, calib=calib)
     idx = a.pick if a.pick is not None else st.get("pick", g.get("pick", 0))
     t = ts[idx]
-    calib = dict(frlg.CALIB, **st.get("calib", {}))
     tm = frlg.timings(t, calib)
-    log(f"目標 {a.target}: {t.describe()}")
+    log(f"目標 {a.target}（{g['kind']}）: {t.describe()}")
     log(f"  待ち時間: タイトル {tm.seed_ms:.0f}ms / つづきから {tm.csf_ms:.0f}ms / ゲーム内 {tm.ingame_ms:.0f}ms 補正 {calib}"
         + (f" 注意 {tm.notes}" if tm.notes else ""))
     if a.plan:
@@ -402,7 +537,7 @@ def main():
     if busy:
         raise SystemExit("COM4 を使うプロセスが動いている（同時に開かない）: " + " / ".join(busy))
     if g.get("stand") is None and not a.probe:
-        log("注意: 立つ位置がまだ確かめられていない。売り手・研究員の方を向いて立っていることを先に確かめる")
+        log("注意: 立つ位置がまだ確かめられていない。対象の方を向いて立っていることを先に確かめる")
     hw = Hw(a.cam, a.port)
     try:
         from m5stack_ext import M5StackExt
@@ -415,10 +550,19 @@ def main():
         reset_to_home(hw)
         log(f"試し: 画面は {SHOTS} に保存した")
         return
-    from battle.brain import load_party
-    slot = a.slot if a.slot is not None else len(load_party())
-    if slot >= 6:
-        raise SystemExit("手持ちが 6 匹。受け取ったポケモンは PC に送られて調べられないので、先に手持ちを空ける")
+    static = g["kind"] == "static"
+    slot = None
+    if not static:
+        from battle.brain import load_party
+        slot = a.slot if a.slot is not None else len(load_party())
+        if slot >= 6:
+            raise SystemExit("手持ちが 6 匹。受け取ったポケモンは PC に送られて調べられないので、先に手持ちを空ける")
+
+    def keep():
+        all_ = load_state()
+        all_[a.target] = st
+        save_state(all_)
+
     for n in range(a.resets):
         tm = frlg.timings(t, calib)
         log(f"[{n + 1}/{a.resets}] リセット。補正 {calib}")
@@ -429,6 +573,20 @@ def main():
                 blind_sequence(hw, g, tm)
         else:
             blind_sequence(hw, g, tm)
+        if static:
+            shiny, info = check_battle(hw, g)
+            log(f"  結果: 色違い {shiny} {info.get('scores', info)}")
+            st.setdefault("tries", []).append({"shiny": shiny, "calib": dict(calib), "t": time.strftime("%Y-%m-%d %H:%M:%S")})
+            st.update({"pick": idx})
+            keep()
+            if shiny is True:
+                st.update({"shiny_in_battle": True})
+                keep()
+                log("  色違い！ 戦闘のまま止まる。マスターボールは使わずに捕まえる（自動進行の色違いのときと同じく人が見る）")
+                return
+            if shiny is None:
+                raise SystemExit("戦闘の画面で相手を見分けられない。色違いを逃さないよう、リセットせずに止まる")
+            continue
         time.sleep(1.0)
         nat, shiny, text, star, observed, gender = check_summary(hw, slot)
         log(f"  結果: 性格 {nat} 色違い {shiny}（星の黄色 {star}） メモ「{text}」 実数値 {observed} 性別 {gender}")
@@ -436,9 +594,7 @@ def main():
             save_report(hw)
             log("  色違いで性格も合った。レポートを書いた")
             st.update({"done": True, "pick": idx, "calib": calib, "result": {"nature": nat}})
-            all_ = load_state()
-            all_[a.target] = st
-            save_state(all_)
+            keep()
             return
         if shiny:
             log("  色違いだが性格が違う。性格を優先してやり直す（レポートは書かない）")
@@ -463,10 +619,14 @@ def main():
                 log(f"  （性格だけの見当で）ゲーム内の補正を {calib['ingame']:.1f} に直す")
             st.setdefault("misses", []).append({"nature": nat, "observed": observed, "cands": d[:3], "calib": dict(calib)})
         st.update({"pick": idx, "calib": calib})
+        keep()
+        # タイトル・つづきからの補正は本体の値なので、ほかの対象にも使う
         all_ = load_state()
-        all_[a.target] = st
+        all_.setdefault("_global", {}).update({"seed": calib["seed"], "csf": calib["csf"], "from": a.target})
         save_state(all_)
     log("決めた回数のリセットで当たらなかった")
+
+
 
 
 if __name__ == "__main__":
