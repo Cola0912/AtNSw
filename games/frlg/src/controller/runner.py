@@ -2801,6 +2801,18 @@ class Runner:
             self.press(d, ms=ms)
             ui0 = ctx.ui
             now = self.wait_field(ctx, prior=[expect[0]], expect=expect)
+            if not self.dry_run and ctx.ui == ui0 and now[0] == before[0]:
+                # 押した長さと進んだマス数を残す（歩き・走り・自転車ごとに押す長さを実測で合わせるため。
+                # 2026-12-09 ユーザー「入力と反映のズレを考慮すれば、目的のマスを通り過ぎるのが減るのでは」）
+                try:
+                    with open(LOGS_DIR / "move_calib.jsonl", "a", encoding="utf-8") as f_:
+                        f_.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "map": now[0], "dir": d, "ms": ms,
+                                             "planned": n, "moved": abs(now[1] - before[1]) + abs(now[2] - before[2]),
+                                             "bike": bool(self.on_bike), "facing_known": self.facing == d,
+                                             "safe": bool(safe)}, ensure_ascii=False) + "
+")
+                except OSError:
+                    pass
             # 途中で戦闘・会話が起きたら向きは分からない（トレーナーに見つかるとその人の方を向く）
             self.facing = d if ctx.ui == ui0 else None
             if now == expect:
