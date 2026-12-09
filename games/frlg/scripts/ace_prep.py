@@ -285,11 +285,24 @@ class AcePrep:
         # 交換の画面の文（「〜を かわいがって あげてね!」）は A で送る。部屋に戻ったあとの画面は小さな部屋で
         # field_or_other と判定されることが多い（2026-12-09 実機）。会話の枠が無い画面が 0.5 秒おきに 4 回続いたら終わり。
         # 押し続けると、女の子にまた話しかけてしまう（「〜は げんき?」）ので、会話の枠が無いあいだは押さない
+        # 交換の演出（暗い背景）も field_or_other と判定されることがある（2026-12-09 実機 2 ばんどうろの家: 演出の途中で
+        # 終わったとみなした）。「〜を かわいがって あげてね!」の文を読んでから、会話の枠の無い画面を数える
         t0 = time.monotonic()
         calm = 0
-        while time.monotonic() - t0 < 120:
-            k = r.cls.classify(to_gba(r.src.frame())).kind
-            if k in ("field", "field_or_other"):
+        seen_end = False
+        from recognition import ocr as _ocr
+        while time.monotonic() - t0 < 150:
+            frame = r.src.frame()
+            k = r.cls.classify(to_gba(frame)).kind
+            if not seen_end and k not in ("field",):
+                try:
+                    txt = _ocr.read_text(frame, "dialog")[0].replace(" ", "")
+                except Exception:
+                    txt = ""
+                if "かわいが" in txt or "あげてね" in txt:
+                    seen_end = True
+                    self.log(f"  交換の終わりの文を読んだ（{txt!r}）")
+            if k in ("field", "field_or_other") and (seen_end or time.monotonic() - t0 > 60):
                 calm += 1
                 if calm >= 4:
                     break
