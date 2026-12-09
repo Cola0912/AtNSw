@@ -709,6 +709,15 @@ class Runner:
                     # 2026-12-09 ユーザー「どの技を覚えさせておくのが1番ストーリー攻略に使えるかを考慮して育成して」。ひでん技は忘れない）
                     from battle.moveplan import choose_forget_plan, upcoming, score
                     lu = getattr(self, "_last_leveled", None)
+                    if lu is None:
+                        # 起動し直した直後などで、レベルが上がったポケモンを見ていない。「〜は あたらしく 〜を おぼえたい」から読む
+                        from recognition.text_events import parse as _te_parse
+                        for t_ in reversed(self.text.recent(8)):
+                            hit = next((e_ for e_ in _te_parse(t_) if e_.get("type") == "want_learn" and e_.get("species")), None)
+                            if hit:
+                                lu = self._last_leveled = self._resolve(hit["species"], ctx)
+                                self.log(f"  技を覚えようとしているポケモンを最近の文から読んだ: {lu}")
+                                break
                     mon = next((p_ for p_ in load_party() if uid_of(p_) == lu), None) if lu else None
                     if mon is None or len(mon.get("moves") or []) < 4:
                         raise Stop(f"技を覚える・忘れるかの問い（{mv}）。覚えるポケモンか、その技が記録から分からないので止まる（最近の文: "
