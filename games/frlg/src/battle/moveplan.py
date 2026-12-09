@@ -137,7 +137,16 @@ def choose_forget_plan(me, new_move, defeated=(), trainers=None):
         if s > best_s:
             best_k, best_s = k, s
     if best_k is None or best_s < base + CHANGE_MARGIN:
-        return None
+        # この先のボスへの点数が上がらなくても、技そのものの値うちで明らかに良い技（ひっかく → きりさく など）は覚える。
+        # ボスへの点数は「相手ごとにいちばん強い 1 つの技」で決まるので、かえんほうしゃ があると 2 つ目の攻撃技は
+        # 何を覚えても点数が変わらず、つばさでうつ・きりさく を断っていた（2026-12-09 ユーザー「なんで覚えさせなかったの」）。
+        # ボスへの点数が下がらないときだけ
+        k = choose_forget(me["species"], moves, new_move)
+        if k is None or moves[k] in HM_MOVES:
+            return None
+        cand = moves[:k] + [new_move] + moves[k + 1:]
+        s, _ = score(me, cand, trainers)
+        return k if s >= base - CHANGE_MARGIN else None
     return best_k
 
 

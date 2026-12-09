@@ -593,6 +593,8 @@ class Runner:
         # 同じ形の別の階（ポケモンタワーの各階・サントアンヌ号の部屋）は、同じ座標でほぼ同じ一致度になる。
         # 直前の位置か行き先のマップなら、そうした候補は比べない（2026-12-09 実機: 霧のタワー 3F 0.68 に 4F 0.59 が並び止まった）
         same_look = lambda x: (x.x, x.y) == (h.x, h.y)
+        if any(x.map_id != h.map_id and same_look(x) and x.score > h.score for x in hits):
+            return False        # 同じ形の別の階の方がよく合う（階段の近く）。予想した階を採ると、違う階にいると思い込む
         adj = max((x.score for x in hits if x.map_id != h.map_id and x.map_id in near_maps and not same_look(x)), default=0.0)
         far = max((x.score for x in hits if x.map_id != h.map_id and x.map_id not in near_maps and not same_look(x)), default=0.0)
         return h.score - adj >= LOW_MARGIN and h.score - far >= LOW_MARGIN_FAR
