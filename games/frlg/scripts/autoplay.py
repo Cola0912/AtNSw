@@ -1064,15 +1064,33 @@ def main(argv=None):
             return
         # 育てる場所: 段階で通ったマップの草むらのうち、野生の最高レベルが いちばん強いポケモン − 3 以下で、いちばん高い所
         con = sqlite3.connect(DB_PATH)
-        cands = []
-        for m_ in stage_maps(st):
-            r_ = con.execute("SELECT MAX(max_level) FROM wild_encounters WHERE map_id=? AND version='FIRERED' AND method='land'",
-                             (m_,)).fetchone()
-            if r_ and r_[0] and r_[0] <= top - 3:
-                cands.append((r_[0], m_))
+
+        def grass_cands(maps_):
+            out_ = []
+            for m_ in maps_:
+                r_ = con.execute("SELECT MAX(max_level) FROM wild_encounters WHERE map_id=? AND version='FIRERED' AND method='land'",
+                                 (m_,)).fetchone()
+                if r_ and r_[0] and r_[0] <= top - 3:
+                    out_.append((r_[0], m_))
+            return out_
+        smaps = list(stage_maps(st))
+        cands = grass_cands(smaps)
+        if not cands:
+            # 段階で通ったマップに草むらが無い（町・建物・アジトだけの段階）。となりのマップ（道路のつながり）で育てる
+            # （2026-12-09 アジト・エリカの段階で 2 回続けて見送り、オニドリル・ニドリーノが Lv24 のまま差が 20 を超えた）
+            near_ = []
+            for m_ in smaps:
+                mo_ = w.maps.get(m_)
+                for lst_ in (getattr(mo_, "connections", {}) or {}).values():
+                    for nm_, _ in lst_:
+                        if nm_ not in smaps and nm_ not in near_:
+                            near_.append(nm_)
+            cands = grass_cands(near_)
+            if cands:
+                log(f"  均等なレベル上げ: 段階で通ったマップに草むらが無いので、となりのマップ {[c_[1] for c_ in cands]} で育てる")
         con.close()
         if not cands:
-            log("  均等なレベル上げ: 段階で通ったマップに、安全に育てられる草むらが無い。次の段階で試す")
+            log("  均等なレベル上げ: 段階で通ったマップと、そのとなりに、安全に育てられる草むらが無い。次の段階で試す")
             return
         cands.sort(reverse=True)
         gs_ = stage_gs(st)
