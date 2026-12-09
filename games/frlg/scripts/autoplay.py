@@ -688,6 +688,7 @@ def main(argv=None):
     ap.add_argument("--start-op", type=int, default=0)
     ap.add_argument("--last-op", type=int, default=None, help="最後の段階はこの手順番号で終える")
     ap.add_argument("--allow-gift", action="store_true", help="ポケモンをもらう手順も実行する（DRY_RUN の検証用）")
+    ap.add_argument("--collect-maps", default="", help="始めに道具を取りに行くマップ（カンマ区切り。前に取り残したもの）")
     ap.add_argument("--collect", action="store_true", help="手順の合間に、いるマップの道具を集める")
     ap.add_argument("--real", action="store_true")
     ap.add_argument("--allow-real", action="store_true")
@@ -917,6 +918,26 @@ def main(argv=None):
         except (OSError, ValueError):
             pass
         return set(MAIL_DOUBLES)
+
+    def item_sweep(st, visited0):
+        """段階で通っただけのマップ（手順の無い階・道路）の道具も取る。手順の合間の道具集め（run_stage の collect）は
+        手順のあるマップしか回らない（2026-12-09 ユーザー「ポケモンタワーで きよめのおふだ 拾った?」: 3〜5F を通っただけで、
+        きよめのおふだ・きんのたま など 8 個を取っていなかった）"""
+        gs_ = stage_gs(st)
+        maps = [m_ for m_ in runner.visited_maps if m_ not in visited0]
+        for m_ in maps:
+            if m_ not in w.maps:
+                continue
+            try:
+                got = runner.collect_items(m_, gs_)
+            except Stop as e:
+                from controller.runner import StopRequested as _SR
+                if isinstance(e, _SR):
+                    raise
+                log(f"  道具集め: {m_} は見送る（{e}）")
+                continue
+            if got:
+                log(f"  道具集め: 通っただけの {m_} で {got} を取った")
 
     def trainer_sweep(st):
         """2026-12-08 ユーザー「NPC戦は不都合がなければ全て道中で終わらせて欲しい」。段階で通ったマップの、まだ戦っていない
@@ -1235,8 +1256,15 @@ def main(argv=None):
         if a.real and not a.no_heal_first and (a.heal_first or not runner.member_hp):
             log("  始めに回復する（手持ちの HP・状態異常の記録が無い）")
             runner.heal(stage_gs(stages[0]))
+        if a.collect_maps and stages:
+            # 前に通っただけで道具を取り残したマップを、最初に回って取る（ポケモンタワー 3〜5F・7F など）
+            for m_ in [x for x in a.collect_maps.split(",") if x]:
+                got = runner.collect_items(m_, stage_gs(stages[0]))
+                log(f"  道具集め（指定）: {m_} で {got or '取れる道具なし'}")
+            runner.heal(stage_gs(stages[0])) if runner.needs_heal() else None
         for k, st in enumerate(stages):
             n0 = len(runner.trace)
+            visited0 = set(runner.visited_maps)
             last = a.last_op if k == len(stages) - 1 else None
             res = runner.run_stage(st, snaps, start_op=a.start_op if k == 0 else 0, allow_gift=a.allow_gift,
                                    stop_after=last, collect=a.collect)
@@ -1248,6 +1276,8 @@ def main(argv=None):
                                       "end": list(runner.pos) if runner.pos else None, "end_matches_replay": end_ok})
             log(f"== {st['stage']} 完了: 手順 {len(res)} 入力 {len(runner.trace) - n0} 終了位置 {runner.pos}"
                 + ("" if end_ok is None else f" 再生と一致 {end_ok}"))
+            if a.collect:
+                item_sweep(st, visited0)
             if a.all_trainers:
                 trainer_sweep(st)
             if a.hm_slaves:

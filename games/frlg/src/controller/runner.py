@@ -236,6 +236,7 @@ class Runner:
         self.can_run = False
         self.dry_run = dry_run
         self.pos = None              # 最後に確かめた位置 (map, x, y)
+        self.visited_maps = []       # 画面で確かめたマップ（入った順。段階のあとの道具集めで、通っただけのマップも回る）
         # 自転車（SELECT に登録済みなら bike_ok）。on_bike は乗っているとみなしているか。乗れないマップへ移ると
         # ゲームが降ろす（overworld.c GetAdjustedInitialTransitionFlags）ので、マップが変わったときに直す
         self.bike_ok = False
@@ -2340,6 +2341,8 @@ class Runner:
                         self.on_bike = False
                         self.log(f"  自転車に乗れない {key[0]} に入ったので、降りたとみなす")
                     self.pos = key
+                    if key[0] not in self.visited_maps:
+                        self.visited_maps.append(key[0])
                     return key
                 if key != last:
                     last, since = key, clock()
