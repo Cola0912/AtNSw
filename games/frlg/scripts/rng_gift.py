@@ -447,14 +447,15 @@ def main():
             log(f"  当たった (シードのずれ, 消費のずれ) の候補（近い順、{'実数値で絞った' if sure else '性格だけ'}）: {d}")
             if d and sure:
                 di, dn = d[0]
-                if di:
-                    # 隣のシードに当たった = タイトルで A を押すのがずれた。表の Delay の差だけタイトルの補正を戻す
-                    idx = next(i for i, (ms, sd) in enumerate(seeds) if ms == t.delay_ms and sd == t.seed)
-                    calib["seed"] = calib["seed"] - (seeds[idx + di][0] - seeds[idx][0]) / frlg.FRAME_MS
-                    log(f"  タイトルの補正を {calib['seed']:.2f} に直す")
-                if dn:
-                    calib["ingame"] = calib["ingame"] - dn
-                    log(f"  ゲーム内の補正を {calib['ingame']:.1f} に直す")
+                # 当たったシード・消費から「この回にちょうど当たったはずの補正」を出して記録し、その中央値を使う。
+                # タイトルで押す時間は 1〜2 フレームぶれる（2026-12-09 実機: 表の隣・2 つ前に当たった）ので、毎回全部直すと行き来する
+                idx = next(i for i, (ms, sd) in enumerate(seeds) if ms == t.delay_ms and sd == t.seed)
+                imp = {"seed": calib["seed"] - (seeds[idx + di][0] - seeds[idx][0]) / frlg.FRAME_MS,
+                       "ingame": calib["ingame"] - dn}
+                st.setdefault("implied", []).append(imp)
+                for k in ("seed", "ingame"):
+                    calib[k] = float(np.median([x[k] for x in st["implied"]]))
+                log(f"  ちょうど当たる補正の見積もり {imp}。これまで {len(st['implied'])} 回の中央値 → タイトル {calib['seed']:.2f} / ゲーム内 {calib['ingame']:.1f}")
             elif d and not d[0][0] and abs(d[0][1]) <= 300:
                 calib["ingame"] = calib["ingame"] - d[0][1]
                 log(f"  （性格だけの見当で）ゲーム内の補正を {calib['ingame']:.1f} に直す")
