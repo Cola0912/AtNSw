@@ -2508,8 +2508,19 @@ class Runner:
         self.sleep(1.0)
         st = self.cls.classify(to_gba(self.src.frame()))
         if st.kind == "dialog":
+            try:
+                from recognition import ocr as _ocr
+                t_ = _ocr.read_text(self.src.frame(), "dialog")[0].replace(" ", "")
+            except Exception:
+                t_ = ""
+            if "とうろく" in t_ or "SELECT" in t_.upper():
+                # 何も登録されていない（「SELECTボタンに とうろく できます」の類）。自転車は使わない
+                self.log(f"  SELECT に何も登録されていなかった（{t_!r}）。自転車は使わずに進む")
+                self.bike_ok = False
+                self.wait_field(ctx, prior=[mid])
+                return False
             # 「ここでは つかえません」など。閉じて、このマップでは乗らない
-            self.log(f"  {mid} では自転車に乗れなかった（文が出た）。このマップでは乗らない")
+            self.log(f"  {mid} では自転車に乗れなかった（文 {t_!r}）。このマップでは乗らない")
             self.no_bike_maps.add(mid)
             self.wait_field(ctx, prior=[mid])
             return False

@@ -217,9 +217,13 @@ class TeachTool(BagTool):
             time.sleep(0.2)
         else:
             raise Stop(f"{name} の小メニューに「とうろく」が無い: {items}")
-        rows_ = [t for t, _ in items if t]
-        cur = next((i for i, t in enumerate(rows_) if t.startswith("▶") or "▶" in t[:2]), 0)
+        # 行は つかう / とうろく / やめる（上に読み取りのゴミの行が入ることがある。2026-12-09 実機 ['キキキキキキ', '01▶つかう', …]）。
+        # ▶ のある行から とうろく の行までの差だけ下げる
+        rows_ = [t for t, _ in items if t and any(k in t for k in ("つかう", "とうろく", "やめる", "▶"))]
+        cur = next((i for i, t in enumerate(rows_) if "▶" in t), None)
         want = next(i for i, t in enumerate(rows_) if "とうろく" in t)
+        if cur is None:
+            raise Stop(f"{name} の小メニューのカーソルが読めない: {rows_}")
         for _ in range(max(0, want - cur)):
             self.press("DOWN", settle=0.3)
         self.press("A", settle=1.2)
@@ -244,7 +248,7 @@ class TeachTool(BagTool):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["list", "teach"])
+    ap.add_argument("cmd", choices=["list", "teach", "register"])
     ap.add_argument("move", nargs="?")
     ap.add_argument("slot", nargs="?", type=int)
     ap.add_argument("forget", nargs="?", type=int)
@@ -262,6 +266,9 @@ def main(argv=None):
     src, pad = RealSource(int(__import__("os").environ.get("AUTONSW_CAM", 3))), RealPad("COM4", allow_real=True)
     try:
         tt = TeachTool(src, pad)
+        if a.cmd == "register":
+            print(tt.register_key(a.move or "じてんしゃ"))
+            return 0
         tt.open_tm_case()
         if a.cmd == "list":
             print(tt.list_tms())
