@@ -449,8 +449,8 @@ def main():
                 di, dn = d[0]
                 # 当たったシード・消費から「この回にちょうど当たったはずの補正」を出して記録し、その中央値を使う。
                 # タイトルで押す時間は 1〜2 フレームぶれる（2026-12-09 実機: 表の隣・2 つ前に当たった）ので、毎回全部直すと行き来する
-                idx = next(i for i, (ms, sd) in enumerate(seeds) if ms == t.delay_ms and sd == t.seed)
-                imp = {"seed": calib["seed"] - (seeds[idx + di][0] - seeds[idx][0]) / frlg.FRAME_MS,
+                si = next(i for i, (ms, sd) in enumerate(seeds) if ms == t.delay_ms and sd == t.seed)   # idx（目標の番号）と別
+                imp = {"seed": calib["seed"] - (seeds[si + di][0] - seeds[si][0]) / frlg.FRAME_MS,
                        "ingame": calib["ingame"] - dn}
                 st.setdefault("implied", []).append(imp)
                 for k in ("seed", "ingame"):
