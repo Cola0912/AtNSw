@@ -140,6 +140,16 @@ class BagTool:
     def screen(self):
         return bag_screen(self.crisp())
 
+    def snap(self, tag):
+        """調べるために、いまの画面を logs/ に保存する（ゲームの画像なので公開リポジトリには入れない。logs は git に入らない）"""
+        try:
+            import cv2
+            out = Path(__file__).resolve().parents[1] / "logs" / f"{tag}_{time.strftime('%Y%m%d_%H%M%S')}.png"
+            cv2.imwrite(str(out), self.src.frame())
+            self.log(f"  画面を保存した: {out.name}")
+        except Exception:
+            pass
+
     # ---------- 開く・閉じる ----------
     def open_from_field(self):
         """フィールドから START → バッグ。どうぐ のポケットにして一覧を返す"""
@@ -277,12 +287,24 @@ class BagTool:
         self.press("A", settle=1.2)
         text = ""
         t0 = time.monotonic()
+        retried = False
+        seen = []
         while time.monotonic() - t0 < 8.0:            # HP のバーが伸び終わってから文が出る（実機で 4 秒では足りないことがあった）
             t = msg_text(self.crisp())
+            if t and (not seen or seen[-1] != t):
+                seen.append(t)
             if t and any(w in t for w in ("かいふく", "なおった", "こうかが", "もとに", "げんき")):
                 text = t
                 break
+            if not retried and time.monotonic() - t0 > 2.5 and "どのポケモン" in (t or ""):
+                # 選んだはずなのに「どのポケモンに つかいますか?」のまま（A が効かなかった）。もう一度だけ押す
+                self.log(f"  手持ちを選んだあとも「{t}」のまま。A を押し直す")
+                retried = True
+                self.press("A", settle=1.0)
             time.sleep(0.2)
+        if not text:
+            self.log(f"  使ったあとの文が読めない（読めた文: {seen[-4:]}）")
+            self.snap("bag_use_notext")
         time.sleep(1.2)                       # HP のバーが伸び終わるのを待つ
         ps2 = menus.party_screen(self.crisp())
         after = (ps2["slots"][slot] or {}).get("hp_frac") if ps2 else None
@@ -298,7 +320,8 @@ class BagTool:
             if self.screen():
                 break
         else:
-            raise Stop("画面が期待どおりにならない: 使ったあとのバッグ")
+            self.snap("bag_use_nobag")
+            raise Stop(f"画面が期待どおりにならない: 使ったあとのバッグ（読めた文: {seen[-4:]}）")
         used = (bool(text) and "こうかが" not in text) or (before is not None and after is not None and after > before + 0.01)
         self.log(f"  {name} を {slot + 1} 番目に使った: {text!r}（HP {before} → {after}）")
         return {"text": text, "hp_before": before, "hp_after": after, "used": used}
