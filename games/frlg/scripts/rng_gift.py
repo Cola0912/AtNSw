@@ -453,9 +453,11 @@ def main():
                 imp = {"seed": calib["seed"] - (seeds[si + di][0] - seeds[si][0]) / frlg.FRAME_MS,
                        "ingame": calib["ingame"] - dn}
                 st.setdefault("implied", []).append(imp)
-                for k in ("seed", "ingame"):
-                    calib[k] = float(np.median([x[k] for x in st["implied"]]))
-                log(f"  ちょうど当たる補正の見積もり {imp}。これまで {len(st['implied'])} 回の中央値 → タイトル {calib['seed']:.2f} / ゲーム内 {calib['ingame']:.1f}")
+                # タイトル: 当たるシードは表の飛び飛びの値なので、中央値だと前後の 2 つの値を行き来した → 平均。
+                # ゲーム内: たまに外れ値が出るので中央値
+                calib["seed"] = float(np.mean([x["seed"] for x in st["implied"]]))
+                calib["ingame"] = float(np.median([x["ingame"] for x in st["implied"]]))
+                log(f"  ちょうど当たる補正の見積もり {imp}。これまで {len(st['implied'])} 回から（タイトルは平均・ゲーム内は中央値）→ タイトル {calib['seed']:.2f} / ゲーム内 {calib['ingame']:.1f}")
             elif d and not d[0][0] and abs(d[0][1]) <= 300:
                 calib["ingame"] = calib["ingame"] - d[0][1]
                 log(f"  （性格だけの見当で）ゲーム内の補正を {calib['ingame']:.1f} に直す")
