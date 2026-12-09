@@ -211,19 +211,38 @@ def main(argv=None):
     ap.add_argument("slots", nargs="+", type=int)
     ap.add_argument("--real", action="store_true")
     ap.add_argument("--allow-real", action="store_true")
+    ap.add_argument("--cam", type=int, default=int(__import__("os").environ.get("AUTONSW_CAM", 3)))
     a = ap.parse_args(argv)
     if not (a.real and a.allow_real):
         sys.exit("実機専用（--real --allow-real）")
     from autoplay import RealSource
     from controller.pad import RealPad
-    from battle.brain import load_party
+    from battle.brain import load_party, save_party
     party = load_party()
-    src, pad = RealSource(3), RealPad("COM4", allow_real=True)
+    if 0 in a.slots:
+        sys.exit("先頭はあずけない")
+    src, pad = RealSource(a.cam), RealPad("COM4", allow_real=True)
     try:
         PCTool(src, pad).deposit([(s, party[s]["species"]) for s in a.slots])
     finally:
         pad.close()
         src.close()
+    # あずけ終わった（途中で止まれば Stop で上に抜けて、記録は変えない）: 手持ちの記録から除き、box.json に足す
+    import json
+    import time
+    from common.paths import DATA
+    box_path = DATA / "story_replay" / "box.json"
+    try:
+        box = json.loads(box_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        box = []
+    for s in sorted(a.slots, reverse=True):
+        mon = party.pop(s)
+        box.append({**mon, "box": 1, "deposited_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "note": (mon.get("note", "") + " / pc_tool であずけた").strip(" /")})
+        print(f"記録: {mon['species']} を手持ちからボックスへ")
+    box_path.write_text(json.dumps(box, ensure_ascii=False, indent=1), encoding="utf-8")
+    save_party(party)
 
 
 if __name__ == "__main__":

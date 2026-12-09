@@ -1,6 +1,7 @@
 """指定の位置まで自動で歩き、必要なら向きを変えて A を押す（買い物など、手動操作の前の移動に使う）。
 
   python scripts/goto.py --to MAP_VIRIDIAN_CITY_MART,4,3 --face LEFT --state story4:3 --where MAP_VIRIDIAN_CITY --real --allow-real
+  python scripts/goto.py --to MAP_SILPH_CO_7F,1,7 --face LEFT --proc procedure_own.json --state own19_silph:14 --cam 4 --real --allow-real
 """
 import argparse
 import json
@@ -25,6 +26,7 @@ def main(argv=None):
     ap.add_argument("--face")
     ap.add_argument("--press-a", action="store_true")
     ap.add_argument("--state", required=True)
+    ap.add_argument("--proc", default="procedure.json", help="--state を探す手順のファイル（data/story_replay の中。自前の段階は procedure_own.json）")
     ap.add_argument("--where")
     ap.add_argument("--start", help="最後に分かっている位置 MAP,x,y（森の中など一致度が低い場所で、近くの候補を採るため）")
     ap.add_argument("--real", action="store_true")
@@ -35,7 +37,7 @@ def main(argv=None):
         sys.exit("実機専用（--real --allow-real）")
     m, x, y = a.to.split(",")
     goal = (m, int(x), int(y))
-    proc = json.loads((DATA / "story_replay" / "procedure.json").read_text(encoding="utf-8"))
+    proc = json.loads((DATA / "story_replay" / a.proc).read_text(encoding="utf-8"))
     gs = state_at(proc, a.state)
     from autoplay import RealSource
     src = RealSource(a.cam)
