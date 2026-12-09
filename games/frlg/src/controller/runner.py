@@ -48,6 +48,8 @@ STILL_OFFSET = 3             # マス揃いからのずれ（px）がこれ以�
 # 一致度が FIELD_ACCEPT に届かなくても、続きの位置（直前の位置・行き先の近く、同じマップ）で、
 # 別のマップの候補より大きく高ければフィールドとみなす（実機: トキワの森の北の入口で 0.63、2番目の別マップは 0.26）
 LOW_ACCEPT = 0.55
+# 霧のかかったマップ（ポケモンタワーの 3F より上。画面に霧が重なり、位置推定の一致度が 0.55〜0.7 に下がる）
+FOG_MAPS = {f"MAP_POKEMON_TOWER_{i}F" for i in range(3, 8)}
 LOW_MARGIN = 0.15            # 森の中は別マップ（きのみのもり 0.42）も似る。実機の森の北: 0.625 と 0.418
 LOW_NEAR = 3                 # 直前の位置・行き先からのマス数
 LOW_MARGIN_FAR = 0.08        # つながっていないマップとの差（ワープしないと行けないので、似ていても小さい差でよい）
@@ -576,6 +578,10 @@ class Runner:
         near = False
         for e in (expect, self.pos):
             if e and e[0] == h.map_id and abs(e[1] - h.x) + abs(e[2] - h.y) <= LOW_NEAR:
+                near = True
+            elif e and e[0] == h.map_id and h.map_id in FOG_MAPS:
+                # 霧のマップは一致度がいつも低く（0.55〜0.7）、低い一致度で採った位置がずれていることがある。同じマップなら距離は問わない
+                # （2026-12-09 実機 タワー 4F: 記録は (17,9)、戦闘のあと画面では (10,13) 0.58 で、近くないとして止まった）
                 near = True
         if not near:
             return False
