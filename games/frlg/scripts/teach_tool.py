@@ -177,7 +177,9 @@ class TeachTool(BagTool):
                 continue
             if t and "あきらめ" in t:
                 raise Stop(f"「あきらめますか?」が出た（忘れる技を選べなかった）: {t}")
-            if t and re.search(r"おぼえた[!！]?$", t.replace(" ", "")) and jp in t.replace(" ", ""):
+            t_ = (t or "").replace(" ", "")
+            if re.search(r"おぼえた[!！]?$", t_) and "おぼえたい" not in t_ and (jp in t_ or jp[-3:] + "を" in t_):
+                # 文の頭が欠けて読めることがある（2026-12-09 実機:「いぎりを おぼえた!」）。技の名前の終わりの 3 字でも認める
                 learned = True
             self.press("A", settle=0.9)
         else:
