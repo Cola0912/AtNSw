@@ -134,6 +134,7 @@ class Ctx:
     mon: dict | None = None                         # 野生戦の相手（種類・色違い）
     fled: bool = False
     catching: bool = False                          # 捕まえようとしている（ボールを投げる）
+    catch_target: bool = False                      # 捕まえたい相手（途中で逃げることにしても、倒さないようにする）
     throws: int = 0
     weaken: int = 0                                 # 捕まえる前に弱らせた回数
     switched: bool = False                          # 手持ちを入れ替えた
@@ -823,6 +824,7 @@ class Runner:
                     if not self.auto_catch:
                         raise Stop(f"捕まえる対象の {ctx.mon['species']} が出た。戦闘コマンドの画面で止まる")
                     ctx.catching = True
+                    ctx.catch_target = True
                 if pol == "run":
                     ctx.avoid = True
                     self.log(f"  {ctx.mon['species']} は目的と違う相手なので逃げる")
@@ -886,6 +888,19 @@ class Runner:
             trapped = ctx.in_battle == "wild" and (low or ctx.avoid) and any(
                 "にげることが できない" in t_ or "にげられない" in t_.replace("  ", " ") for t_ in self.text.recent(2))
             # 「やせいの ディグダの ありじごくで にげられない!」（特性 ありじごく・かげふみ）も同じ（2026-12-09 実機 ディグダのあな）
+            if trapped and ctx.catch_target and ctx.mon and self.balls is not None and self.balls > self.ball_floor:
+                # 捕まえたい相手（まだ図鑑に無いイワーク）に しめつける で逃げられなくなった。強い技で倒すと二度と会えない
+                # （2026-12-09 実機 イワヤマトンネル: かえんほうしゃでイワークを倒した）。このターン受けても倒れないなら
+                # ボールを投げる。倒れうるなら、倒さない弱い技で削る
+                v = self._stay_ok(ctx, hp)
+                if v.ok:
+                    self.log(f"  逃げられない状態（HP {hp if hp is None else format(hp, '.0%')}）。捕まえたい相手なのでボールを投げる")
+                    ctx.catching, ctx.avoid = True, False
+                    self.throw_ball(ctx)
+                    return
+                if self._weaken(ctx):
+                    self.log("  逃げられない状態。捕まえたい相手なので、倒さない技で戦う")
+                    return
             if trapped:
                 # まきつく・しめつける などで逃げられない（入れ替えもできない）。にげる を押してもターンが進まず
                 # 同じ画面に戻るだけなので、このターンは技で戦う（2026-12-09 実機 4ばんどうろ: アーボで止まった）
@@ -3375,9 +3390,18 @@ class Runner:
         if self.pos and self.pos[0] == map_id:
             ref = (self.pos[1], self.pos[2])
         elif cands:
-            # 別のマップにいるときは、そのマップに入る位置（経路で最初に map_id に入るマス）を基準にする
-            r0 = self.plan((map_id, *cands[0][0]), gs)
-            for st_ in r0.get("steps", []) if r0.get("found") else []:
+            # 別のマップにいるときは、そのマップに入る位置（経路で最初に map_id に入るマス）を基準にする。
+            # 先頭の候補へ行けない（洞窟の別の区画など）ときは、出入り口のうちいちばん近く行けるものを基準にする
+            # （2026-12-09 イワヤマトンネル 1F: 左上の候補へ行けず、基準が無いまま行けない候補だけ調べて「草むらが見つからない」）
+            tries = [cands[0][0]] + sorted(getattr(m, "warps", {}) or {})
+            best_r = None
+            for xy in tries:
+                r0 = self.plan((map_id, *xy), gs)
+                if r0.get("found") and (best_r is None or r0["cost"] < best_r["cost"]):
+                    best_r = r0
+                    if xy == cands[0][0]:
+                        break
+            for st_ in best_r.get("steps", []) if best_r else []:
                 if st_.get("map_id") == map_id:
                     ref = (st_["x"], st_["y"])
                     break
