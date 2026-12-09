@@ -32,6 +32,9 @@ def parse(text, min_ratio=0.75):
     m = re.search(r"(\S+?)な ?せ.?かく", t)
     if m:
         words.append(m.group(1))
+    m = re.search(r"(\S+?) ?せ.?かく", t)       # 「おとなしいせいかく」は な を挟まない
+    if m:
+        words.append(m.group(1))
     for part in t.replace("。", " ").split():
         words.append(part[:-1] if part.endswith("な") else part)
     cands = [(difflib.SequenceMatcher(None, w, n).ratio(), n) for w in words for n in NATURES]

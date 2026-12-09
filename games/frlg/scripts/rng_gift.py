@@ -190,6 +190,9 @@ def check_summary(hw, slot):
         if n and lines[0]["score"] >= 0.85:
             nat = n
         time.sleep(0.3)
+    if nat is None and text:
+        # 点数が低くても、メモの文に性格の名前があれば採る（2026-12-09「おとなしいせいかく」を点数不足で落とした）
+        nat = parse(text.split(" / ")[0].split(" ")[0])
     hw.shot("summary")
     # 2 枚目（のうりょく）: 実数値を読んで、当たった消費を絞る。読む位置は実機の画面で決める（決まるまでは画像だけ残す）
     pt.press("RIGHT", settle=1.2)
@@ -340,10 +343,14 @@ def calibrate(t, g, nat, seeds, observed=None, gender=None):
     base = data.species()[g["species"]]["base"]
     if observed:
         # 2026-12-09 1 回目はシードが表の 14 個後ろ・消費が 572 多かった。広く探す（実数値まで合う偶然はほぼ無い）
+        # 性格が読めないときは偶然の一致が増えるので、近くだけ探す
+        span = (40, 2000) if nat else (5, 600)
         c = frlg.identify(t, nat, observed, base, g["level"], gender=gender, ratio=g["gender_ratio"], seeds=seeds,
-                          seed_span=40, adv_span=2000)
-        if c:
+                          seed_span=span[0], adv_span=span[1])
+        if len(c) == 1 or (c and nat):
             return [(di, dn) for di, dn, _ in c[:5]], True
+    if not nat:
+        return [], False
     c = frlg.identify(t, nat, seeds=seeds, seed_span=0, adv_span=600)
     return [(di, dn) for di, dn, _ in c[:5]], False
 
@@ -435,7 +442,7 @@ def main():
             return
         if shiny:
             log("  色違いだが性格が違う。性格を優先してやり直す（レポートは書かない）")
-        if nat:
+        if nat or observed:
             d, sure = calibrate(t, g, nat, seeds, observed, gender)
             log(f"  当たった (シードのずれ, 消費のずれ) の候補（近い順、{'実数値で絞った' if sure else '性格だけ'}）: {d}")
             if d and sure:
