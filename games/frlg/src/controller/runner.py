@@ -722,15 +722,24 @@ class Runner:
             q_now = self._question_now(ctx)
             yl = getattr(ctx, "yn_last", None)
             cur0 = getattr(st, "cursor", None)
-            if (yl and q_now and yl[0] == q_now and yl[1] == getattr(self, "_q_text", None)
-                    and cur0 == ("yes" if yl[2] else "no")):
+            if yl and cur0 == ("yes" if yl[2] else "no"):
                 # 答えを押したのに、同じ問いの枠が同じ文・答えたカーソルのまま残っている（A が効かなかった）。
                 # 問いを考え直さず、同じ答えをもう一度押す（2026-12-10 実機: バリヤードの ひかりのかべ で、
                 # 「あきらめますか」に はい が効かず、次の観測で いいえ を押して最初からの繰り返しになった）
-                self.log(f"  はい/いいえ の枠が答えたあとも同じ問い（{q_now}）のまま。同じ答え（{'はい' if yl[2] else 'いいえ'}）をもう一度押す")
+                # 戦闘では次の問いの枠が文より先に出て、文を出している間の A は文を送るだけになる（2026-12-10 実機 リフレクター）。
+                # 枠が閉じないまま答えたカーソルの位置なら、同じ枠とみなす
+                self.log(f"  はい/いいえ の枠が答えたあとも閉じず、カーソルは答えた位置のまま（文 {q_now}）。同じ答え（{'はい' if yl[2] else 'いいえ'}）をもう一度押す")
                 ctx.last_q = q_last
+                time.sleep(0.3)
                 self.press("A")
                 return
+            if q_now is None and ctx.learning and ctx.in_battle and getattr(ctx, "yn_unread", 0) < 10:
+                # 技の問いの文を出している途中で読めない。文が出そろうまで待つ（答えを押さない）
+                ctx.yn_unread = getattr(ctx, "yn_unread", 0) + 1
+                ctx.last_q = q_last
+                time.sleep(0.3)
+                return
+            ctx.yn_unread = 0
             q = q_now or q_last
             if q_now and q_last and q_now != q_last:
                 # 2026-12-06: 「あきらめますか」の文が確定する前に はい/いいえ が出て、1つ前の「わすれさせますか」の答え（いいえ）を
@@ -2404,11 +2413,19 @@ class Runner:
         from recognition.text_events import parse as _parse
         from recognition.textfix import correct as _correct
         try:
-            frame = self.src.frame()
-            box = "battle" if ctx.in_battle else "dialog"
-            text, score, _ = _ocr.read_text(frame, box)
-            if score < 0.8 and ctx.in_battle:
-                text, score, _ = _ocr.read_text(frame, "dialog")
+            # 文を出し終えるまで待つ: 同じ文を 2 回続けて読めたら確定（2026-12-10 実機: 戦闘の技の問いは、はい/いいえ の枠が
+            # 文より先に出る。文の途中で答えを押すと A が文を送るだけになり、答えを取り違えて忘れる技の一覧を開いた）
+            prev = None
+            for _i in range(10):
+                frame = self.src.frame()
+                box = "battle" if ctx.in_battle else "dialog"
+                text, score, _ = _ocr.read_text(frame, box)
+                if score < 0.8 and ctx.in_battle:
+                    text, score, _ = _ocr.read_text(frame, "dialog")
+                if not ctx.in_battle or (score >= 0.9 and text == prev):
+                    break
+                prev = text if score >= 0.9 else None
+                time.sleep(0.3)
         except Exception:
             return None
         if score < 0.8:
