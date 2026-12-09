@@ -111,6 +111,17 @@ def setup_catching(runner, a, log):
             log(f"  {species}: この手順の野生は戦って倒す（捕まえられない・逃げると先へ進めない）")
             return "fight"
         mark = (mon or {}).get("caught_mark")
+        want_ = (getattr(runner, "ace_want", None) or {})
+        if want_:
+            # 任意コード実行の準備（scripts/ace_prep.py）: 捕まえに来た種類だけ捕まえ、ほかは逃げる（早く出会い直す）
+            w_ = want_.get(species)
+            lv_ = (mon or {}).get("level")
+            if w_ is not None and (lv_ is None or lv_ >= w_.get("min_level", 0)):
+                if runner.balls is not None and runner.balls > 1:
+                    log(f"  {species} Lv{lv_ or '?'} は任意コード実行の準備で要る → 捕まえる（ボール {runner.balls} 個）")
+                    return "catch"
+                log(f"  {species} は任意コード実行の準備で要るが、ボールが {runner.balls} 個。逃げる")
+            return "run"
         if species in slave_wanted() and not a.no_catch:
             if runner.balls is not None and runner.balls > runner.ball_floor:
                 log(f"  {species} は秘伝技要員として手持ちに加える → 捕まえる（ボール {runner.balls} 個）")
@@ -329,6 +340,8 @@ def setup_catching(runner, a, log):
     except (OSError, ValueError):
         pass
 
+
+    runner.train_member = train_member
     def dex_hook(op, gs):
         """図鑑の捕まえた数が op["n"] に届くまで、op["maps"] のうち未登録の種類がいちばん多い草むらで捕まえる"""
         from recognition.battle import encounter_species
@@ -644,6 +657,10 @@ def load_procedures():
         for st in own["stages"]:
             st = dict(st, state_start=st["state_start"] + off,
                       ops=[dict(o, state_before=o["state_before"] + off) for o in st["ops"]])
+            if "state_end" in st:
+                # 終わりの状態もずらす（2026-12-09 ずらしておらず、シルフの段階の終わりの状態が別の段階のものになり、
+                # 扉・ライバルの変数が無いとみなして「経路なし」になった）
+                st["state_end"] = st["state_end"] + off
             proc["stages"].append(st)
     return proc
 
@@ -690,6 +707,8 @@ def main(argv=None):
     ap.add_argument("--allow-gift", action="store_true", help="ポケモンをもらう手順も実行する（DRY_RUN の検証用）")
     ap.add_argument("--collect-maps", default="", help="始めに道具を取りに行くマップ（カンマ区切り。前に取り残したもの）")
     ap.add_argument("--collect", action="store_true", help="手順の合間に、いるマップの道具を集める")
+    ap.add_argument("--ace-prep", action="store_true",
+                    help="任意コード実行の準備（メールバグに要るカモネギ・バリヤード Lv33 をそろえる。scripts/ace_prep.py）。段階は進めない")
     ap.add_argument("--real", action="store_true")
     ap.add_argument("--allow-real", action="store_true")
     ap.add_argument("--cam", type=int, default=int(os.environ.get("AUTONSW_CAM", 3)))
@@ -874,6 +893,8 @@ def main(argv=None):
         snap_i = st.get("state_end", st["ops"][-1].get("state_before") if st["ops"] else st.get("state_start"))
         g_ = GameState.from_json(_dumps(snaps[snap_i]))
         g_.flags |= {k for k in load_collected() if k.startswith("FLAG_HIDE_")}    # 拾って消えたボール
+        from controller.runner import load_flags_extra
+        g_.flags |= load_flags_extra()           # 実機で開けた扉など（段階の状態に入っていないフラグ）
         return g_
 
     def restock(gs_, want=20):
@@ -1228,6 +1249,8 @@ def main(argv=None):
             a.where = m_
             runner.pos = (m_, int(x_), int(y_))
             log(f"  始めの位置を {runner.pos} とする（--where の座標）")
+            if game is not None:
+                game.fly_to(*runner.pos)          # 仮想ゲームも同じ位置から始める
         if a.where:
             from controller.runner import Ctx
             runner.wait_field(Ctx(), prior=[a.where])
@@ -1262,6 +1285,14 @@ def main(argv=None):
                 got = runner.collect_items(m_, stage_gs(stages[0]))
                 log(f"  道具集め（指定）: {m_} で {got or '取れる道具なし'}")
             runner.heal(stage_gs(stages[0])) if runner.needs_heal() else None
+        if a.ace_prep:
+            # 任意コード実行の準備（メールバグの手持ち: カモネギ・バリヤード Lv33）。終わったら段階は進めない
+            from ace_prep import AcePrep
+            try:
+                AcePrep(runner, a, log, stage_gs(stages[0]), runner.train_member, restock).run()
+            except RuntimeError as e_:
+                raise Stop(f"任意コード実行の準備: {e_}")
+            stages = []
         for k, st in enumerate(stages):
             n0 = len(runner.trace)
             visited0 = set(runner.visited_maps)

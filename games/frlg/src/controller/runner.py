@@ -178,6 +178,7 @@ class Runner:
                  settle=0.12, max_steps=600, encounter_cost=20.0, dry_run=True, max_hold=8):
         self.w, self.pad, self.src = world, pad, source
         self.loc, self.cls = localizer, classifier
+        self.ace_want = {}          # 任意コード実行の準備で捕まえに来た種類（scripts/ace_prep.py）
         # デバッグ表示（OBS）へのテレメトリー。既定は何もしない。ev_train などが Telemetry を入れる
         self.tm = NullTelemetry()
         self.dataset = None              # 認識データセットの収集（telemetry.dump.Collector）。None なら集めない
@@ -916,6 +917,10 @@ class Runner:
                         raise Stop(f"捕まえる対象の {ctx.mon['species']} が出た。戦闘コマンドの画面で止まる")
                     ctx.catching = True
                     ctx.catch_target = True
+                    if ((getattr(self, "ace_want", None) or {}).get(ctx.mon["species"]) or {}).get("now"):
+                        # 1 ターン目に逃げる相手（ケーシィのテレポート）。弱らせずにすぐボール
+                        ctx.ball_only = True
+                        self.log(f"  {ctx.mon['species']} はすぐ逃げるので、弱らせずにボールを投げる")
                 if pol == "run":
                     ctx.avoid = True
                     self.log(f"  {ctx.mon['species']} は目的と違う相手なので逃げる")
@@ -3337,6 +3342,12 @@ class Runner:
             else:
                 raise Stop(f"{op.get('script')} の扉が開かない")
             self._mark_op_item(op, gs)
+            if door:
+                f_ = door_flag(op.get("script"))
+                if f_:
+                    gs.flags.add(f_)
+                    if not self.dry_run:
+                        add_flags_extra([f_])
             if (op.get("script") or "").endswith("_Nurse"):
                 self._healed()
         elif kind == "step_on":
@@ -3775,6 +3786,7 @@ class Runner:
             if i > start_op:
                 self.check_stop_request()          # 手順の区切り（フィールド・戦闘外）。スマホの停止予約で止まる
             gs = GameState.from_json(_dumps(snapshots[op["state_before"]]))
+            gs.flags |= load_flags_extra()            # 実機で開けた扉など（段階の状態に入っていないフラグ）
             # 手順の外で拾ったボール（道具集め）は、手順の状態に入っていない。消えたボールを障害物とみなすと、
             # ボールの横の行き止まりから出られない（2026-12-09 アジト B2F: すごいキズぐすりを拾った (1,14) で「経路なし」）
             gs.flags |= {k for k in load_collected() if k.startswith("FLAG_HIDE_")}
@@ -3799,6 +3811,7 @@ class Runner:
                 nxt = ops[i + 1] if i + 1 < len(ops) else None
                 if nxt is None or nxt["map"] != self.pos[0]:
                     gs2 = GameState.from_json(_dumps(snapshots[nxt["state_before"] if nxt else op["state_before"]]))
+                    gs2.flags |= load_flags_extra()
                     got = self.collect_items(self.pos[0], gs2)
                     if got:
                         results[-1]["items"] = got
@@ -3808,6 +3821,35 @@ class Runner:
 
 
 DEFEATED_EXTRA = DATA / "story_replay" / "defeated_extra.json"
+FLAGS_EXTRA = DATA / "story_replay" / "flags_extra.json"
+
+
+def door_flag(script):
+    """カードキーの扉の台本（SilphCo_7F_EventScript_Door1 など）が開けたときに立てるフラグ（setvar VAR_0x8004, FLAG_...）"""
+    try:
+        from parsers.scripts import parse_scripts
+        d = parse_scripts().get(script)
+    except Exception:
+        return None
+    for c, a in (d or {}).get("cmds", []):
+        if c == "setvar" and len(a) >= 2 and a[0] == "VAR_0x8004" and a[1].startswith("FLAG_"):
+            return a[1]
+    return None
+
+
+def load_flags_extra():
+    """段階の状態に入っていない、実機で立てたフラグ（カードキーで開けた扉など。2026-12-09 段階の状態に扉のフラグが無く、
+    シルフの中で「経路なし」になった）"""
+    try:
+        return set(json.loads(FLAGS_EXTRA.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return set()
+
+
+def add_flags_extra(flags):
+    have = load_flags_extra()
+    if set(flags) - have:
+        FLAGS_EXTRA.write_text(json.dumps(sorted(have | set(flags)), ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def load_defeated_extra():

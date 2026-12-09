@@ -116,19 +116,32 @@ def score(me, moves, trainers):
     return (total + SPREAD_W * spread) / wsum, rows
 
 
+# メールバグ（任意コード実行の前提）に要る技（2026-12-09 ユーザー「任意コード実行の準備を進めて」）。
+# カモネギの はたきおとす は忘れない。バリヤードの リサイクル は必ず覚える（ほかの技の値うちに関わらず）
+MUST_KEEP = {"SPECIES_FARFETCHD": {"MOVE_KNOCK_OFF"}, "SPECIES_MR_MIME": {"MOVE_RECYCLE"}}
+MUST_LEARN = {"SPECIES_MR_MIME": {"MOVE_RECYCLE"}, "SPECIES_FARFETCHD": {"MOVE_KNOCK_OFF"}}
+
+
 def choose_forget_plan(me, new_move, defeated=(), trainers=None):
     """レベルアップで new_move を覚えるとき、忘れる技の位置（0 始まり）。覚えない方がよければ None。
     この先の相手が分からなければ、技の値うちだけで決める（battle.learn.choose_forget）"""
     moves = list(me.get("moves") or [])
     if len(moves) < 4 or new_move in moves:
         return None
+    keep = HM_MOVES | MUST_KEEP.get(me.get("species"), set())
+    if new_move in MUST_LEARN.get(me.get("species"), set()):
+        # 必ず覚える: 忘れてよい技のうち、値うちのいちばん低いもの
+        from battle.learn import move_value
+        cand = [k for k, mv in enumerate(moves) if mv not in keep]
+        return min(cand, key=lambda k: move_value(me["species"], moves[k])) if cand else None
     trainers = trainers if trainers is not None else upcoming(defeated)
     if not trainers:
-        return choose_forget(me["species"], moves, new_move)
+        k = choose_forget(me["species"], moves, new_move)
+        return None if k is None or moves[k] in keep else k
     base, _ = score(me, moves, trainers)
     best_k, best_s = None, base
     for k, mv in enumerate(moves):
-        if mv in HM_MOVES:
+        if mv in keep:
             continue
         cand = moves[:k] + [new_move] + moves[k + 1:]
         if sum(1 for x in cand if is_damaging(x)) < 2 and sum(1 for x in moves if is_damaging(x)) >= 2:
@@ -142,7 +155,7 @@ def choose_forget_plan(me, new_move, defeated=(), trainers=None):
         # 何を覚えても点数が変わらず、つばさでうつ・きりさく を断っていた（2026-12-09 ユーザー「なんで覚えさせなかったの」）。
         # ボスへの点数が下がらないときだけ
         k = choose_forget(me["species"], moves, new_move)
-        if k is None or moves[k] in HM_MOVES:
+        if k is None or moves[k] in keep:
             return None
         cand = moves[:k] + [new_move] + moves[k + 1:]
         s, _ = score(me, cand, trainers)

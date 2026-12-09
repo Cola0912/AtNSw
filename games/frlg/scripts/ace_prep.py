@@ -1,0 +1,247 @@
+"""任意コード実行の準備（メールバグの手持ちをそろえる）。autoplay.py --ace-prep から呼ぶ。
+
+2026-12-09 ユーザー「任意コード実行の準備を進めて」。ファイアレッドはメールバグ（？？？のメール）が任意コード実行の前提
+（data/research/ace_plan.md）。ここでは、メールバグに要る手持ちをそろえる:
+  1. カモネギ（はたきおとす）: 16〜18 ばんどうろでオニスズメ（Lv20 か 22）を捕まえ、クチバの家（VermilionCity_House2）で交換する。
+     交換で来るカモネギは出したポケモンと同じレベル。Lv21 で はたきおとす を覚えるので、Lv20 なら 1 つ育てる
+  2. バリヤード（リサイクル）: 24・25 ばんどうろでケーシィを捕まえ（1 ターン目にテレポートで逃げるので、弱らせずにボール）、
+     2 ばんどうろの家（Route2_House）で交換する
+  3. バリヤードを Lv33（リサイクル）まで育てる。リサイクル は必ず覚え、カモネギの はたきおとす は忘れない（battle/moveplan.py）
+レトロメールを買う・メールバグを起こす（ダブルバトル）は、この次の段階（まだ作っていない）。
+済んだものは手持ちの記録（party.json）から決めるので、途中で止まっても続きから始まる。
+"""
+import time
+
+from battle.brain import load_party, save_party
+
+FARFETCHD_TRADE = {"map": "MAP_VERMILION_CITY_HOUSE2", "x": 4, "y": 5, "face": "UP",
+                   "script": "VermilionCity_House2_EventScript_Elyssa", "give": "SPECIES_SPEAROW",
+                   "get": "SPECIES_FARFETCHD", "item": "ITEM_STICK", "flag": "FLAG_DID_CH_DING_TRADE"}
+MIME_TRADE = {"map": "MAP_ROUTE2_HOUSE", "x": 7, "y": 3, "face": "UP",
+              "script": "Route2_House_EventScript_Reyley", "give": "SPECIES_ABRA",
+              "get": "SPECIES_MR_MIME", "item": None, "flag": "FLAG_DID_MIMIEN_TRADE"}
+SPEAROW_MAPS = ["MAP_ROUTE16", "MAP_ROUTE17", "MAP_ROUTE18"]      # Lv20・22 が出る（Lv22 なら育てずに済む）
+ABRA_MAPS = ["MAP_ROUTE24", "MAP_ROUTE25"]
+MIME_GOAL = 33
+FARF_GOAL = 21
+MIME_TRAIN_MAP = "MAP_ROUTE16"
+KEEP_OUT = ("SPECIES_CHARIZARD", "SPECIES_CHARMELEON", "SPECIES_FARFETCHD", "SPECIES_MR_MIME",
+            "SPECIES_SPEAROW", "SPECIES_ABRA", "SPECIES_NIDORINO", "SPECIES_NIDOKING", "SPECIES_FEAROW")
+
+
+class AcePrep:
+    def __init__(self, runner, a, log, gs, train_member, restock):
+        self.r, self.a, self.log, self.gs = runner, a, log, gs
+        self.train_member, self.restock = train_member, restock
+        # 仮想ゲーム（--real なし）では手持ちの記録（party.json）を書き換えない。写しの上で進める
+        self.vparty = None if a.real else [dict(p) for p in load_party()]
+
+    def party(self):
+        return load_party() if self.vparty is None else self.vparty
+
+    def save(self, pl):
+        if self.vparty is None:
+            save_party(pl)
+        else:
+            self.vparty = pl
+
+    def has(self, species, min_level=0):
+        return any(p.get("species") == species and (p.get("level") or 0) >= min_level for p in self.party())
+
+    def slot_of(self, species):
+        return next((i for i, p in enumerate(self.party()) if p.get("species") == species), None)
+
+    # ---------------------------------------------------------------- 全体
+    def run(self):
+        self.log("[任意コード実行の準備] メールバグの手持ち（カモネギ・バリヤード Lv33）をそろえる")
+        if not self.has("SPECIES_FARFETCHD"):
+            if not self.has("SPECIES_SPEAROW"):
+                self.catch("SPECIES_SPEAROW", SPEAROW_MAPS)
+            self.trade(FARFETCHD_TRADE)
+        else:
+            self.log("  カモネギは手持ちにいる")
+        k = self.slot_of("SPECIES_FARFETCHD")
+        if k is not None and (self.party()[k].get("level") or 0) < FARF_GOAL:
+            # Lv20 のオニスズメと交換したら Lv20 のカモネギ。Lv21 で はたきおとす を覚える（必ず覚える。battle/moveplan.py）
+            self.log(f"  カモネギを Lv{FARF_GOAL}（はたきおとす）まで育てる（{MIME_TRAIN_MAP}）")
+            if self.a.real:
+                self.train_member(k, FARF_GOAL, MIME_TRAIN_MAP, self.gs)
+        if not self.has("SPECIES_MR_MIME"):
+            if not self.has("SPECIES_ABRA"):
+                self.catch("SPECIES_ABRA", ABRA_MAPS, now=True)
+            self.trade(MIME_TRADE)
+        else:
+            self.log("  バリヤードは手持ちにいる")
+        k = self.slot_of("SPECIES_MR_MIME")
+        if k is not None and (self.party()[k].get("level") or 0) < MIME_GOAL:
+            self.log(f"  バリヤードを Lv{MIME_GOAL}（リサイクル）まで育てる（{MIME_TRAIN_MAP}）")
+            if self.a.real:
+                self.train_member(k, MIME_GOAL, MIME_TRAIN_MAP, self.gs)
+        p = next((p for p in self.party() if p.get("species") == "SPECIES_MR_MIME"), None)
+        if p and "MOVE_RECYCLE" in (p.get("moves") or []):
+            self.log("[任意コード実行の準備] カモネギ（はたきおとす）とバリヤード（リサイクル）がそろった。"
+                     "次はレトロメールを買って、セーブしてからメールバグ")
+        else:
+            self.log(f"[任意コード実行の準備] バリヤードの技（記録）: {p.get('moves') if p else None}。リサイクルを画面で確かめる")
+
+    # ---------------------------------------------------------------- 手持ちの空き
+    def free_slot(self):
+        """手持ちが 6 匹なら 1 匹あずける。先頭（主力）・ひでん技を覚えている・メールバグに使うものは残し、
+        図鑑のためだけのもの → レベルの低いものの順に選ぶ"""
+        from battle.learn import HM_MOVES
+        party = self.party()
+        if len(party) < 6:
+            return
+        ok = [i for i, p in enumerate(party) if i != 0 and p.get("role") not in ("main", "ace")
+              and p.get("species") not in KEEP_OUT and not (set(p.get("moves") or []) & HM_MOVES)]
+        if not ok:
+            raise RuntimeError("あずけてよいポケモンが手持ちにいない")
+        k = min(ok, key=lambda i: (party[i].get("role") != "dex", party[i].get("level") or 0))
+        sp = party[k]["species"]
+        self.log(f"  手持ちが 6 匹。{sp}（{k + 1} 番目）をポケモンセンターのパソコンにあずける")
+        if not self.a.real:
+            self.goto_pc()                       # 道のりだけ確かめる
+            self.save(party[:k] + party[k + 1:])
+            return
+        self.goto_pc()
+        from pc_tool import PCTool, record_deposited
+        tool = PCTool(self.r.src, self.r.pad, log=self.log)
+        tool.deposit([(k, sp)])
+        record_deposited(party, [(k, sp)], note="任意コード実行の準備で手持ちを空けた（ace_prep）")
+        from controller.runner import Ctx
+        self.r.facing = None
+        self.r.wait_field(Ctx(), prior=[self.r.pos[0]] if self.r.pos else [])
+
+    def goto_pc(self):
+        """いちばん近いポケモンセンターのパソコンの前（1 つ下のマス）へ行き、上を向く"""
+        import numpy as np
+        from controller.runner import Ctx
+        r = self.r
+        best = None
+        for mid in r.nurses:
+            m = r.w.maps[mid]
+            ys, xs = np.where(m.behavior == 0x83)          # MB_PC
+            for x, y in zip(xs.tolist(), ys.tolist()):
+                goal = (mid, x, y + 1)
+                res = r.plan(goal, self.gs)
+                if res.get("found") and (best is None or res["cost"] < best[0]):
+                    best = (res["cost"], goal)
+        if best is None:
+            raise RuntimeError("行けるポケモンセンターのパソコンが見つからない")
+        self.log(f"  パソコン: {best[1]}")
+        r.goto(best[1], self.gs, Ctx())
+        r.face("UP")
+
+    # ---------------------------------------------------------------- 捕まえる
+    def catch(self, species, maps, min_level=0, now=False):
+        """maps の草むらで species を捕まえる。now: 1 ターン目にボール（ケーシィはテレポートで逃げるので弱らせない）"""
+        self.free_slot()
+        self.r.ace_want = {species: {"min_level": min_level, "now": now}}
+        try:
+            for m in maps:
+                if self.r.balls is not None and self.r.balls <= self.r.ball_floor + 3:
+                    self.restock(self.gs)
+                self.log(f"  {m} で {species}" + (f"（Lv{min_level} 以上）" if min_level else "") + " を捕まえる")
+                if not self.a.real:
+                    self.log("  （仮想ゲーム）捕まえたとみなす")
+                    lv = 20 if species == "SPECIES_SPEAROW" else 10
+                    self.save(self.party() + [{"species": species, "level": lv, "moves": [], "role": "ace",
+                                               "note": "仮想ゲームの見込み"}])
+                    return
+                try:
+                    self.r.grind(m, self.gs, lambda: self.has(species, min_level), max_battles=150)
+                except Exception as e:
+                    if "野生戦の上限" not in str(e):
+                        raise
+                    self.log(f"  {m} では捕まえられなかった（{e}）。次の場所で試す")
+                    continue
+                if self.has(species, min_level):
+                    self.log(f"  {species} を捕まえた")
+                    pl = self.party()
+                    for p in pl:
+                        if p.get("species") == species:
+                            p["role"] = "ace"
+                    self.save(pl)
+                    self.r.heal(self.gs)
+                    return
+            raise RuntimeError(f"{species} を捕まえられなかった（{maps}）")
+        finally:
+            self.r.ace_want = {}
+
+    # ---------------------------------------------------------------- 交換
+    def trade(self, t):
+        k = self.slot_of(t["give"])
+        if k is None:
+            raise RuntimeError(f"交換に出す {t['give']} が手持ちにいない")
+        self.log(f"  {t['map']} で {t['give']}（{k + 1} 番目）を {t['get']} と交換する")
+        goal = (t["map"], t["x"], t["y"])
+        from controller.runner import Ctx
+        self.r.goto(goal, self.gs, Ctx())
+        self.r.face(t["face"])
+        if not self.a.real:
+            self.log("  （仮想ゲーム）交換したとみなす")
+            self._record_trade(t, k)
+            return
+        self._trade_real(t, k)
+        self._record_trade(t, k)
+        self.gs.flags.add(t["flag"])
+
+    def _trade_real(self, t, k):
+        from party_tool import PartyTool
+        from recognition import menus, ocr
+        from recognition.localize import to_gba
+        r = self.r
+        pt = PartyTool(r.src, r.pad, log=self.log)
+        r.press("A")
+        t0 = time.monotonic()
+        opened = None
+        while time.monotonic() - t0 < 25:
+            crisp = ocr.sample_gba(r.src.frame(), off=(0, 0))
+            ps = menus.party_screen(crisp)
+            if ps:
+                opened = ps
+                break
+            st = r.cls.classify(to_gba(r.src.frame()))
+            if st.kind == "yesno":
+                self.log("  「こうかん しない?」→ はい")
+            r.press("A")                    # 話を送る・はい（カーソルは はい にある）
+            time.sleep(0.6)
+        if not opened:
+            raise RuntimeError("交換する手持ちの画面が開かない（もう交換した・話の流れが違う）")
+        sp = [s.get("species") for s in opened["slots"]]
+        if k >= len(sp) or sp[k] != t["give"]:
+            raise RuntimeError(f"手持ちの画面の {k + 1} 番目が {sp[k] if k < len(sp) else None}（出すのは {t['give']}）。押さない")
+        pt.move_cursor(k)
+        r.press("A")                        # 選ぶとすぐ交換が始まる（PARTY_ACTION_CHOOSE_AND_CLOSE）
+        self.log("  交換を始めた。終わるまで話を送る")
+        t0 = time.monotonic()
+        field = 0
+        while time.monotonic() - t0 < 90:
+            kind, _ = r.observe([t["map"]])
+            if kind == "field":
+                field += 1
+                if field >= 3:
+                    break
+                time.sleep(0.5)
+                continue
+            field = 0
+            r.press("B")                    # 交換の演出・「ありがとう」の文を送る（B は はい/いいえ を選ばない）
+            time.sleep(0.8)
+        else:
+            raise RuntimeError("交換のあとフィールドに戻らない")
+        from controller.runner import Ctx
+        r.wait_field(Ctx(), prior=[t["map"]])
+        self.log(f"  交換が終わった（{t['get']}）")
+
+    def _record_trade(self, t, k):
+        from battle import data as bdata
+        pl = self.party()
+        old = pl[k]
+        lv = old.get("level") or 1
+        mon = {"species": t["get"], "level": lv, "moves": bdata.wild_moves(t["get"], lv), "role": "ace",
+               "held": t["item"], "ot": "交換（ゲームの中の人）",
+               "note": f"{time.strftime('%Y-%m-%d')} {t['map']} で {t['give']} Lv{lv} と交換（ace_prep）。"
+                       "技は覚える技の表からの見込み（未確認）"}
+        pl[k] = mon
+        self.save(pl)
+        self.log(f"  記録: {k + 1} 番目を {t['get']} Lv{lv}（技 {mon['moves']}）にした")
