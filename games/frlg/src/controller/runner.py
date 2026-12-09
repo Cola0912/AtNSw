@@ -2709,6 +2709,7 @@ class Runner:
             self.wait_field(ctx, prior=[goal[0]])
         flew = False
         chain_fail = 0             # 続けて歩いて予定の所へ着けなかった回数（戦闘・会話を挟まずに続いた分）
+        misses = 0                 # この移動で、予定と違う所に着いた回数（多いと 1 マスずつの短い押しに切り替える）
         ui_c = ctx.ui
         for _ in range(self.max_steps):
             if tuple(self.pos) == tuple(goal):
@@ -2750,7 +2751,7 @@ class Runner:
                 self.sleep(0.8)
                 self.on_bike = False
                 self.log("  自転車では通れない床なので降りる")
-            if self.chain_ok and self.facing == d and not self.surfing and chain_fail < 2:
+            if self.chain_ok and self.facing == d and not self.surfing and chain_fail < 2 and misses < 3:
                 # なみのりは速さが違うので1マスずつ。続けて歩いて予定の所へ 2 回続けて着けなかったら、この goto の間は
                 # 1 マスずつ確かめる（2026-12-09 シルフ 7F: 閉じた扉に当たって元の所へ戻り、同じ続けて歩くのを延々と繰り返した）
                 self._chain_miss = False
@@ -2779,10 +2780,16 @@ class Runner:
                 # 走れる所で向きが違う: 向き変え＋1マスだけ押し、残りは次の回に B を押しながらの一続きの入力（走り）で進む。
                 # 以前はここで最大 8 マスを歩きの速さで長押ししていた（2026-12-09 ユーザー「走れるフィールドでは走り以上のスピードで」）
                 n = 1
+            safe = misses >= 3
+            if safe:
+                n = 1          # 予定と違う所に何度も着いた: 自転車か歩きかの思い込みが違うかもしれない。1 マスずつ短く押す
             step = moves[n - 1]
             expect = (step["map_id"], step["x"], step["y"])
             before = tuple(self.pos)
-            if n == 1 and self.on_bike:
+            if safe:
+                # 向きが合っていれば、短い押しは歩きでも自転車でも 1 マス（向きが違えば向きだけ変わり、次の押しで進む）
+                ms = 50
+            elif n == 1 and self.on_bike:
                 # 自転車は止まっていても向きを変えずにすぐ進み、1 マス 6 フレーム（約 100ms）。160ms 押すと 2 マス進んで
                 # 行き過ぎ、前後を往復し続けた（2026-12-09 実機 9ばんどうろ）。1 マスより短く押す
                 ms = 50
@@ -2802,7 +2809,9 @@ class Runner:
                 self.surfing = bool(step.get("surf"))      # 水の上を進んだ・陸に上がった（surf_stop）・ワープした
             elif now != before:
                 stuck = 0
-                self.log(f"  予定 {expect} と違う位置 {now}。その場から探し直す")
+                misses += 1
+                self.log(f"  予定 {expect} と違う位置 {now}。その場から探し直す"
+                         + ("（このあとは 1 マスずつ短く押す）" if misses == 3 else ""))
                 if ctx.ui == ui0 and not ctx.in_battle:
                     self.check_stop_request()      # フィールド・戦闘外（移動の途中でも、予約があれば止まる）
                 moved_ = abs(now[1] - before[1]) + abs(now[2] - before[2]) if now[0] == before[0] else 0
