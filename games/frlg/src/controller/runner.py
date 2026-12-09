@@ -597,6 +597,29 @@ class Runner:
         far = max((x.score for x in hits if x.map_id != h.map_id and x.map_id not in near_maps and not same_look(x)), default=0.0)
         return h.score - adj >= LOW_MARGIN and h.score - far >= LOW_MARGIN_FAR
 
+    def _blind_move_index(self):
+        """相手が分からないときの技: 場のポケモンの技のうち PP が残っていて威力の高いもの（ノーマルより他のタイプを優先）"""
+        try:
+            from battle import data as _bd
+            party = load_party()
+            me = next((p_ for p_ in party if self._field_lead() and uid_of(p_) == self._field_lead()), party[0] if party else None)
+            if not me:
+                return 0
+            pp = self.pp.get(uid_of(me)) or []
+            moves_ = _bd.moves()
+            best, bi = None, 0
+            for i, mv in enumerate(me.get("moves") or []):
+                if i < len(pp) and pp[i] is not None and pp[i] <= 0:
+                    continue
+                d_ = moves_.get(mv) or {}
+                pw = int(d_.get("power") or 0)
+                key = (pw > 0, d_.get("type") != "TYPE_NORMAL", pw)
+                if best is None or key > best:
+                    best, bi = key, i
+            return bi
+        except Exception:
+            return 0
+
     def _safety_stop(self, v):
         """安全監視が止めた: 予約入力を取り消し、ボタンを離してから止まる"""
         self.log(f"  安全監視が止めた: {v.reason}")
@@ -988,6 +1011,11 @@ class Runner:
             self.press("A")     # たたかう
             idx, mv, est = 0, None, {}
             opp = self._opp_info(ctx)
+            if not opp:
+                # 相手が分からない: 1 番目の技（ひっかく）に決め打ちせず、威力の高い技を出す（ゴーストに ノーマル技は効かない。
+                # 2026-12-09 実機 タワー 6F でリザードンが倒れた）
+                idx = self._blind_move_index()
+                self.log(f"  相手が分からないので、威力の高い技（{idx + 1} 番目）を出す")
             if opp:
                 party = load_party()
                 lead = next((i for i, p_ in enumerate(party) if ctx.active and uid_of(p_) == ctx.active), 0)
@@ -1874,6 +1902,12 @@ class Runner:
             self.text.mark_processed(e)
             if t == "wild_appear" and e.get("species"):
                 ctx.text_species = e["species"]
+                if ctx.in_battle == "trainer" and not ctx.trainer_seen:
+                    # 会話のすぐあとに草むら（タワーの床）で野生が出ると、トレーナー戦と決めていた。相手が分からないまま
+                    # 1 番目の技（ひっかく）をゴースに出し続け、のろい で リザードンが倒れた（2026-12-09 実機 タワー 6F）
+                    self.log(f"  野生が出た文（{e['species']}）。トレーナー戦ではなく野生として戦う")
+                    ctx.in_battle = "wild"
+                    self.text.encounter_id = self.text.battle_id
                 self.opp_conds = []
                 self.stages = {"me": {}, "opp": {}}
             elif t in ("trainer_no_run", "trainer_challenge") and ctx.in_battle == "wild":
