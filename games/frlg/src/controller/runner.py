@@ -63,6 +63,8 @@ RUN_EXACT = 8 / 59.7275 * 1000    # 走る（B を押しながら）ときの1�
 BIKE_EXACT = 6 / 59.7275 * 1000
 BIKE_MOUNT_MIN = 6                # これより短い区間では自転車に乗らない（乗るのに 1 秒ほどかかる）
 MAX_CHAIN = 40                     # 1回の予約で歩く最大マス数
+WARP_WAIT_MAX = 16                 # ワープの床に乗ってからマップが変わるまで待つ回数（0.15 秒ずつ、約 2.4 秒）
+WARP_ARRIVE_S = 0.35               # ワープで着いてから次の入力までの待ち
 DOOR_OPEN_DIFF = 12.0              # カードキーの扉: 押す前と後の正面の画面の差がこれ以上なら開いた
 HOLD_EARLY_MS = 60          # 長押しは n マス分よりこれだけ早く離す
 TURN_MS = 60                # 向きが違うとき、向き変更の分だけ長く押す（実機の値は未確認。足りなければ閉ループで補う）
@@ -249,6 +251,7 @@ class Runner:
         self.graph = map_graph(world)   # 位置推定で先に調べる隣のマップ
         self.blocked = set()            # 実際に進めなかったマス（同じマップにいる間だけ有効）
         self.chain_ok = True
+        self.op_items = set()          # 手順で拾った道具の flag（仮想ゲームでは記録のファイルに書かないので、ここで覚える）
         self.spin_grind = True          # 稼ぎはその場で向きを変えて野生を待つ（歩かない）
         self.spin_ms = 40               # 向きだけ変える短い押下（ms）
         self.spin_dir = None            # 旋回で最後に押した向き
@@ -2287,10 +2290,15 @@ class Runner:
                 return q
         return None
 
+    def _on_warp_tile(self, key):
+        """(map, x, y) が踏むと別のマップへ移るワープのマス（扉・階段・ワープの床）か"""
+        m = self.w.maps.get(key[0]) if hasattr(self.w.maps, "get") else None
+        return bool(m is not None and (key[1], key[2]) in m.warps)
+
     def wait_field(self, ctx: Ctx, prior=(), timeout_presses=200, expect=None, settle_s=0.0):
         """フィールドに戻り、立ち止まった位置が2回続けて同じになるまで、会話などを処理する。
         settle_s: フィールドがこの秒数続くまで待つ（イベント中は人が歩く間、会話枠が出ない時間がある）"""
-        last, unknown, since = None, 0, None
+        last, unknown, since, warp_wait = None, 0, None, 0
         ui_start = ctx.ui
         self._ctx = ctx
         clock = getattr(self.src, "clock", time.monotonic)
@@ -2324,6 +2332,9 @@ class Runner:
                     self.on_battle_end(ctx.in_battle, sorted(x for x in ctx.seen if x), opp)
                 if ctx.in_battle:
                     self._clear_volatile()          # 混乱・メロメロは戦闘が終わると治る
+                    # トレーナーに見つかると主人公はその人の方を向く。向きを覚えたままだと、次に調べる所へ向き直さずに
+                    # A を押してしまう（2026-12-09 シルフ 7F: 扉の前でしたっぱと戦ったあと、扉ではなくしたっぱに話しかけた）
+                    self.facing = None
                 ctx.last_ui, ctx.in_battle, ctx.mon, ctx.fled, ctx.avoid = None, None, None, False, False
                 ctx.catching, ctx.throws, ctx.weaken, ctx.switched, ctx.training = False, 0, 0, False, False
                 ctx.train_turns, ctx.switch_mt, ctx.wild_decided = 0, 0.0, None
@@ -2337,6 +2348,14 @@ class Runner:
                 key = (x.map_id, x.x, x.y)
                 # 予定の位置でマスに揃って止まっていれば、1回の確認で次へ進む（曲がり角で止まる時間を短くする）
                 fast = settle_s <= 0 and expect is not None and key == tuple(expect) and ctx.ui == ui_start and last is None
+                if (expect is not None and expect[0] != key[0] and self._on_warp_tile(key)
+                        and warp_wait < WARP_WAIT_MAX):
+                    # ワープの床に乗った直後は、画面が暗くなるまで少し間がある。その間に読んだ元のマップの位置で
+                    # 確定すると、次の入力がワープの先で効いて往復する（2026-12-09 シルフ 5F ⇄ 9F）。マップが変わるまで待つ
+                    warp_wait += 1
+                    last = None
+                    self.sleep(0.15)
+                    continue
                 if fast or (key == last and (settle_s <= 0 or clock() - since >= settle_s)):
                     if self.on_bike and (self.pos is None or key[0] != self.pos[0]) and not self._bike_map(key[0]):
                         self.on_bike = False
@@ -2770,7 +2789,8 @@ class Runner:
             self.press(d, ms=ms)
             ui0 = ctx.ui
             now = self.wait_field(ctx, prior=[expect[0]], expect=expect)
-            self.facing = d
+            # 途中で戦闘・会話が起きたら向きは分からない（トレーナーに見つかるとその人の方を向く）
+            self.facing = d if ctx.ui == ui0 else None
             if now == expect:
                 stuck = 0
                 self.surfing = bool(step.get("surf"))      # 水の上を進んだ・陸に上がった（surf_stop）・ワープした
@@ -2819,6 +2839,9 @@ class Runner:
                     stuck = 0
             if now[0] != before[0]:
                 self.blocked = {b for b in self.blocked if b[0] == now[0]}
+                # ワープで着いた直後は、画面が明るくなり終わるまで入力が効かない（シルフ 9F で着いてすぐの 1 歩が効かず、
+                # 「進めない」として長く押した入力がもう一度ワープの床に乗せた）
+                self.sleep(WARP_ARRIVE_S)
         raise Stop("歩数の上限")
 
     def _walk_chain(self, moves, ctx, stop_on_ui):
@@ -2874,7 +2897,7 @@ class Runner:
                 break
             self.sleep(0.03)
         now = self.wait_field(ctx, prior=[expect[0]], expect=expect)
-        self.facing = segs[-1][0] if now == expect else None
+        self.facing = segs[-1][0] if now == expect and ctx.ui == ui0 else None
         if now != expect:
             self._chain_miss = True
             self.log(f"  続けて歩いた結果 {now}（予定 {expect}）。その場から探し直す")
@@ -2891,6 +2914,7 @@ class Runner:
             self.bike_short = 0
         if now[0] != before[0]:
             self.blocked = {b for b in self.blocked if b[0] == now[0]}
+            self.sleep(WARP_ARRIVE_S)
         if stop_on_ui and ctx.ui > ui0:
             return "ui_stop"
         if ctx.ui > ui0 and not self.healing and self.needs_heal():
@@ -3253,6 +3277,19 @@ class Runner:
             self.force_fight = False
             self.static_catch = None
 
+    def _mark_op_item(self, op, gs):
+        """手順で拾った道具（ボール）を拾い済みに記録する。記録しないと、段階のあとの道具集めがもう一度取りに行く
+        （2026-12-09 シルフ: 手順で拾ったカードキーを道具集めで取りに戻り、5F と 9F のワープを往復した）"""
+        sc = op.get("script") or ""
+        if "_EventScript_Item" not in sc:
+            return
+        for p in pickups(op["map"]):
+            if p["script"] == sc:
+                self.op_items.add(p["key"])
+                if not self.dry_run:
+                    mark_collected(p["key"], {"item": p["item"], "map": op["map"], "xy": list(p["target"]), "by": "op"})
+                gs.flags.add(p["key"])
+
     @staticmethod
     def _is_card_door(op):
         """カードキーで開ける扉（シルフカンパニーの看板 SilphCo_*_EventScript_Door*）"""
@@ -3299,6 +3336,7 @@ class Runner:
                 self.sleep(0.8)
             else:
                 raise Stop(f"{op.get('script')} の扉が開かない")
+            self._mark_op_item(op, gs)
             if (op.get("script") or "").endswith("_Nurse"):
                 self._healed()
         elif kind == "step_on":
@@ -3503,7 +3541,7 @@ class Runner:
 
     def collect_items(self, map_id, gs):
         """そのマップの道具（落ちている・隠し・もらえる）を、取れるものから全部取る。取った道具の一覧を返す"""
-        done = load_collected()
+        done = set(load_collected()) | self.op_items
         got = []
         if self.pos is None:
             self.wait_field(Ctx(), prior=[map_id])
