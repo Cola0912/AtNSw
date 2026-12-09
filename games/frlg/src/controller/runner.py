@@ -3276,6 +3276,10 @@ class Runner:
         2026-12-09 実機: オニスズメが自分で戦うたびに HP が減り、1〜2 戦ごとにハナダへ回復しに戻っていた"""
         if not self.balancing or self.status_bad:
             return False
+        if getattr(self, "ace_train", False):
+            # 任意コード実行の準備で育てるときは、育てるポケモンに経験値をまるごと渡したいので、HP が減ったら回復しに行く
+            # （2026-12-10 実機: HP の減ったバリヤードの代わりにリザードンが毎回戦い、経験値が半分になっていた）
+            return False
         party = load_party()
         if not party:
             return False
