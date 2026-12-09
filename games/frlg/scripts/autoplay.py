@@ -193,6 +193,7 @@ def setup_catching(runner, a, log):
         if not party_:
             return
         ace = max(m_["level"] for m_ in party_)
+        ready_check(boss, party_, gs)
         need = ace + (LEVEL_MARGIN_LEADER if any(k_ in boss[0] for k_ in ("LEADER", "CHAMPION", "BOSS")) else LEVEL_MARGIN_RIVAL)
         mine = lambda: max((p_.get("level") or 0) for p_ in load_party())  # noqa: E731
         if mine() >= need:
@@ -219,6 +220,104 @@ def setup_catching(runner, a, log):
         runner.heal(gs)
 
     runner.level_hook = level_hook
+
+    READY_WIN = 0.9          # 相手のどのポケモンにも、手持ちのだれかがこの確率以上で勝てれば挑む
+
+    def best_answers(party_, boss_party, lv_over=None):
+        """相手のポケモンごとに、手持ち（図鑑のためだけのポケモンは除く）でいちばん勝ちやすい (勝つ確率, 種類)。
+        lv_over={uid: レベル} でレベルを置き換えて見積もる（HP は満タン、技の PP は満タンとみなす）"""
+        from battle.brain import matchup
+        out = []
+        for o in boss_party:
+            ivs_ = {k: o.get("iv", 0) for k in ("HP", "Attack", "Defense", "Speed", "SpAttack", "SpDefense")}
+            best_ = (0.0, None)
+            for p_ in party_:
+                if p_.get("role") == "dex":
+                    continue
+                q = dict(p_)
+                if lv_over and uid_of(p_) in lv_over:
+                    q["level"] = lv_over[uid_of(p_)]
+                try:
+                    m = matchup(q, o["species"], runner.pos[0] if runner.pos else None, opp_level=o["level"],
+                                opp_moves=o.get("moves"), opp_ivs=ivs_)
+                except Exception:
+                    continue
+                if m and m["p_win"] > best_[0]:
+                    best_ = (m["p_win"], p_["species"])
+            out.append((o["species"], o["level"]) + best_)
+        return out
+
+    def ready_check(boss, boss_party, gs):
+        """2026-12-09 カスミのスターミー Lv21 に、リザード Lv29 は 0.59（最高レベルの目安 Lv24 は越えていた）。
+        撃ち合いの見込み（battle.brain.matchup）で、相手のどのポケモンにもだれかが READY_WIN 以上で勝てるかを見る。
+        足りなければ、いちばん少ないレベル上げで足りるようになるポケモンを先頭にして育てる"""
+        party_ = load_party()
+        now = best_answers(party_, boss_party)
+        weak_ = [r for r in now if r[2] < READY_WIN]
+        log(f"  {boss[0]} への見込み: " + "、".join(f"{s[8:]} Lv{l} → {b[8:] if b else 'なし'} {p:.2f}" for s, l, p, b in now))
+        if not weak_:
+            return
+        plan_ = None
+        for k, p_ in enumerate(party_):
+            if p_.get("role") == "dex":
+                continue
+            for add in range(1, 9):
+                lv_ = (p_.get("level") or 1) + add
+                if all(r[2] >= READY_WIN for r in best_answers(party_, boss_party, {uid_of(p_): lv_})):
+                    if plan_ is None or add < plan_[0]:
+                        plan_ = (add, k, lv_)
+                    break
+        if plan_ is None:
+            raise Stop(f"{boss[0]} に勝てる見込みが足りない（{weak_}）。Lv+8 まで育てても足りる手持ちがいない")
+        add, k, lv_ = plan_
+        add, lv_ = add + 1, lv_ + 1      # 個体値・能力の見積もりの誤差の分（実機のリザードの攻撃は見積もりより低かった）
+        sp_ = party_[k]["species"]
+        gmap = grind_map(boss[0], runner.pos[0] if runner.pos else None)
+        log(f"  {boss[0]} の前に {sp_} を Lv{lv_} まで育てる（あと {add}。{gmap}）")
+        if not a.real or gmap is None:
+            return
+        train_member(k, lv_, gmap, gs)
+
+    def train_member(k, goal, gmap, gs):
+        """手持ちの k 番目を先頭にして、gmap の草むらで goal まで育てる。終わったらメインを先頭に戻して回復する"""
+        from party_tool import PartyTool, Stop as PartyStop
+        from controller.runner import Ctx
+
+        def to_front(i):
+            if i == 0:
+                return
+            tool = PartyTool(src, pad, log=log)
+            try:
+                tool.swap(0, i)
+            except PartyStop as e:
+                raise Stop(f"手持ちの並べ替えができない: {e}")
+            finally:
+                tool.close_party()
+                runner.wait_field(Ctx(), prior=[runner.pos[0]] if runner.pos else [], expect=runner.pos)
+            pl = load_party()
+            pl[0], pl[i] = pl[i], pl[0]
+            save_party(pl)
+        pl = load_party()
+        uid_t = uid_of(pl[k])
+        others = [j for j, p_ in enumerate(pl) if j != k and p_.get("role") != "dex"] or [j for j in range(len(pl)) if j != k]
+        strong = pl[max(others, key=lambda j: pl[j].get("level") or 0)]["species"]
+        old_main, old_trainees = runner.main_species, set(runner.trainees)
+        to_front(k)
+        runner.main_species, runner.trainees, runner.balancing = strong, {load_party()[0]["species"]}, load_party()[0]["species"]
+        runner.leveling = True
+        try:
+            runner.grind(gmap, gs, lambda: next((p_.get("level") or 0 for p_ in load_party() if uid_of(p_) == uid_t), 0) >= goal,
+                         max_battles=300)
+        finally:
+            runner.leveling = False
+            runner.balancing = None
+            runner.main_species, runner.trainees = old_main, old_trainees
+            pl = load_party()
+            mi = next((j for j, p_ in enumerate(pl) if p_.get("role") == "main"), None)
+            if mi not in (None, 0):
+                to_front(mi)
+        log(f"  育て終わり: {[(p_['species'], p_.get('level')) for p_ in load_party() if uid_of(p_) == uid_t]}。回復する")
+        runner.heal(gs)
     # 覚えない技（ユーザーの指示。data/run_settings.json の decline_moves、例 ちょうおんぱ）
     try:
         rs_ = json.loads((DATA / "run_settings.json").read_text(encoding="utf-8"))
