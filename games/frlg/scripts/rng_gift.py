@@ -67,9 +67,10 @@ TARGETS = {
                  "steps": [_a(1300), _a(1300), _a(1300), _a(W), _a(3800), ("MASH_B", 2000)], "fixed_ms": 8700,
                  "script": "Route4_PokemonCenter_1F_EventScript_MagikarpSalesman",
                  "stand": ("MAP_ROUTE4_POKEMON_CENTER_1F", 2, 3, "LEFT")},
-    # イーブイ（タマムシマンションの屋上の部屋のボール）: 進化先がまだ決まっていないので性格は決めない（使う前にユーザーに聞く）
+    # イーブイ（タマムシマンションの屋上の部屋のボール）: 2026-12-09 ユーザー「サンダース」に進化させる。
+    # サンダースは特殊で速い → おくびょう（素早さ↑攻撃↓）・ひかえめ（特攻↑攻撃↓）
     "eevee": {"kind": "gift", "species": "SPECIES_EEVEE", "gender_ratio": 31, "level": 25,
-              "natures": None, "min_ivs": (0,) * 6,
+              "natures": ["おくびょう", "ひかえめ"], "min_ivs": (0, 0, 0, 15, 0, 15),
               "steps": [(None, 0, W), _a(3800), ("MASH_B", 2000)], "fixed_ms": 4000,
               "script": "CeladonCity_Condominiums_RoofRoom_EventScript_EeveeBall", "stand": None},
     # エビワラー・サワムラー（ヤマブキの格闘道場）: 物理 → いじっぱり（エビワラーは ゆうかん、サワムラーは ようき も）
