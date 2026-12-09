@@ -935,8 +935,10 @@ class Runner:
             self.press(self._battle_key(ctx))
         elif kind == "black":
             self.sleep(0.2)
-        elif ctx.in_battle and ctx.forget_slot is not None:
-            # 技の画面（つよさをみる の技のページ。カーソルは 1 番目）: 画面が落ち着くのを待ってから、忘れる技へ下げて A
+        elif ctx.forget_slot is not None:
+            # 技の画面（つよさをみる の技のページ。カーソルは 1 番目）: 画面が落ち着くのを待ってから、忘れる技へ下げて A。
+            # 相手を倒したあとのレベルアップでは戦闘が終わったとみなしている（in_battle が None）ので、戦闘中かどうかは見ない
+            # （2026-12-09 ニドリーノの どくばり: 技の画面を判定できずに止まった）
             ctx.forget_wait += 1
             if ctx.forget_wait < 4:
                 self.sleep(0.4)
@@ -2092,6 +2094,10 @@ class Runner:
                         continue
                 if unknown > 120:
                     raise Stop("戦闘中に判定できない画面が続く")
+                self.handle_ui(kind, x, ctx)
+                continue
+            if kind == "unknown" and ctx.forget_slot is not None:
+                # 技を忘れる画面（戦闘が終わったとみなしたあとのレベルアップ）。handle_ui が忘れる技を選ぶ
                 self.handle_ui(kind, x, ctx)
                 continue
             if kind == "unknown":
