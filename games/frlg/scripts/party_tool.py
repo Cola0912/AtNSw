@@ -317,7 +317,19 @@ def reconcile(party, screen):
             tr = [(j, r) for j, r in left if r.get("ot") and (lv is None or abs((r.get("level") or 0) - lv) <= 3)
                   and (gd is None or r.get("gender") in (None, gd))]
             if len(tr) > 1:
-                tr = [t for t in tr if t[0] == i] or tr[:0]      # 交換のポケモンが何匹も合うときは、同じ並びのものだけ
+                # 交換のポケモンが何匹も合うときは、同じ並びのもの。無ければレベルがいちばん近いもの（2 匹が同じ近さなら決めない）
+                # （2026-12-10 実機: 並べ替えのあと先頭のカモネギ Lv22 を ハッサム と読み、カモネギ Lv22・バリヤード Lv24 の
+                # どちらとも決められず、記録に無いハッサムを足してカモネギを消した）
+                same = [t for t in tr if t[0] == i]
+                if same:
+                    tr = same
+                elif lv is not None:
+                    tr.sort(key=lambda t: ((t[1].get("level") or 0) > lv, abs((t[1].get("level") or 0) - lv)))
+                    d0 = abs((tr[0][1].get("level") or 0) - lv)
+                    d1 = abs((tr[1][1].get("level") or 0) - lv)
+                    tr = tr[:1] if d0 < d1 else []
+                else:
+                    tr = []
             if tr:
                 notes.append(f"{i + 1}番目: 名前の読み {s.get('name')!r}（{sp}）は交換の {tr[0][1]['species']} のニックネームとみなす")
                 sp = tr[0][1]["species"]
