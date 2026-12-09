@@ -186,25 +186,24 @@ def _tag_px(gba, rect, pad=0):
 def double_field(gba):
     """ダブルバトルの場。ダブルでなければ None。
     戻り値 {"opp": {"L": {"present", "hp"}, "R": {...}}, "me": {"L": {...}, "R": {...}}}。
-    倒れて控えがいない側は枠が消える（present False）。自分の枠は行動を選ぶあいだ上下に揺れるので、札は上下 2 画素まで探す"""
+    倒れて控えがいない側は枠が消える（present False）。枠があるかは「HP」の札か、HP バーの色で見る
+    （状態異常のあいだは札が「ねむり」などの印に替わる。2026-12-10 実機: 相手が 2 匹とも眠り、札で探して枠が無いと読んで止まった）。
+    自分の枠は行動を選ぶあいだ上下に揺れるので、上下 2 画素まで探す。
+    ダブルと決めるのは、相手・自分ともダブルの位置に枠があり、1 匹どうしの HP バーの位置に色が無いとき
+    （手元の戦闘コマンドの画像 213 枚で、ダブルの戦闘以外に当たらないことを確かめた）"""
     if gba is None:
         return None
     out = {"opp": {}, "me": {}}
-    for side, table, base_bar, base_tag, pad in (("opp", DOUBLE_OPP, OPP_HP_BAR, SINGLE_TAG["opp"], 1),
-                                                 ("me", DOUBLE_ME, HP_BAR, SINGLE_TAG["me"], 2)):
+    for side, table, base_bar, base_tag in (("opp", DOUBLE_OPP, OPP_HP_BAR, SINGLE_TAG["opp"]),
+                                            ("me", DOUBLE_ME, HP_BAR, SINGLE_TAG["me"])):
         for pos, d in table.items():
-            tag = _shift(base_tag, d)
-            present = _tag_px(gba, tag, pad) >= 12
-            hp = None
-            if present:
-                # 揺れに備えて、上下 2 画素の範囲で色のついた列がいちばん多い位置を使う
-                hp = max(hp_fraction(gba, _shift(base_bar, (d[0], d[1] + k))) or 0.0 for k in range(-pad, pad + 1))
-            out[side][pos] = {"present": present, "hp": hp}
-    single_opp = _tag_px(gba, SINGLE_TAG["opp"], 1) >= 12
-    single_me = _tag_px(gba, SINGLE_TAG["me"], 0) >= 12
+            hp = max(hp_fraction(gba, _shift(base_bar, (d[0], d[1] + k))) or 0.0 for k in range(-2, 3))
+            present = _tag_px(gba, _shift(base_tag, d), 2) >= 12 or hp > 0.03
+            out[side][pos] = {"present": present, "hp": hp if present else None}
+    single_opp = (hp_fraction(gba, OPP_HP_BAR) or 0.0) >= 0.05 or _tag_px(gba, SINGLE_TAG["opp"], 0) >= 12
+    single_me = (hp_fraction(gba, HP_BAR) or 0.0) >= 0.1 or _tag_px(gba, SINGLE_TAG["me"], 0) >= 12
     any_opp = any(v["present"] for v in out["opp"].values())
     any_me = any(v["present"] for v in out["me"].values())
-    # 自分・相手とも少なくとも 1 つの枠がダブルの位置にあり、1 匹どうしの位置には無い（フィールドの橙色を枠と取り違えないように両方を見る）
     if any_opp and any_me and not single_opp and not single_me:
         return out
     return None

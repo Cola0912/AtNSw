@@ -36,6 +36,10 @@ LOG = DATA / "research" / "mail_glitch.json"
 NEED = [("SPECIES_BUTTERFREE", "ITEM_SITRUS_BERRY"), ("SPECIES_FARFETCHD", None), ("SPECIES_MR_MIME", "ITEM_RETRO_MAIL")]
 
 
+class _Done(Exception):
+    pass
+
+
 def check_party():
     p = load_party()
     bad = []
@@ -98,13 +102,15 @@ def main(argv=None):
     ap.add_argument("--state", required=True)
     ap.add_argument("--proc", default="procedure_own.json")
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--resume", action="store_true", help="戦闘の途中（コマンドを選ぶ画面）から続ける。レポートは書かない")
+    ap.add_argument("--slept", default="", help="--resume のとき、もう眠らせた相手の位置（L,R）")
     ap.add_argument("--real", action="store_true")
     ap.add_argument("--allow-real", action="store_true")
     ap.add_argument("--cam", type=int, default=int(os.environ.get("AUTONSW_CAM", 3)))
     a = ap.parse_args(argv)
     if not (a.real and a.allow_real):
         sys.exit("実機専用（--real --allow-real）")
-    bad = check_party()
+    bad = [] if a.resume else check_party()
     if bad:
         sys.exit("手持ちの並び・持ち物が違う: " + " / ".join(bad))
 
@@ -118,8 +124,17 @@ def main(argv=None):
     r = Runner(World(), pad, src, Localizer(), ScreenClassifier(), log=log, dry_run=False)
     r.pos = SPOT
     script = MailGlitchBattle(log)
-    rec = {"t": datetime.datetime.now().isoformat(timespec="seconds"), "trainer": TRAINER, "saved": not a.no_save}
+    rec = {"t": datetime.datetime.now().isoformat(timespec="seconds"), "trainer": TRAINER,
+           "saved": not (a.no_save or a.resume), "resume": a.resume}
+    script.slept = {x for x in a.slept.split(",") if x}
     try:
+        if a.resume:
+            r.double_script = script
+            r.trainer_hint = TRAINER
+            r.evolve_ok = False
+            ctx = Ctx(battle="trainer")
+            r.wait_field(ctx, prior=[SPOT[0]], settle_s=1.0)
+            raise _Done()
         r.wait_field(Ctx(), prior=[SPOT[0]])
         if tuple(r.pos) != SPOT:
             log(f"  {SPOT} に立っていない（{r.pos}）。歩いて行く")
@@ -135,6 +150,14 @@ def main(argv=None):
         log("  上へ 1 歩（双子の視線に入る）")
         r.press("UP", ms=160)
         r.wait_field(ctx, prior=[SPOT[0]], settle_s=1.0)
+        rec["result"] = script.result
+        rec["phase"] = script.phase
+        rec["end_pos"] = list(r.pos) if r.pos else None
+        if r.pos and r.pos[0] == SPOT[0]:
+            add_defeated_extra(TRAINER)
+            rec["won"] = True
+        log(f"メールバグの戦闘が終わった: {script.result}（段階 {script.phase}、位置 {r.pos}）")
+    except _Done:
         rec["result"] = script.result
         rec["phase"] = script.phase
         rec["end_pos"] = list(r.pos) if r.pos else None

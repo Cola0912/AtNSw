@@ -38,6 +38,24 @@ def field_order(r, ctx):
     return order
 
 
+def menu_name(r, frame=None):
+    """いま画面に出ている「〜は どうする?」の〜（手持ちの uid）。読めなければ None。
+    文の見張りは同じ文が続くと新しい文として確定しないので（2026-12-10 入れ替えが効かず同じ「バタフリーは どうする?」に戻ったのを
+    読めないとして右とみなし、バタフリーで右の技を選んだ）、画面をじかに読む"""
+    from recognition import ocr, text_events
+    try:
+        f = frame if frame is not None else r.src.frame()
+        txt, conf = ocr.read_text(f, "battle_menu")[:2]
+    except Exception:
+        return None
+    if conf < 0.8:
+        return None
+    for e in text_events.parse(txt):
+        if e.get("type") == "what_do" and e.get("species"):
+            return r._resolve(e["species"])
+    return None
+
+
 def _who(r, ctx, fld, order):
     """いま行動を選んでいる自分のポケモンの位置（"L"/"R"）。新しい「〜は どうする?」の文が来るまで待つ。
     戻り値 None は「まだ待つ」"""
@@ -50,7 +68,17 @@ def _who(r, ctx, fld, order):
         ctx.d_wait += 1
         return None
     ctx.d_wait = 0
-    # 文が読めない: 選んだ順で決める（左を選んだ直後なら右。それ以外は左。いない側は飛ばす）
+    from controller.runner import Stop
+    who = None if r.dry_run else menu_name(r)
+    if who is not None:
+        if who in order[:2]:
+            pos = "L" if order.index(who) == 0 else "R"
+            r.log(f"  ダブル: 画面の「{who} は どうする?」から {pos} の番")
+            return pos
+        raise Stop(f"ダブル: 「{who} は どうする?」だが、場にいるはずの 2 匹（{order[:2]}）に入っていない（入れ替えが効いていない?）。止まる")
+    if not r.dry_run:
+        raise Stop("ダブル: 「〜は どうする?」の文が読めず、どちらの番か分からない。止まる")
+    # 試しの動き（画面なし）: 選んだ順で決める（左を選んだ直後なら右。それ以外は左。いない側は飛ばす）
     if ctx.d_last_pos == "L" and time.monotonic() - ctx.d_last_t < 8 and me["R"]["present"]:
         pos = "R"
     else:
@@ -257,6 +285,20 @@ def do_switch(r, ctx, pos, k, order, why=""):
         ctx.d_last_t = time.monotonic()
         r.press("A")
         r.sleep(1.0)
+        # 入れ替えが効いたか: 手持ち画面が閉じ、同じポケモンの「どうする?」に戻っていないこと
+        # （2026-12-10 実機で、いれかえる を押したのに同じ「バタフリーは どうする?」に戻り、入れ替えたつもりで進んだ）
+        old = order[0 if pos == "L" else 1]
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 4.0:
+            f = r.src.frame()
+            if menus.party_screen(ocr.sample_gba(f, off=(0, 0))):
+                time.sleep(0.2)
+                continue
+            if menu_name(r, f) == old:
+                raise Stop(f"ダブル: いれかえる を押したが、また「{old} は どうする?」に戻った（入れ替えが効いていない）。止まる")
+            break
+        else:
+            raise Stop("ダブル: いれかえる を押したあと、手持ち画面が閉じない。止まる")
     ctx.d_last_t = ctx.d_last_t if not r.dry_run else time.monotonic()
     i = 0 if pos == "L" else 1
     o = list(order)
