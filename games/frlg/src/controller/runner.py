@@ -2605,7 +2605,11 @@ class Runner:
             step = moves[n - 1]
             expect = (step["map_id"], step["x"], step["y"])
             before = tuple(self.pos)
-            if n == 1:
+            if n == 1 and self.on_bike:
+                # 自転車は止まっていても向きを変えずにすぐ進み、1 マス 6 フレーム（約 100ms）。160ms 押すと 2 マス進んで
+                # 行き過ぎ、前後を往復し続けた（2026-12-09 実機 9ばんどうろ）。1 マスより短く押す
+                ms = 50
+            elif n == 1:
                 ms = 80 if self.facing == d else 160     # 向きが違うときは長めに押す（向き変更＋1歩）
             else:
                 # n マス分より少し短く押す（離した時点で歩き始めた1マスは最後まで進むので、行き過ぎない）
@@ -2620,6 +2624,15 @@ class Runner:
             elif now != before:
                 stuck = 0
                 self.log(f"  予定 {expect} と違う位置 {now}。その場から探し直す")
+                hist_ = getattr(self, "_miss_hist", [])[-3:] + [(expect, now)]
+                self._miss_hist = hist_
+                if self.on_bike and len(hist_) >= 3 and hist_[-1] == hist_[-3]:
+                    # 同じ所を行き過ぎて往復している: 自転車を降りて歩く
+                    self.log("  自転車で行き過ぎて往復している。降りて歩く")
+                    self.press("MINUS")
+                    self.sleep(0.6)
+                    self.on_bike = False
+                    self.no_bike_maps.add(now[0])
             elif ctx.ui > ui0:
                 stuck = 0          # 動かなかったが、会話・イベントが起きた（看板など）
             if stop_on_ui and ctx.ui > ui0:
