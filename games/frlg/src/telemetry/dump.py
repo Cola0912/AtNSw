@@ -101,11 +101,15 @@ def save_stop_dump(reason, frame=None, gba=None, last_msg=None, telemetry=None, 
 
 
 def runner_state(r):
+    """停止時に残す Runner の内部状態。属性が無くても（古い Runner・試験用の偽物）落ちない"""
     ctx = getattr(r, "_ctx", None)
-    out = {"pos": r.pos, "facing": r.facing, "dry_run": r.dry_run, "last_hp": r.last_hp, "healing": r.healing,
-           "balls": r.balls, "member_hp": r.member_hp, "pp": r.pp, "status_bad": r.status_bad,
-           "main_species": r.main_species, "cancel_evolution": sorted(r.cancel_evolution),
-           "trace_tail": r.trace[-60:]}
+    keys = ("pos", "facing", "dry_run", "last_hp", "healing", "balls", "member_hp", "pp", "status_bad",
+            "main_species", "surfing", "riding", "flash_on", "static_catch", "cur_op", "last_plan")
+    out = {k: getattr(r, k, None) for k in keys}
+    out["cancel_evolution"] = sorted(getattr(r, "cancel_evolution", None) or [])
+    out["blocked"] = sorted(map(list, getattr(r, "blocked", None) or []))[:40]
+    out["trace_tail"] = list(getattr(r, "trace", None) or [])[-60:]
+    out["wild_tail"] = list(getattr(r, "wild_log", None) or [])[-10:]
     if ctx is not None:
         out["ctx"] = {k: (sorted(v) if isinstance(v, set) else v) for k, v in vars(ctx).items()
                       if k not in ("log",) and _small(v)}
@@ -113,7 +117,76 @@ def runner_state(r):
         out["recent_text"] = r.text.recent(20)
     except Exception:
         pass
+    saf = getattr(r, "safety", None)
+    if saf is not None:
+        out["safety_refusals"] = list(getattr(saf, "refusals", None) or [])[-20:]
     return out
+
+
+def dump_stop(runner, reason, log=print, pad=None, src=None, extra=None):
+    """停止したときの共通の処理（autoplay・ev_train）: 画面・認識・入力・内部状態・経路・戦闘の判断・安全監視・
+    M5Stack の状態を logs/stops/<時刻>/ に残し、引き継ぎの文（handoff.md）を書き、デバッグ表示に停止を送る。
+    ここで失敗しても停止の処理は続ける。保存先（Path）か None を返す"""
+    try:
+        tm = getattr(runner, "tm", None)
+        last = tm.recent[-1] if tm is not None and tm.recent else None
+        frame = getattr(tm, "last_frame", None) if tm is not None else None
+        if frame is None and src is not None and not getattr(runner, "dry_run", True):
+            try:
+                frame = src.frame()            # テレメトリーを切っていても、止まった画面は残す
+            except Exception:
+                frame = None
+        ex = dict(extra or {})
+        if pad is not None and hasattr(pad, "status"):
+            try:
+                ex["m5stack"] = pad.status(query=not getattr(runner, "dry_run", True))
+            except Exception as e:
+                ex["m5stack"] = {"error": repr(e)[:160]}
+        if tm is not None:
+            ex["battle_decisions"] = list(getattr(tm, "battles", None) or [])
+        d = save_stop_dump(reason, frame=frame, gba=getattr(runner, "last_gba", None), last_msg=last,
+                           telemetry=tm, runner=runner, extra=ex)
+        try:
+            (d / "handoff.md").write_text(handoff_text(d), encoding="utf-8")
+        except Exception as e:
+            log(f"引き継ぎの文を書けない: {e!r}")
+        log(f"停止時の情報: {d}")
+        if tm is not None:
+            tm.stopped(reason, d)
+        return d
+    except Exception as e:
+        log(f"停止時の情報の保存で例外: {e!r}")
+        return None
+
+
+def handoff_text(d):
+    """停止時の保存（info.json）から、復旧を頼むときの引き継ぎの文（Markdown）を作る。中身はゲームの記録なので公開しない"""
+    info = json.loads((Path(d) / "info.json").read_text(encoding="utf-8"))
+    r = info.get("runner") or {}
+    lf = info.get("last_frame") or {}
+    lines = [f"# 停止の引き継ぎ（{info.get('t')}）", "",
+             f"- 停止理由: {info.get('reason')}",
+             f"- 位置: {r.get('pos')}（向き {r.get('facing')}、なみのり {r.get('surfing')}、自転車 {r.get('riding')}）",
+             f"- 画面の種類: {lf.get('screen')}（一致度 {lf.get('screen_scores')}）",
+             f"- いまの手順: {r.get('cur_op')}",
+             f"- HP: 最後に読んだ {r.get('last_hp')}、手持ち {r.get('member_hp')}、状態異常 {r.get('status_bad')}",
+             f"- ボール（記録）: {r.get('balls')}",
+             f"- M5Stack: {info.get('m5stack')}"]
+    lp = r.get("last_plan") or {}
+    if lp:
+        lines.append(f"- 最後の経路探索: {lp.get('from')} → {lp.get('goal')} 見つかった {lp.get('found')} "
+                     f"{lp.get('n_steps')} 歩 理由 {lp.get('reason')}")
+    if r.get("safety_refusals"):
+        lines.append(f"- 安全監視の拒否（最近）: {r['safety_refusals'][-3:]}")
+    lines += ["", "## 最近の画面の文"] + [f"- {t}" for t in (r.get("recent_text") or [])[-12:]]
+    lines += ["", "## 最近の入力（30 秒）"] + [f"- {i.get('button')} {i.get('ms')}ms {i.get('kind')}"
+                                              for i in (info.get("inputs_30s") or [])[-20:]]
+    lines += ["", "## 最近のログ"] + [f"- {x}" for x in (info.get("recent_logs") or [])[-20:]]
+    lines += ["", "## 調べ方",
+              f"- 認識のやり直し（実機なし）: `python scripts/replay_dump.py {Path(d).name}`",
+              "- 再開: デバッグ表示の再開ボタン、または `logs/last_run.json` の指定で `scripts/autoplay.py` を起動し直す",
+              f"- エラー: {info.get('errors')}"]
+    return "\n".join(lines) + "\n"
 
 
 def _small(v):

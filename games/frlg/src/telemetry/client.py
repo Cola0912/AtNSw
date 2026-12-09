@@ -59,6 +59,7 @@ class Telemetry:
         self.inputs = deque(maxlen=2000)          # (時刻, ボタン, ms, 種類) 直近 30 秒を停止時に保存する
         self.recent = deque(maxlen=30)            # 最近の frame メッセージ（停止時に保存）
         self.logs = deque(maxlen=200)
+        self.battles = deque(maxlen=12)           # 最近の戦闘の判断（停止時に保存）
         self.state = {"system": "RUNNING", "mode": mode}   # 送る状態のうち、たまにしか変わらないもの
         self.last_frame = None                    # 最後の撮影画像（停止時の保存用。コピーはしない）
         self.last_gba = None
@@ -211,7 +212,9 @@ class Telemetry:
         return {"n": len(v), "last": self.latency[-1], "median": v[len(v) // 2], "min": v[0], "max": v[-1]}
 
     def battle(self, **data):
-        self._send({"type": "battle", "t": time.time(), **data})
+        msg = {"type": "battle", "t": time.time(), **data}
+        self.battles.append(msg)
+        self._send(msg)
 
     def stopped(self, reason, dump_dir=None):
         self.state["system"] = "STOPPED"

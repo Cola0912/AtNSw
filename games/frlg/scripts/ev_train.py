@@ -578,16 +578,9 @@ def main(argv=None):
 
 
 def _dump_stop(runner, reason, log):
-    """停止時の画像・候補・入力・内部状態を logs/stops/ に残し、デバッグ表示にも停止理由を送る"""
-    try:
-        from telemetry.dump import save_stop_dump
-        tm = runner.tm
-        last = tm.recent[-1] if tm.recent else None
-        d = save_stop_dump(reason, frame=tm.last_frame, gba=runner.last_gba, last_msg=last, telemetry=tm, runner=runner)
-        log(f"停止時の情報: {d}")
-        tm.stopped(reason, d)
-    except Exception as e:
-        log(f"停止時の情報の保存で例外: {e!r}")
+    """停止時の画像・候補・入力・内部状態を logs/stops/ に残し、デバッグ表示にも停止理由を送る（telemetry/dump.dump_stop）"""
+    from telemetry.dump import dump_stop
+    dump_stop(runner, reason, log, pad=getattr(runner, "pad", None), src=getattr(runner, "src", None))
 
 
 if __name__ == "__main__":

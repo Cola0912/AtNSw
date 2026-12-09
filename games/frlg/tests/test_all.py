@@ -2138,3 +2138,104 @@ class TestMovePlan(unittest.TestCase):
         me = {"species": "SPECIES_NIDORINO", "level": 22, "moves": ["MOVE_CUT", "MOVE_PECK", "MOVE_POISON_STING", "MOVE_DOUBLE_KICK"]}
         k = choose_forget_plan(me, "MOVE_HORN_ATTACK", trainers=upcoming())
         self.assertNotEqual(k, 0)
+
+
+class TestBallConfirm(unittest.TestCase):
+    """ボールを投げる前に、選んでいる行の名前と数を画面で確かめる（2026-12-10。マスターボールの誤使用を防ぐ）"""
+
+    def test_choice(self):
+        from recognition.bag import ball_choice
+        rows = [("マスターボール", 1), ("モンスターボール", 7), ("とじる", None)] + [("", None)] * 3
+        self.assertEqual(ball_choice({"rows": rows, "cursor": 0}, 7), ("move", "DOWN", 1))   # 先頭がマスターボール
+        self.assertEqual(ball_choice({"rows": rows, "cursor": 1}, 7), ("ok", "モンスターボール", 7))
+        self.assertEqual(ball_choice({"rows": rows, "cursor": 1}, 5)[0], "ok")                # 数の違いは呼ぶ側で読み直す
+        only_master = [("マスターボール", 1), ("とじる", None)] + [("", None)] * 4
+        self.assertEqual(ball_choice({"rows": only_master, "cursor": 0}, 0)[0], "stop")
+        self.assertEqual(ball_choice(None, 3)[0], "stop")
+        self.assertEqual(ball_choice({"rows": [("モンスターボール", None)] + [("", None)] * 5, "cursor": 0}, 3)[0], "stop")
+        self.assertEqual(ball_choice({"rows": [("モンスターボール??", 2)] + [("", None)] * 5, "cursor": 0}, 2),
+                         ("ok", "モンスターボール", 2))
+
+    def _runner(self, screens):
+        import controller.runner as R
+        r = R.Runner.__new__(R.Runner)
+        r.presses, r.logs = [], []
+        r.press = lambda b, **k: r.presses.append(b)
+        r.sleep = lambda t: None
+        r.log = r.logs.append
+        r.dry_run = False
+        r.balls = 7
+        it = iter(screens)
+        cur = {"s": None}
+
+        def fake_read(_g):
+            cur["s"] = next(it, cur["s"])
+            return cur["s"]
+        from recognition import bag
+        orig = (bag.bag_screen, bag.bag_any, bag.item_menu)
+        bag.bag_screen, bag.bag_any, bag.item_menu = fake_read, (lambda g: False), (lambda g: None)
+        self.addCleanup(lambda: setattr(bag, "bag_screen", orig[0]) or setattr(bag, "bag_any", orig[1])
+                        or setattr(bag, "item_menu", orig[2]))
+
+        class Src:
+            def frame(self):
+                return np.zeros((1080, 1920, 3), np.uint8)
+        r.src = Src()
+        return r, R
+
+    def test_moves_off_master_ball(self):
+        rows = [("マスターボール", 1), ("モンスターボール", 7)] + [("", None)] * 4
+        r, R = self._runner([{"rows": rows, "cursor": 0}, {"rows": rows, "cursor": 1}])
+        self.assertEqual(r._confirm_ball(), "モンスターボール")
+        self.assertEqual(r.presses, ["DOWN"])
+
+    def test_count_mismatch_follows_screen(self):
+        rows = [("モンスターボール", 4)] + [("", None)] * 5
+        r, R = self._runner([{"rows": rows, "cursor": 0}] * 5)
+        r._confirm_ball()
+        self.assertEqual(r.balls, 4)          # 3 回読んで同じなら画面の数に合わせる
+
+    def test_unreadable_stops(self):
+        r, R = self._runner([None] * 200)
+        with self.assertRaises(R.Stop):
+            r._confirm_ball()
+
+
+class TestStopDump(unittest.TestCase):
+    """停止時の保存の共通処理（telemetry/dump.dump_stop）: autoplay からも使う（2026-12-10）"""
+
+    def test_dump_and_handoff(self):
+        import tempfile
+        from telemetry import dump
+        from telemetry.client import NullTelemetry
+        tmp = Path(tempfile.mkdtemp())
+        orig = dump.STOPS
+        dump.STOPS = tmp
+        self.addCleanup(lambda: setattr(dump, "STOPS", orig))
+
+        class Text:
+            def recent(self, n):
+                return ["やせいの ポッポが とびだしてきた!"]
+
+        class R:
+            pass
+        r = R()
+        r.tm, r.dry_run, r.last_gba = NullTelemetry(), True, np.zeros((160, 240, 3), np.uint8)
+        r.pos, r.facing, r.balls, r.text = ("MAP_ROUTE1", 5, 6), "DOWN", 3, Text()
+        r.cur_op = {"op": "talk", "map": "MAP_ROUTE1"}
+        r.last_plan = {"from": ["MAP_ROUTE1", 5, 6], "goal": ["MAP_ROUTE1", 5, 9], "found": True, "n_steps": 3}
+        r.tm.battle(choice="MOVE_EMBER")
+
+        class Pad:
+            def status(self, query=False):
+                return {"port": "DRY", "query": query}
+        d = dump.dump_stop(r, "試験の停止", log=lambda m: None, pad=Pad())
+        self.assertIsNotNone(d)
+        info = json.loads((d / "info.json").read_text(encoding="utf-8"))
+        self.assertEqual(info["reason"], "試験の停止")
+        self.assertEqual(info["runner"]["cur_op"]["op"], "talk")
+        self.assertEqual(info["m5stack"]["query"], False)
+        self.assertEqual(info["battle_decisions"][0]["choice"], "MOVE_EMBER")
+        h = (d / "handoff.md").read_text(encoding="utf-8")
+        self.assertIn("試験の停止", h)
+        self.assertIn("replay_dump.py", h)

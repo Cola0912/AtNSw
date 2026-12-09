@@ -24,21 +24,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from battle import items as I  # noqa: E402
 from recognition import hpdigits, menus, ocr  # noqa: E402
 from recognition.localize import to_gba  # noqa: E402
+from recognition.bag import (ROW_Y, NAME_X, COUNT_X, ARROW_X, CTX_Y, _norm, read_count,  # noqa: E402,F401
+                             bag_screen, bag_any, item_menu)
 
-ROW_Y = [18 + 16 * i for i in range(6)]
-NAME_X = (97, 190)
-COUNT_X = (210, 232)
-ARROW_X = (88, 99)
-CTX_Y = (98, 114, 130, 146)
 JA_TO_ITEM = {v: k for k, v in I.NAME_JA.items()}
 
 
 class Stop(Exception):
     pass
-
-
-def _norm(s):
-    return (s or "").replace(" ", "").replace("?", "")
 
 
 def item_of(name):
@@ -50,73 +43,6 @@ def item_of(name):
         if n.startswith(ja) and len(n) - len(ja) <= 2:
             return it
     return None
-
-
-def read_count(gba, yc):
-    y0 = yc - 2
-    band = gba[y0 - 3:y0 + 10, COUNT_X[0] - 5:COUNT_X[1]]
-    m = np.zeros(gba.shape[:2], bool)
-    m[y0 - 3:y0 + 10, COUNT_X[0] - 5:COUNT_X[1]] = ocr.fg_mask(band)
-    best = None
-    for yy in (y0 - 1, y0, y0 + 1):
-        t, s = hpdigits.read_digits(m, yy, COUNT_X[0], COUNT_X[1])
-        if t and t.isdigit() and (best is None or s > best[1]):
-            best = (t, s)
-    return int(best[0]) if best and best[1] >= 0.8 else None
-
-
-def bag_screen(gba):
-    """バッグの一覧が開いていれば {"rows": [(名前, 個数), ...], "cursor": 行, "names": [...]}、無ければ None"""
-    rows, cursor = [], None
-    for i, yc in enumerate(ROW_Y):
-        t, s = menus.read_dark_line(gba, NAME_X[0], NAME_X[1], yc)
-        if s < 0.75 or not _norm(t):
-            rows.append(("", None))
-            continue
-        rows.append((_norm(t), read_count(gba, yc)))
-        a, sa = menus.read_dark_line(gba, ARROW_X[0], NAME_X[1], yc)
-        if a.startswith("▶") and sa >= 0.7:
-            cursor = i
-    names = [r[0] for r in rows if r[0]]
-    if len(names) < 1:
-        return None
-    if not any(r[1] is not None for r in rows) and "とじる" not in names:
-        return None
-    return {"rows": rows, "cursor": cursor, "names": names}
-
-
-def bag_any(gba):
-    """バッグが開いているか（どのポケットでも）。たいせつなもの は個数が無く bag_screen では分からないので、
-    一覧の行（x 88〜215）が 3 行以上はっきり読め、どれかに ▶ があるかでも見る"""
-    if bag_screen(gba):
-        return True
-    good, arrow = 0, False
-    for yc in ROW_Y:
-        t, sc = menus.read_dark_line(gba, 88, 215, yc)
-        t = _norm(t)
-        if sc >= 0.9 and len(t) >= 2:
-            good += 1
-            arrow = arrow or t.startswith("▶")
-    return good >= 3 and arrow
-
-
-def item_menu(gba):
-    """道具の小メニュー（つかう/…/やめる）。{"items": [...], "cursor": i} または None"""
-    items = []
-    for yc in CTX_Y:
-        t, s = menus.read_dark_line(gba, 182, 232, yc)
-        items.append(_norm(t) if s >= 0.8 else "")
-    while items and not items[0]:
-        items.pop(0)
-    if not items or items[-1] != "やめる" or "つかう" not in items:
-        return None
-    off = len(CTX_Y) - len(items)
-    cur = None
-    for i, yc in enumerate(CTX_Y[off:]):
-        a, sa = menus.read_dark_line(gba, 168, 232, yc)
-        if a.startswith("▶"):
-            cur = i
-    return {"items": items, "cursor": cur}
 
 
 def msg_text(gba):

@@ -1,7 +1,7 @@
 # FRLG 全自動攻略システム 仕様書（今の作り）
 
 - 対象: `games/frlg`（ポケットモンスター ファイアレッド日本語版。Nintendo Switch 2 の「GBA - Nintendo Switch Online」で動かす）
-- 基準: 2026-12-09、コミット `55489fd` の時点のコードを読んで書いた。コードに書かれていないことは書かず、確かめられなかったことは「未確認」とした。
+- 基準: 2026-12-09、コミット `55489fd` の時点のコードを読んで書いた。2026-12-10 の変更（16 章）を反映した。コードに書かれていないことは書かず、確かめられなかったことは「未確認」とした。
 - 古い文書との関係: `docs/仕様書.md`（2026-12-06 時点）・`docs/現状.md`・`README.md` には、その後に変わった内容（進化の扱い、セーブの扱い、自転車・そらをとぶ・均等なレベル上げ など）が反映されていない。食い違うときは、この文書とコードを正とする。
 - ゲーム由来の素材（`sources/`・`data/`・`logs/` の中身）は載せない。ファイルの役割だけを書く。
 
@@ -365,7 +365,8 @@ controller/pad.py ─▶ COM4（M5Stack の PABotBase2）─▶ Switch 2 に Pro
 ### 7.6 捕獲
 - 状態異常（`_status_before_catch`・`brain.status_move`）: ねむり・まひ の技があれば先に使う（ねむり優先、1 戦 3 回まで）。どく・やけど の技は使わない（倒しうるため）。
 - 弱らせる（`_weaken`・`brain.weaken_move`）: 急所に当たっても倒さない技のうち、いちばん削れる技（1 戦 3 回まで）。安全な技が無ければ、安全な技を持つ控えに 1 回だけ入れ替える（`_switch_for_weaken`）。テレポートを覚えている相手（ケーシィ）は弱らせずにすぐ投げる。
-- 投げる（`throw_ball`）: バッグ → 右 2 回（ボールのポケット）→ 先頭のボール → つかう。最大 8 回（固定シンボルは 40 回）。モンスターボールの残り（記録）が 0（固定シンボルは 1）以下なら止まる（先頭がマスターボールにならないよう 1 個残すため）。投げるたびに記録の数を減らす（`on_throw` → `ev_tally.json` の `balls`）。
+- 投げる（`throw_ball`）: バッグ → 右 2 回（ボールのポケット）→ ボールを選ぶ → つかう。最大 8 回（固定シンボルは 40 回）。モンスターボールの残り（記録）が 0（固定シンボルは 1）以下なら止まる。投げるたびに記録の数を減らす（`on_throw` → `ev_tally.json` の `balls`）。
+- 実機では、ポケットの先頭という決まりだけで投げない（2026-12-10、`_confirm_ball`・`recognition/bag.py` の `ball_choice`）: 選んでいる行の名前が投げてよいボール（`ALLOWED_BALLS` = モンスターボール）か、個数が読めるかを画面で確かめる。マスターボールなど別の行ならモンスターボールの行へ動かしてから読み直す。画面の個数が記録と違えば読み直し、3 回同じなら画面の数に合わせる（合わせたあとも残りの決まりで止まる）。つかう の前に小メニューのカーソルが「つかう」と読めるかも確かめる。どれかが確かめられなければ B でバッグを閉じて止まる。
 - 捕獲率の表示（`battle/catch.py`）: pokefirered の `Cmd_handleballthrow` と同じ式。相手の最大 HP は個体値 15・努力値 0 の見積もり。表示だけで判断には使わない。
 
 ### 7.7 技を覚える・忘れる
@@ -457,7 +458,8 @@ runner ──UDP 127.0.0.1:47811（JSON、ノンブロッキング）──▶ s
 
 ### 11.3 そのほかの調べる道具
 - `scripts/ocr_watch.py`（文の見張り・記録の末尾）、`scripts/event_audit.py`（ログと文の出来事の突き合わせ）、`scripts/replay_dump.py`（停止時の保存から認識をやり直す）、`scripts/eval_localize.py`・`scripts/ocr_eval.py`（認識の評価）、`scripts/obs_setup.py`・`scripts/obs_isolation_check.py`（OBS のデバッグシーン）。
-- 停止時の保存（`telemetry/dump.save_stop_dump` → `logs/stops/<時刻>/`）と認識データセット（`Collector` → `data/dataset/`）を使うのは `scripts/ev_train.py` だけ。autoplay は使っていない。
+- 停止時の保存は共通の `telemetry/dump.dump_stop`（2026-12-10）。autoplay（実機で `Stop`・想定外の例外のとき）と ev_train が呼ぶ。`logs/stops/<時刻>/` に raw.png・gba.png・annotated.png（枠つき）・rois/・preproc/・info.json（停止理由・全候補と一致度・直近の文・直近 30 秒の入力・内部状態・いまの手順 `cur_op`・最後の経路探索 `last_plan`・最近の戦闘の判断 `battle_decisions`・安全監視の拒否・M5Stack の状態 `m5stack`）と、復旧を頼むときの引き継ぎの文 `handoff.md` を書く。`scripts/replay_dump.py` で実機なしに認識をやり直せる。
+- 認識データセット（`Collector` → `data/dataset/`）を使うのは `scripts/ev_train.py` だけ。
 
 ---
 
@@ -504,7 +506,7 @@ runner ──UDP 127.0.0.1:47811（JSON、ノンブロッキング）──▶ s
 | `move_log.jsonl` | 技の記録 | runner（`MoveLog`） |
 | `ocr_stream.jsonl`・`event_ledger.jsonl`・`text_state.json`・`ocr_samples/`・`ocr_seq/`・`ocr_low/` | 文の見張り（4.4） | `TextWatcher` |
 | `mismatch.jsonl` | 一致の低い位置の原因の手がかり | runner（データセットの収集を有効にしたとき） |
-| `stops/<時刻>/` | 停止時の画面と内部状態 | `ev_train.py` |
+| `stops/<時刻>/` | 停止時の画面と内部状態・引き継ぎの文（`handoff.md`） | `telemetry/dump.dump_stop`（autoplay の実機・ev_train） |
 | `debug_last.json`・`debug_server*.txt/log` | デバッグ表示の最後の状態・ログ | `debug_server.py` |
 | `rng_gift.log`・`rng/` | 乱数調整のログ・画面 | `rng_gift.py` |
 | `hw_run*.log`・`real_*`・`own*.log` ほか | 実行の標準出力などの写し（どれが何を書いたかは未確認） | 未確認 |
@@ -517,7 +519,7 @@ runner ──UDP 127.0.0.1:47811（JSON、ノンブロッキング）──▶ s
 |---|---|
 | **全滅を避ける**: HP 0.5 未満・状態異常・主力の PP 2 以下で回復。トレーナー戦の前は HP 0.8 以上。野生戦は HP 0.3 未満で逃げる。ボスの前はレベルと勝つ見込み（0.9）を確かめて育てる。倒れたら HP が分かっていて半分以上のポケモンだけ出す。全滅の文で止まる | `Runner.needs_heal`・`heal`・`run_op`・`handle_ui`・`_send_out`、autoplay の `level_hook`・`ready_check` |
 | **色違いは倒さない・必ず止まる**: 色違い、または色違いかが分からない野生では止まる。安全監視は色違いでないと確かめた相手だけ攻撃を認める | `check_wild`・`SafetyMonitor.approve_attack` |
-| **マスターボールを使わない**: ボールのポケットの先頭だけを投げ、モンスターボールを 0（固定シンボルでは 1）にしない | `throw_ball`、`rng_gift`（固定シンボルの色違いは人が捕まえる） |
+| **マスターボールを使わない**: 実機では選んでいる行の名前が モンスターボール で個数が読めるときだけ投げる。モンスターボールを 0（固定シンボルでは 1）にしない | `throw_ball`・`_confirm_ball`・`recognition/bag.ball_choice`、`rng_gift`（固定シンボルの色違いは人が捕まえる） |
 | **にがすを選ばない**: パソコンの小メニューは矢印が「あずける」の行のときだけ A。先頭はあずけない | `pc_tool.PCTool.deposit_one` |
 | **1 回しか使えないものを勝手に使わない**: 教え技などは `once_pending.json` に書いて飛ばす。わざマシンは覚えさせずに止まる | `Runner.once_only`・`_defer_once`、autoplay の `teach_hook` |
 | **1 個だけの道具は増やすまで使わない** | コードでの扱いは上の 2 つ（教え技・わざマシン）だけ。ほかの 1 個だけの道具（つきのいし・ふしぎなアメなど）を自動で使う処理は無い（未確認の取りこぼしがないかは未確認） |
@@ -555,3 +557,27 @@ runner ──UDP 127.0.0.1:47811（JSON、ノンブロッキング）──▶ s
 - `python -m unittest discover -s tests -v`（`tests/test_all.py`、`def test` は 140 個。この文書を書くときには実行していない）。
 - 仮想ゲーム（`controller/virtual.py`）: フィールドの模擬（`simulation/fieldsim.py`。pokefirered の台本で動く）を 1920x1080 の画像として見せ、入力で動かす。会話・はい/いいえ・戦闘の枠は実機の撮影から切り出したものを重ねる。暗くしてノイズを足す。
 - 仮想ゲームでの検証の例: `python scripts/autoplay.py --stages story1-story3 --allow-gift`。
+
+---
+
+## 16. 変更の記録（2026-12-10〜）
+
+外部の開発指示（2026-12-10）の実装順で進めている。
+
+### 16.1 品質確認（指示の Phase 1）
+- 2026-12-10 の時点（コミット `0b77cca`）: `python -m unittest discover -s tests` で 140 件。失敗 0・スキップ 0・予期した失敗 0。
+- 古い文書との食い違い: 冒頭に書いたとおり（`docs/仕様書.md`・`現状.md` は進化・セーブ・自転車・そらをとぶ・均等なレベル上げを反映していない）。
+- つながっていない・使われていないもの: `SafetyMonitor.on_localize`（呼ぶ所なし）、`state/game_state.py`（runner に未接続）、`recognition/facing.py`（デバッグ表示だけ）、`Collector`（ev_train だけ）、`early_tools/`。
+- runner.py の作り（約 4000 行）: 1 つの `Runner` が 観測（`observe`）・移動（`goto`・`_walk_chain`）・回復・手順・戦闘（`handle_ui` とその下）・メニュー操作（入れ替え・ボール）・記録の読み書き（`party.json` ほか）を持つ。共有している状態は `pos`・`facing`・`balls`・`member_hp`・`pp`・`status_bad`・`blocked`・`_ctx`（戦闘中の Ctx）・文の見張り `text` など。autoplay はフック（`policy`・`level_hook`・`item_hook` ほか）で外から振る舞いを足す。大きな分け直しは、既存の動きを守る試験をそろえてから行う。
+
+### 16.2 停止時の診断の共通化（Phase 7 の一部）
+- `telemetry/dump.dump_stop`・`handoff_text` を足し、autoplay と ev_train から呼ぶ。`runner_state` は属性が無くても落ちないようにした。
+- runner に `cur_op`（いまの手順）・`last_plan`（最後の経路探索の要約）、Telemetry に `battles`（最近の戦闘の判断）を足した。
+- 未対応: 位置推定の全候補の一覧は、テレメトリーの最後の frame メッセージにあるものだけ（テレメトリーを切ると残らない）。
+- 試験: `TestStopDump`。
+
+### 16.3 ボールの誤選択の防止（Phase 3 の一部）
+- 13.3 節・7.6 節のとおり。バッグの画面の読み取りを `scripts/bag_tool.py` から `src/recognition/bag.py` に移した（bag_tool からは同じ名前で使える）。
+- 未確認: 戦闘中のボールのポケットの一覧・小メニュー（つかう/やめる）の位置が、フィールドの どうぐ のポケット（2026-12-09 に実機で確かめた座標）と同じこと。違えば投げる前に止まる（誤って投げることはない）。
+- まだ: 技・技を忘れる・道具・入れ替え・預け入れ・交換・売買・わざマシン・セーブの名前の確かめ（入れ替え・預け入れ・交換・購入はもともと画面で確かめている。技の選択は名前を読んでいない）。
+- 試験: `TestBallConfirm`（4 件）。全体で 145 件・失敗 0。仮想ゲームの story1 は従来どおり（もらう手順で止まる）。

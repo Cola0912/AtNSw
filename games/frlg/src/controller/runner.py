@@ -303,6 +303,8 @@ class Runner:
         self.max_train_turns = 8         # 育てる戦いのターンの上限（トランセル・コクーンの かたくなる の連発で長引くのを防ぐ）
         self.sub_ko_risk = 0.07          # 入れ替えたポケモン（キャタピーなど）の上限。急所1回分（1/16）は許す
         self._ctx = None                 # wait_field で処理中の Ctx（文の見張りが戦闘中かを知るため）
+        self.cur_op = None               # いま実行している手順の要約（停止時の保存 telemetry/dump.py）
+        self.last_plan = None            # 最後の経路探索の要約（同上）
 
     def _log(self, text):
         self._log_fn(text)
@@ -1822,11 +1824,6 @@ class Runner:
         if self.balls is not None and self.balls <= (1 if self.static_catch else 0):
             # ボールのポケットは手に入れた順。モンスターボールが 0 になると先頭が別のボール（マスターボール）になりうるので、1 個は残す
             raise Stop(f"モンスターボールの残りが {self.balls}（記録）。先頭がマスターボールにならないよう、これ以上投げない")
-        if self.balls is not None:
-            self.balls -= 1
-        self.log(f"  {ctx.mon['species']} にモンスターボールを投げる（{ctx.throws}回目、残り {self.balls}）")
-        if self.on_throw:
-            self.on_throw(self.balls)
         if not ctx.answers:
             ctx.answers.append(False)      # 捕まえたあとの「ニックネームを つけますか？」は いいえ
         self.press("UP")
@@ -1838,9 +1835,84 @@ class Runner:
         self.sleep(0.4)
         self.press("RIGHT")
         self.sleep(0.4)
-        self.press("A")                    # モンスターボール（ポケットの先頭）
+        if not self.dry_run:
+            # 実機: ポケットの先頭という決まりだけで投げない。選んでいる行の名前が投げてよいボール（モンスターボール）で、
+            # 個数が読めることを画面で確かめてから A（マスターボールの誤使用を防ぐ。recognition/bag.py）
+            self._confirm_ball()
+            if self.balls is not None and self.balls <= (1 if self.static_catch else 0):
+                self._back_out_of_bag()
+                raise Stop(f"モンスターボールの残りが画面で {self.balls}。これ以上投げない")
+        if self.balls is not None:
+            self.balls -= 1
+        self.log(f"  {ctx.mon['species']} にモンスターボールを投げる（{ctx.throws}回目、残り {self.balls}）")
+        if self.on_throw:
+            self.on_throw(self.balls)
+        self.press("A")                    # モンスターボール
         self.sleep(0.4)
+        if not self.dry_run:
+            from recognition.bag import item_menu
+            im = None
+            for _ in range(10):
+                im = item_menu(to_gba(self.src.frame()))
+                if im:
+                    break
+                self.sleep(0.15)
+            if not im or im["cursor"] is None or im["items"][im["cursor"]] != "つかう":
+                self._back_out_of_bag()
+                raise Stop(f"ボールの小メニューのカーソルが「つかう」と読めない（{im}）。投げずに止まる")
         self.press("A")                    # つかう
+
+    BALL_READS = 3      # ボールの数が記録と違うときに読み直す回数
+
+    def _confirm_ball(self):
+        """ボールのポケットで、選んでいる行が投げてよいボールかを名前で確かめ、違えばそこへカーソルを動かす。
+        画面の個数が記録（self.balls）と違えば読み直し、同じ数が続けば画面の数に合わせる。
+        確かめられなければ、バッグを閉じて止まる"""
+        from recognition import bag, ocr
+
+        def read():
+            return bag.bag_screen(ocr.sample_gba(self.src.frame(), off=(0, 0)))
+        seen = []
+        for _ in range(8):
+            bs = None
+            for _ in range(10):
+                bs = read()
+                if bs:
+                    break
+                self.sleep(0.15)
+            ch = bag.ball_choice(bs, self.balls)
+            if ch[0] == "stop":
+                self._back_out_of_bag()
+                raise Stop(f"ボールを投げる前の確かめ: {ch[1]}。投げずに止まる")
+            if ch[0] == "move":
+                self.log(f"  ボールのポケットで選んでいる行が投げてよいボールでない。{ch[1]} を {ch[2]} 回押す")
+                for _ in range(ch[2]):
+                    self.press(ch[1])
+                    self.sleep(0.25)
+                continue
+            _, name, cnt = ch
+            seen.append(cnt)
+            if self.balls is None or cnt == self.balls:
+                self.balls = cnt
+                return name
+            if len(seen) >= self.BALL_READS and len(set(seen[-self.BALL_READS:])) == 1:
+                self.log(f"  {name} の数: 記録 {self.balls} と画面 {cnt} が違う。{self.BALL_READS} 回読んで同じなので画面に合わせる")
+                self.balls = cnt
+                return name
+            self.sleep(0.2)
+        self._back_out_of_bag()
+        raise Stop(f"ボールの数が読むたびに違う（{seen}、記録 {self.balls}）。投げずに止まる")
+
+    def _back_out_of_bag(self):
+        """戦闘中のバッグ・小メニューから B で戦闘コマンドへ戻る（投げるのをやめる）"""
+        from recognition import bag, ocr
+        for _ in range(4):
+            g = to_gba(self.src.frame())
+            if bag.item_menu(g) or bag.bag_any(ocr.sample_gba(self.src.frame(), off=(0, 0))):
+                self.press("B")
+                self.sleep(0.8)
+                continue
+            return
 
     Q_WAIT_MAX = 40     # 技の問いの はい/いいえ が判定できないまま待つ観測の回数（1回 0.2秒ほど）
 
@@ -2572,6 +2644,14 @@ class Runner:
         smash = self.caps.rock_smash or ("FLAG_BADGE06_GET" in flags and self.knows("MOVE_ROCK_SMASH"))
         caps = Caps(run=self.can_run, surf=surf, cut=cut, rock_smash=smash)
         r = find_route(self.w, State(mid, x, y, elev, bool(self.surfing)), goal[0], (goal[1], goal[2]), self.costs, caps, opts)
+        try:
+            # 停止時の保存（telemetry/dump.py）に残す最後の経路探索の要約
+            steps = (r or {}).get("steps") or []
+            self.last_plan = {"from": [mid, x, y], "goal": list(goal), "found": (r or {}).get("found"),
+                              "cost": (r or {}).get("cost"), "reason": (r or {}).get("reason"), "n_steps": len(steps),
+                              "head": steps[:12], "blocked": len(self.blocked), "caps": vars(caps)}
+        except Exception:
+            pass
         return r
 
     def knows(self, move):
@@ -3312,6 +3392,8 @@ class Runner:
     def run_op(self, op, gs, allow_gift=False, allow_menu=False):
         self._gs = gs             # 技を覚えるときに「この先の強い相手」を決めるため（倒したトレーナー）
         kind = op["op"]
+        self.cur_op = {k_: op.get(k_) for k_ in ("op", "map", "x", "y", "face", "script", "note", "battle")
+                       if op.get(k_) is not None}       # 停止時の保存に残す、いま実行している手順
         once = self.once_only(op)
         if once:
             self._defer_once(op, once)

@@ -1325,6 +1325,23 @@ def main(argv=None):
         log(f"停止: {e}")
         if runner.text.history:
             log("最近の画面の文: " + " / ".join(runner.text.recent(8)))
+        if a.real:
+            # 停止時の画面・認識・入力・内部状態・経路・戦闘の判断・M5Stack を logs/stops/ に残す（telemetry/dump.py）
+            from telemetry.dump import dump_stop
+            d_ = dump_stop(runner, str(e), log, pad=pad, src=src)
+            summary["stop_dump"] = str(d_) if d_ else None
+    except Exception as e:
+        # 想定外の例外でも、ボタンを離してから止まり、調べるための情報を残す
+        summary["stopped"] = f"例外: {e!r}"
+        log(f"停止（想定外の例外）: {e!r}")
+        try:
+            pad.cancel()
+        except Exception:
+            pass
+        if a.real:
+            from telemetry.dump import dump_stop
+            dump_stop(runner, summary["stopped"], log, pad=pad, src=src)
+        raise
     finally:
         pad.close()
         if a.real:
