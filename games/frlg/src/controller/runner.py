@@ -2603,10 +2603,24 @@ class Runner:
             if ctx.ui > ui0 and not self.healing and self.needs_heal():
                 self.log(f"  {self.heal_reason()}。回復しに行く")
                 self.heal_on_the_way(gs)
-            else:
+            elif now == before and ctx.ui <= ui0:
+                # 動けず、会話も起きなかったときだけ数える（以前は歩けた回のあとにも 1 増えていて、1 回押しが効かなかった
+                # だけで「ふさがっている」としていた）
                 stuck += 1
-                if stuck >= 2:
-                    # 2回押しても進めない: そのマスに何か（NPC など）がいるとみなし、避けて探し直す
+                if stuck == 2:
+                    # 2回押しても進めない。イベントの直後などで短い入力が効かないことがある（2026-12-09 実機: サントアンヌ号で
+                    # 船乗りに勝った直後・船長室を出た直後に、何もないマスへ進めず止まった）。長く押してもう一度試す
+                    self.log(f"  {before} から {d} へ進めない。長く押してもう一度試す")
+                    self.press(d, ms=400)
+                    now = self.wait_field(ctx, prior=[expect[0]], expect=expect)
+                    if now != before:
+                        stuck = 0
+                        if now[0] != before[0]:
+                            self.blocked = {b for b in self.blocked if b[0] == now[0]}
+                        continue
+                    stuck += 1
+                if stuck >= 3:
+                    # 長く押しても進めない: そのマスに何か（NPC など）がいるとみなし、避けて探し直す
                     tgt = expect if expect[0] == before[0] else None
                     if tgt is None or tgt in self.blocked or len(self.blocked) > 30:
                         raise Stop(f"{before} から {d} へ進めない")
