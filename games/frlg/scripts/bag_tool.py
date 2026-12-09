@@ -277,7 +277,7 @@ class BagTool:
         self.press("A", settle=1.2)
         text = ""
         t0 = time.monotonic()
-        while time.monotonic() - t0 < 4.0:
+        while time.monotonic() - t0 < 8.0:            # HP のバーが伸び終わってから文が出る（実機で 4 秒では足りないことがあった）
             t = msg_text(self.crisp())
             if t and any(w in t for w in ("かいふく", "なおった", "こうかが", "もとに", "げんき")):
                 text = t
@@ -291,10 +291,17 @@ class BagTool:
             self.log(f"  （戦闘中）{name} を {slot + 1} 番目に使った: {text!r}（HP {before} → {after}）")
             return {"text": text, "hp_before": before, "hp_after": after,
                     "used": bool(text) and "こうかが" not in text}
-        self.press("A", settle=1.2)           # 文を閉じてバッグへ
-        self.wait_for(self.screen, timeout=4.0, what="使ったあとのバッグ")
+        # 文を閉じてバッグへ。文がまだ途中・2 つ続くことがあるので、バッグが見えるまで A を押す（2026-12-09 実機:
+        # A を1回押しただけでバッグを 4 秒待ち、使えたのに「使えなかった」と判断した）
+        for _ in range(6):
+            self.press("A", settle=1.2)
+            if self.screen():
+                break
+        else:
+            raise Stop("画面が期待どおりにならない: 使ったあとのバッグ")
+        used = (bool(text) and "こうかが" not in text) or (before is not None and after is not None and after > before + 0.01)
         self.log(f"  {name} を {slot + 1} 番目に使った: {text!r}（HP {before} → {after}）")
-        return {"text": text, "hp_before": before, "hp_after": after, "used": bool(text) and "こうかが" not in text}
+        return {"text": text, "hp_before": before, "hp_after": after, "used": used}
 
 
 def main(argv=None):
