@@ -2053,3 +2053,18 @@ class TestBike(unittest.TestCase):
         self.assertFalse(r._bike_map("MAP_CERULEAN_CITY_POKEMON_CENTER_1F"))
         step = {"map_id": "MAP_CERULEAN_CITY_POKEMON_CENTER_1F", "x": 7, "y": 8, "dir": "UP", "action": "walk"}
         self.assertFalse(r.bike_tile(step))
+
+
+class TestHmPlan(unittest.TestCase):
+    def test_slaves(self):
+        from battle.hm_plan import teach_target, can_learn
+        party = [{"species": "SPECIES_CHARMELEON", "moves": ["MOVE_SCRATCH", "MOVE_GROWL", "MOVE_EMBER", "MOVE_METAL_CLAW"]},
+                 {"species": "SPECIES_NIDORINO", "moves": ["MOVE_LEER", "MOVE_PECK", "MOVE_POISON_STING", "MOVE_DOUBLE_KICK"]},
+                 {"species": "SPECIES_SPEAROW", "moves": ["MOVE_PECK", "MOVE_GROWL"]}]
+        # いあいぎりは手順ではリザード指定でも、秘伝技要員のニドリーノへ（にらみつける を忘れる）
+        self.assertEqual(teach_target({"move": "MOVE_CUT", "mon": "SPECIES_CHARMELEON", "forget": "MOVE_GROWL"}, party), (1, "MOVE_LEER"))
+        self.assertEqual(teach_target({"move": "MOVE_FLY", "mon": "SPECIES_FEAROW"}, party), (2, None))
+        k, why = teach_target({"move": "MOVE_SURF", "mon": "SPECIES_NIDOKING"}, party)
+        self.assertIsNone(k)
+        self.assertFalse(can_learn("SPECIES_NIDORINO", "MOVE_SURF"))
+        self.assertTrue(can_learn("SPECIES_NIDOKING", "MOVE_SURF"))
