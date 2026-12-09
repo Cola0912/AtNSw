@@ -152,6 +152,7 @@ class Ctx:
     # 画面の文字から分かったこと（recognition/textwatch.py）
     text_species: str | None = None                 # 「やせいの 〜が とびだしてきた」の種類
     result: str | None = None                       # 文で確かめた戦闘の結果 fled / caught / defeated
+    decline_q: tuple | None = None                  # 覚えない技の問いで最後に答えた問い（技, forget_q / giveup_q）
     last_q: str | None = None                       # 直前の問いの種類 nickname_q / forget_q / want_learn
     evo: str | None = None                          # 進化しかけている種類（「〜の ようすが」）
     evo_uid: str | None = None                      # 進化しそうな手持ちの uid（同じ種類が2匹いるとき、レベルが上がった方）
@@ -726,6 +727,14 @@ class Runner:
                         self.log(f"  技の見積もりの表示に失敗: {e_!r}")
                     if k is None:
                         ans = (q == "giveup_q")
+                        # 覚えない技の問いは「わすれさせますか?」→ いいえ、「あきらめますか?」→ はい の順に必ず続く。
+                        # 2 つ目の問いの画面の文が前の問いのまま読めて いいえ を押し、最初からの繰り返しになった
+                        # （2026-12-09 実機 アジト: リザードンの きりさく で 5 回以上回った）。同じ技の 2 つ目の問いは はい にする
+                        dq = getattr(ctx, "decline_q", None)
+                        if dq and dq[0] == mv and dq[1] == "forget_q" and q == "forget_q":
+                            self.log("  同じ技の 2 つ目の問い（あきらめますか）とみなす（画面の文は前の問いのまま）")
+                            ans = True
+                        ctx.decline_q = (mv, "giveup_q" if ans else "forget_q")
                         self.log(f"  {mon['species']} は {mv} を覚えない（今の技 {mon['moves']} の方がよい）: "
                                  f"{'あきらめますか' if ans else 'わすれさせますか'} に {'はい' if ans else 'いいえ'}")
                         ctx.answers.insert(0, ans)
