@@ -185,6 +185,8 @@ class AcePrep:
         self._trade_real(t, k)
         self._record_trade(t, k)
         self.gs.flags.add(t["flag"])
+        from controller.runner import add_flags_extra
+        add_flags_extra([t["flag"]])
 
     def _trade_real(self, t, k):
         from party_tool import PartyTool
@@ -214,19 +216,24 @@ class AcePrep:
         pt.move_cursor(k)
         r.press("A")                        # 選ぶとすぐ交換が始まる（PARTY_ACTION_CHOOSE_AND_CLOSE）
         self.log("  交換を始めた。終わるまで話を送る")
+        # 交換の画面の文（「〜を かわいがって あげてね!」）は A で送る。部屋に戻ったあとの画面は小さな部屋で
+        # field_or_other と判定されることが多い（2026-12-09 実機）。会話の枠が無い画面が 0.5 秒おきに 4 回続いたら終わり。
+        # 押し続けると、女の子にまた話しかけてしまう（「〜は げんき?」）ので、会話の枠が無いあいだは押さない
         t0 = time.monotonic()
-        field = 0
-        while time.monotonic() - t0 < 90:
-            kind, _ = r.observe([t["map"]])
-            if kind == "field":
-                field += 1
-                if field >= 3:
+        calm = 0
+        while time.monotonic() - t0 < 120:
+            k = r.cls.classify(to_gba(r.src.frame())).kind
+            if k in ("field", "field_or_other"):
+                calm += 1
+                if calm >= 4:
                     break
                 time.sleep(0.5)
                 continue
-            field = 0
-            r.press("B")                    # 交換の演出・「ありがとう」の文を送る（B は はい/いいえ を選ばない）
-            time.sleep(0.8)
+            calm = 0
+            if k == "yesno":
+                raise RuntimeError("交換のあとに はい/いいえ が出た（予定にない）。押さずに止まる")
+            r.press("A")
+            time.sleep(1.0)
         else:
             raise RuntimeError("交換のあとフィールドに戻らない")
         from controller.runner import Ctx
