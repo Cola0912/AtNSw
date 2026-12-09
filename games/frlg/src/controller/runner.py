@@ -264,6 +264,10 @@ class Runner:
         self.home_map = None             # 位置がまだ分からないときに使うマップ（--where）
         # 最後に確かめた位置（前の実行のものも）。そのまま信用はせず、見た目が同じ場所を区別する手がかりにだけ使う
         self.last_pos_path = LOGS_DIR / ("last_pos.json" if not dry_run else "last_pos_dry.json")
+        # 技の記録（当たったか・急所・相手の HP の減り・倒したか）。2026-12-09 ユーザー「技が有用だったかどうかを記録しよう」
+        from battle.move_log import MoveLog
+        self.movelog = MoveLog(LOGS_DIR / "move_log.jsonl", enabled=not dry_run)
+        self._pp_pending = None
         self.last_saved_map = None
         try:
             self.last_saved_map = json.loads(self.last_pos_path.read_text(encoding="utf-8"))["map"]
@@ -745,6 +749,7 @@ class Runner:
                 self.log(f"  はい/いいえ（問い {q}・画面の文 {q_now}・直前の文 {q_last}・技 {ctx.learning}・戦闘 {ctx.in_battle}）"
                          f"→ {'はい' if want else 'いいえ'}（カーソル {cur}）")
         elif kind == "battle_menu":
+            self._move_turn_end(ctx)
             hp = hp_fraction(self.last_gba)
             party_ = load_party()
             act = ctx.active or (uid_of(party_[0]) if party_ else None)
@@ -925,8 +930,25 @@ class Runner:
                                    catch_prob=self._catch_prob(ctx, opp))
                 except Exception:
                     pass
+                if mv and ctx.in_battle == "wild" and not ctx.catching and m_ and (m_.get("opp_n") or 0) >= 4:
+                    alt = self._spare_move(table, mv, est)
+                    if alt:
+                        self.log(f"  野生戦で危なくないので、命中の低い・PP の少ない {mv} は温存して {alt['move']} を使う"
+                                 f"（倒すまで {est.get('turns')} → {alt['turns']} ターン、命中 {est.get('acc')} → {alt['acc']}）")
+                        idx, mv = alt["idx"], alt["move"]
+                        est = {k_: alt.get(k_) for k_ in ("min", "max", "acc", "ko", "ko2", "turns", "pp_left")}
                 if mv:
                     left = self._use_pp(me_u, idx)
+                    try:
+                        conds_ = getattr(self, "conds", {}).get(me_u, [])
+                        self._pp_pending = (me_u, idx, any(c in ("ねむり", "こおり") for c in conds_))
+                        self.movelog.start(party[lead]["species"] if party else None, mv, battle=ctx.in_battle,
+                                           level=party[lead].get("level") if party else None, opp=opp.get("species"),
+                                           opp_level=opp.get("level"), opp_hp_before=opp_hp_fraction(self.last_gba),
+                                           est={k_: est.get(k_) for k_ in ("min", "max", "acc", "ko", "turns")},
+                                           asleep=self._pp_pending[2], map=mid)
+                    except Exception as e_:
+                        self.log(f"  技の記録に失敗: {e_!r}")
                     self.log(f"  技: {mv}（見積もり {est.get('min')}〜{est.get('max')}、倒すまで {est.get('turns')} ターン、"
                              f"1発で倒す確率 {est.get('ko')}、命中 {est.get('acc')}、"
                              + (f"倒されるまで {m_['opp_n']} ターン・勝つ確率 {m_['p_win']}、" if m_ else "")
@@ -966,6 +988,39 @@ class Runner:
             self.press(self._battle_key(ctx))
         else:
             self.sleep(0.15)
+
+    WILD_SPARE = 1.0     # 野生戦で温存のために許す、倒すまでの期待ターン数の増え
+
+    def _spare_move(self, table, mv, est):
+        """野生戦で、命中の低い技・PP の少ない技（メガトンキック: 命中 75・PP 5）の代わりに使う、確かな技。
+        2026-12-09 ユーザー「メガトンキックとかは、威力が高いから決まれば相手を倒しやすいけど、命中が低くて決まらない
+        パターンが多い気がする」。記録（ocr_stream）でも 30 回中 9 回外れていた。
+        命中 0.9 以上・残り PP 8 以上で、倒すまでの期待ターン数の増えが WILD_SPARE 以内の技。無ければ None"""
+        acc, left, t0 = est.get("acc") or 1.0, est.get("pp_left"), est.get("turns")
+        if t0 is None or (acc >= 0.9 and (left is None or left >= 8)):
+            return None
+        alts = [r for r in (table or []) if r.get("move") and r.get("move") != mv and not r.get("skipped")
+                and r.get("turns") is not None and (r.get("acc") or 0) >= 0.9 and (r.get("pp_left") or 0) >= 8
+                and r["turns"] - t0 <= self.WILD_SPARE]
+        return min(alts, key=lambda r: (r["turns"], -(r.get("pp_left") or 0))) if alts else None
+
+    def _move_turn_end(self, ctx):
+        """次のターンの技選び（または戦闘の終わり）で、前のターンの技の結果を記録する。
+        眠り・こおりで技が出なかったときは PP を戻す（第3世代では技が出なければ PP は減らない）"""
+        if getattr(self, "movelog", None) is None:
+            return
+        cur = self.movelog.cur
+        pend, self._pp_pending = getattr(self, "_pp_pending", None), None
+        try:
+            self.movelog.turn_end(opp_hp_fraction(self.last_gba) if self.last_gba is not None else None)
+        except Exception:
+            return
+        if cur is not None and pend and pend[2] and not cur.d.get("used"):
+            uid, idx, _ = pend
+            pp = self.pp.get(uid)
+            if pp and idx < len(pp) and pp[idx] is not None:
+                pp[idx] += 1
+                self.log(f"  眠っていて技が出なかったので、PP を戻す（{cur.d.get('move')} 残り {pp[idx]}）")
 
     def _confused(self, uid):
         return "こんらん" in (getattr(self, "conds", {}).get(uid) or [])
@@ -1688,6 +1743,10 @@ class Runner:
         for e in self.text.pop_events():
             t = e["type"]
             ctx.log.append({"text_event": e})
+            try:
+                self.movelog.event(e, e.get("text", ""))
+            except Exception:
+                pass
             self.text.mark_processed(e)
             if t == "wild_appear" and e.get("species"):
                 ctx.text_species = e["species"]
@@ -2065,6 +2124,12 @@ class Runner:
                     ctx.mon["seen"] = sorted(x for x in ctx.seen if x)
                     if self.on_wild_result:
                         self.on_wild_result(ctx.mon["species"], res, ctx.mon)
+                if ctx.in_battle:
+                    try:
+                        self.movelog.battle_end(ctx.result or (res if ctx.in_battle == "wild" and ctx.mon else None))
+                    except Exception:
+                        pass
+                    self._pp_pending = None
                 if ctx.in_battle and self.on_battle_end:
                     opp = list(ctx.trainer_seen) if ctx.in_battle != "wild" else ([ctx.mon["species"]] if ctx.mon else [])
                     self.on_battle_end(ctx.in_battle, sorted(x for x in ctx.seen if x), opp)

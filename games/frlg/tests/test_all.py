@@ -2068,3 +2068,49 @@ class TestHmPlan(unittest.TestCase):
         self.assertIsNone(k)
         self.assertFalse(can_learn("SPECIES_NIDORINO", "MOVE_SURF"))
         self.assertTrue(can_learn("SPECIES_NIDOKING", "MOVE_SURF"))
+
+
+class TestMoveLog(unittest.TestCase):
+    """技の記録（2026-12-09 ユーザー「技が有用だったかどうかを記録しよう」）"""
+
+    def test_stream_miss_and_ko(self):
+        import json
+        from battle.move_log import from_stream
+
+        def ln(text, *events, t="2026-12-09T10:00:00"):
+            return json.dumps({"t": t, "screen": "battle", "text": text, "events": list(events), "battle": "wild"})
+        me = {"type": "move_used", "species": "SPECIES_CHARMELEON", "move": "MOVE_MEGA_KICK", "side": "me"}
+        opp = {"type": "move_used", "species": "SPECIES_DROWZEE", "move": "MOVE_POUND", "side": "opp"}
+        lines = [ln("リザードの\nメガトンキック!", me, t="2026-12-09T10:00:01"),
+                 ln("しかし リザードの\nこうげきは はずれた!", {"type": "missed"}, t="2026-12-09T10:00:02"),
+                 ln("やせいの スリープの\nはたく!", opp, t="2026-12-09T10:00:03"),
+                 ln("しかし やせいの スリープの\nこうげきは はずれた!", {"type": "missed"}, t="2026-12-09T10:00:04"),
+                 ln("リザードの\nメガトンキック!", me, t="2026-12-09T10:00:05"),
+                 ln("きゅうしょに あたった!", {"type": "critical"}, t="2026-12-09T10:00:06"),
+                 ln("やせいの スリープは たおれた!", {"type": "opp_fainted"}, t="2026-12-09T10:00:07")]
+        uses = from_stream(lines)
+        self.assertEqual([(u["hit"], u["crit"], u["ko"]) for u in uses], [(False, False, False), (True, True, True)])
+
+    def test_live_damage(self):
+        import tempfile
+        from pathlib import Path
+        from battle.move_log import MoveLog
+        p = Path(tempfile.mkdtemp()) / "m.jsonl"
+        ml = MoveLog(p)
+        ml.start("SPECIES_CHARMELEON", "MOVE_METAL_CLAW", opp_hp_before=1.0)
+        ml.event({"type": "move_used", "side": "me", "move": "MOVE_METAL_CLAW"})
+        ml.turn_end(0.4)
+        d = json.loads(p.read_text(encoding="utf-8").splitlines()[0])
+        self.assertTrue(d["hit"])
+        self.assertAlmostEqual(d["damage_frac"], 0.6)
+
+    def test_spare_move_in_wild(self):
+        import controller.runner as R
+        r = R.Runner.__new__(R.Runner)
+        table = [{"idx": 1, "move": "MOVE_MEGA_KICK", "turns": 1.333, "acc": 0.75, "pp_left": 4},
+                 {"idx": 3, "move": "MOVE_METAL_CLAW", "turns": 1.9, "acc": 0.95, "pp_left": 30},
+                 {"idx": 0, "move": "MOVE_SCRATCH", "turns": 2.6, "acc": 1.0, "pp_left": 30}]
+        alt = r._spare_move(table, "MOVE_MEGA_KICK", {"turns": 1.333, "acc": 0.75, "pp_left": 4})
+        self.assertEqual(alt["move"], "MOVE_METAL_CLAW")
+        # 確かな技でも倒すのに 1 ターン以上多くかかるなら温存しない
+        self.assertIsNone(r._spare_move(table[:1] + table[2:], "MOVE_MEGA_KICK", {"turns": 1.333, "acc": 0.75, "pp_left": 4}))
