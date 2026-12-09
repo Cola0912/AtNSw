@@ -147,6 +147,28 @@ def timings(t: Target, calib=None):
     return tm
 
 
+STAT_KEYS = ("HP", "Attack", "Defense", "SpAttack", "SpDefense", "Speed")   # Mon.ivs と同じ並び
+
+
+def stats(base, ivs, nature, level):
+    """努力値 0 の実数値（Mon.ivs と同じ並び: HP・攻撃・防御・特攻・特防・素早さ）。base は {HP, Attack, ...}"""
+    from recognition.nature import effect
+    up, down = effect(nature)
+    out = []
+    for k, iv in zip(STAT_KEYS, ivs):
+        v = (2 * base[k] + iv) * level // 100
+        if k == "HP":
+            out.append(v + level + 10)
+            continue
+        v += 5
+        if k == up:
+            v = v * 110 // 100
+        elif k == down:
+            v = v * 90 // 100
+        out.append(v)
+    return tuple(out)
+
+
 def neighbors(t: Target, seeds=None, seed_span=3, adv_span=400):
     """外れたときの見当: 目標の近くのシード・消費で、できるポケモン（[(シードのずれ, 消費のずれ, Mon)]）"""
     seeds = seeds if seeds is not None else load_seeds()
@@ -161,4 +183,23 @@ def neighbors(t: Target, seeds=None, seed_span=3, adv_span=400):
         for n in range(max(0, t.advances - adv_span), t.advances + adv_span):
             out.append((di, n - t.advances, method1(s)))
             s = nxt(s)
+    return out
+
+
+def identify(t: Target, nature=None, observed=None, base=None, level=None, gender=None, ratio=None, seeds=None,
+             seed_span=2, adv_span=800):
+    """受け取ったポケモン（性格・実数値・性別）から、当たった (シードのずれ, 消費のずれ, Mon) の候補。近い順。
+    observed は Mon.ivs と同じ並びの実数値（読めない所は None）"""
+    out = []
+    for di, dn, m in neighbors(t, seeds, seed_span=seed_span, adv_span=adv_span):
+        if nature and m.nature != nature:
+            continue
+        if gender and ratio is not None and m.gender(ratio) != gender:
+            continue
+        if observed and base:
+            calc = stats(base, m.ivs, m.nature, level)
+            if any(o is not None and o != c for o, c in zip(observed, calc)):
+                continue
+        out.append((di, dn, m))
+    out.sort(key=lambda x: (abs(x[0]), abs(x[1])))
     return out

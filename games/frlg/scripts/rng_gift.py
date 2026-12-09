@@ -38,8 +38,15 @@ GIFTS = {
     # ラプラス: 波乗り・冷凍ビームなど特殊技で戦う → ひかえめ（特攻↑攻撃↓）・れいせい（特攻↑素早さ↓）
     "lapras": {"species": "SPECIES_LAPRAS", "gender_ratio": 127, "natures": ["ひかえめ", "れいせい"],
                "min_ivs": (15, 0, 0, 20, 0, 10), "talk_a": 3, "fixed_ms": 7200, "min_ingame_ms": 7500,
-               "script": "SilphCo_7F_EventScript_LaprasGuy", "pick": 3,
-               "stand": ("MAP_SILPH_CO_7F", 1, 7, "LEFT")},
+               "script": "SilphCo_7F_EventScript_LaprasGuy", "pick": 3, "level": 25,
+               "stand": ("MAP_SILPH_CO_7F", 1, 7, "LEFT"), "mash_ms": 7500},
+    # コイキング売り（4 ばんどうろのポケモンセンター、500 円。リセットするのでお金は減らない）: ギャラドスは物理で戦う
+    # → いじっぱり（攻撃↑特攻↓）・ようき（素早さ↑特攻↓）。日本語版は話を 3 回 A で進めてから はい（PA の collect_magikarp_after_delay）
+    # 立つ位置は実機で確かめるまで決めない（売り手は (2,3)）
+    "magikarp": {"species": "SPECIES_MAGIKARP", "gender_ratio": 127, "natures": ["いじっぱり", "ようき"],
+                 "min_ivs": (0, 20, 0, 0, 0, 15), "talk_a": 4, "fixed_ms": 8700, "min_ingame_ms": 9000,
+                 "script": "Route4_PokemonCenter_1F_EventScript_MagikarpSalesman", "pick": 0, "level": 5,
+                 "stand": None, "mash_ms": 2000},
 }
 STATE = DATA / "story_replay" / "rng_state.json"
 SHOTS = LOGS / "rng"
@@ -142,7 +149,7 @@ def blind_sequence(hw, g, tm):
         last = k == talk - 1
         seq.append(("A", 200, (tm.ingame_ms - g["fixed_ms"]) if last else 1300))
     seq.append(("A", 200, 3800))                           # 受け取る（このときの消費で決まる）
-    for _ in range(int(7500 / 100)):
+    for _ in range(int(g.get("mash_ms", 7500) / 100)):
         seq.append(("B", 50, 50))                          # 名前を付けない・話を閉じる
     hw.queue(seq)
 
@@ -172,11 +179,26 @@ def check_summary(hw, slot):
             nat = n
         time.sleep(0.3)
     hw.shot("summary")
+    # 2 枚目（のうりょく）: 実数値を読んで、当たった消費を絞る。読む位置は実機の画面で決める（決まるまでは画像だけ残す）
+    pt.press("RIGHT", settle=1.2)
+    g2 = hw.gba()
+    cv2.imwrite(str(SHOTS / f"{time.strftime('%H%M%S')}_stats_gba.png"), g2)
+    observed = read_stats(g2)
     pt.press("B", settle=1.5)
     pt.press("B", settle=0.6)
     pt.close_party()
     shiny = max(star) >= 6
-    return nat, shiny, text, star
+    return nat, shiny, text, star, observed
+
+
+STAT_ROWS = None    # 実数値の数字の位置（GBA 座標）。実機の 2 枚目の画面を見て決める。None の間は読まない
+
+
+def read_stats(g2):
+    """のうりょくの画面から実数値（HP 最大・攻撃・防御・特攻・特防・素早さ = Mon.ivs と同じ並び）。読めない所は None"""
+    if STAT_ROWS is None:
+        return None
+    return None
 
 
 def save_report(hw):
@@ -200,11 +222,33 @@ def save_report(hw):
     hw.press("B", after=1.0)
 
 
-def calibrate(t, g, nat, seeds):
-    """外れたポケモンの性格から、当たった消費の見当（ゲーム内の消費のずれ）。目標のシードのまま近い消費で同じ性格のもの"""
-    cands = [(abs(dn), dn) for di, dn, m in frlg.neighbors(t, seeds, seed_span=0, adv_span=600) if m.nature == nat]
-    cands.sort()
-    return [dn for _, dn in cands[:5]]
+def calibrate(t, g, nat, seeds, observed=None):
+    """外れたポケモンの性格（と読めれば実数値）から、当たった (シードのずれ, 消費のずれ) の候補（近い順）。
+    実数値があればほぼ 1 つに絞れる。性格だけだと 25 消費おきに候補があるので粗い"""
+    from battle import data
+    base = data.species()[g["species"]]["base"]
+    if observed:
+        c = frlg.identify(t, nat, observed, base, g["level"], seeds=seeds, seed_span=2, adv_span=1000)
+        if c:
+            return [(di, dn) for di, dn, _ in c[:5]], True
+    c = frlg.identify(t, nat, seeds=seeds, seed_span=0, adv_span=600)
+    return [(di, dn) for di, dn, _ in c[:5]], False
+
+
+def com4_users():
+    """autoplay など、COM4 を開くこのリポジトリのスクリプトが動いていれば、そのコマンドの行"""
+    import subprocess
+    names = ("autoplay.py", "pc_tool.py", "party_tool.py", "goto.py", "teach_tool.py", "replay_story.py", "ev_train.py",
+             "collect_items.py", "SerialPrograms")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                              "Get-CimInstance Win32_Process | % { $_.CommandLine }"],
+                             capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ["プロセスの一覧が取れない"]
+    import re
+    pat = re.compile(r"(scripts[/\\](%s)|SerialPrograms\.exe)" % "|".join(re.escape(n) for n in names if n.endswith(".py")))
+    return [l.strip()[:120] for l in out.splitlines() if pat.search(l) and "Get-CimInstance" not in l]
 
 
 def main():
@@ -234,6 +278,11 @@ def main():
         for k, x in enumerate(ts[:10]):
             log(f"  候補 {k}: {x.describe()}")
         return
+    busy = com4_users()
+    if busy:
+        raise SystemExit("COM4 を使うプロセスが動いている（同時に開かない）: " + " / ".join(busy))
+    if g.get("stand") is None and not a.probe:
+        log("注意: 立つ位置がまだ確かめられていない。売り手・研究員の方を向いて立っていることを先に確かめる")
     hw = Hw(a.cam, a.port)
     try:
         from m5stack_ext import M5StackExt
@@ -261,8 +310,8 @@ def main():
         else:
             blind_sequence(hw, g, tm)
         time.sleep(1.0)
-        nat, shiny, text, star = check_summary(hw, slot)
-        log(f"  結果: 性格 {nat} 色違い {shiny}（星の黄色 {star}） メモ「{text}」")
+        nat, shiny, text, star, observed = check_summary(hw, slot)
+        log(f"  結果: 性格 {nat} 色違い {shiny}（星の黄色 {star}） メモ「{text}」 実数値 {observed}")
         if shiny and nat in g["natures"]:
             save_report(hw)
             log("  色違いで性格も合った。レポートを書いた")
@@ -274,11 +323,19 @@ def main():
         if shiny:
             log("  色違いだが性格が違う。性格を優先してやり直す（レポートは書かない）")
         if nat:
-            d = calibrate(t, g, nat, seeds)
-            log(f"  同じシードで同じ性格になる消費のずれ（近い順）: {d}")
-            if d and abs(d[0]) <= 300:
-                calib["ingame"] = calib["ingame"] - d[0]
-                log(f"  ゲーム内の補正を {calib['ingame']} に直す")
+            d, sure = calibrate(t, g, nat, seeds, observed)
+            log(f"  当たった (シードのずれ, 消費のずれ) の候補（近い順、{'実数値で絞った' if sure else '性格だけ'}）: {d}")
+            if d:
+                di, dn = d[0]
+                if di and sure:
+                    # 隣のシードに当たった = タイトルで A を押すのがずれた。表の Delay の差だけタイトルの補正を戻す
+                    idx = next(i for i, (ms, sd) in enumerate(seeds) if ms == t.delay_ms and sd == t.seed)
+                    calib["seed"] = calib["seed"] - (seeds[idx + di][0] - seeds[idx][0]) / frlg.FRAME_MS
+                    log(f"  タイトルの補正を {calib['seed']:.1f} に直す")
+                elif not di and (sure or abs(dn) <= 300):
+                    calib["ingame"] = calib["ingame"] - dn
+                    log(f"  ゲーム内の補正を {calib['ingame']} に直す")
+            st.setdefault("misses", []).append({"nature": nat, "observed": observed, "cands": d[:3], "calib": dict(calib)})
         st.update({"pick": idx, "calib": calib})
         all_ = load_state()
         all_[a.target] = st
