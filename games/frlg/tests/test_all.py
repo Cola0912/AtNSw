@@ -2006,3 +2006,50 @@ class TestHoldMs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBike(unittest.TestCase):
+    """自転車: 乗っているときは 1 マス 6 フレームで、B を押さずに一続きの入力にする。乗れないマップに入ったら降りたとみなす"""
+
+    def _runner(self):
+        import controller.runner as R
+        from navigation.world import World
+        r = R.Runner.__new__(R.Runner)
+        r.w = World()
+        r.log = lambda m: None
+        r.sleep = lambda t: None
+        r.on_bike, r.bike_ok, r.bike_short, r.no_bike_maps = True, True, 0, set()
+        r.can_run, r.surfing, r.healing, r.dry_run = True, False, False, True
+        r.trace, r.blocked = [], set()
+        held = []
+
+        class Pad:
+            def queue_holds(self, h):
+                held.extend(h)
+
+            def busy(self):
+                return False
+
+        class Tm:
+            def input(self, *a, **k):
+                pass
+        r.pad, r.tm = Pad(), Tm()
+        return r, R, held
+
+    def test_bike_chain_timing(self):
+        r, R, held = self._runner()
+        r.pos = ("MAP_ROUTE6", 10, 20)
+        moves = [{"map_id": "MAP_ROUTE6", "x": 10, "y": 20 - i, "dir": "UP", "action": "walk"} for i in range(1, 5)]
+        r.wait_field = lambda ctx, prior=(), expect=None, **k: tuple(expect)
+        self.assertEqual(r._walk_chain(moves, R.Ctx(), False), "ok")
+        self.assertEqual(len(held), 1)
+        btns, ms = held[0]
+        self.assertEqual(btns, ("UP",))                       # 自転車では B を押さない
+        self.assertAlmostEqual(ms, 3.5 * R.BIKE_EXACT, delta=2)  # 4 マス目の途中で離す
+
+    def test_bike_maps(self):
+        r, R, held = self._runner()
+        self.assertTrue(r._bike_map("MAP_ROUTE6"))
+        self.assertFalse(r._bike_map("MAP_CERULEAN_CITY_POKEMON_CENTER_1F"))
+        step = {"map_id": "MAP_CERULEAN_CITY_POKEMON_CENTER_1F", "x": 7, "y": 8, "dir": "UP", "action": "walk"}
+        self.assertFalse(r.bike_tile(step))

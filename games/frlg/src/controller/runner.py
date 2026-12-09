@@ -56,6 +56,9 @@ STEP_MS = 267               # 1マス歩く時間（16フレーム、59.73fps）
 STEP_EXACT = 16 / 59.7275 * 1000   # 続けて歩くときの1マスの時間（ms）。予約入力の切り替え時刻の計算に使う
 SWITCH_EARLY = STEP_EXACT / 2      # 方向の切り替えは、その区間の最後の1マスの真ん中で行う（前後に半マス分の余裕）
 RUN_EXACT = 8 / 59.7275 * 1000    # 走る（B を押しながら）ときの1マスの時間（8フレーム）
+# 自転車の1マスの時間（6フレーム: bike.c → PlayerRideWaterCurrent → MOVE_SPEED_FAST_2 の 2,3,3,2,3,3 ドット）
+BIKE_EXACT = 6 / 59.7275 * 1000
+BIKE_MOUNT_MIN = 6                # これより短い区間では自転車に乗らない（乗るのに 1 秒ほどかかる）
 MAX_CHAIN = 40                     # 1回の予約で歩く最大マス数
 HOLD_EARLY_MS = 60          # 長押しは n マス分よりこれだけ早く離す
 TURN_MS = 60                # 向きが違うとき、向き変更の分だけ長く押す（実機の値は未確認。足りなければ閉ループで補う）
@@ -225,6 +228,12 @@ class Runner:
         self.can_run = False
         self.dry_run = dry_run
         self.pos = None              # 最後に確かめた位置 (map, x, y)
+        # 自転車（SELECT に登録済みなら bike_ok）。on_bike は乗っているとみなしているか。乗れないマップへ移ると
+        # ゲームが降ろす（overworld.c GetAdjustedInitialTransitionFlags）ので、マップが変わったときに直す
+        self.bike_ok = False
+        self.on_bike = False
+        self.bike_short = 0
+        self.no_bike_maps = set()
         self.facing = None           # 分かっているときだけ
         self.trace = []
         self.graph = map_graph(world)   # 位置推定で先に調べる隣のマップ
@@ -2075,6 +2084,9 @@ class Runner:
                 # 予定の位置でマスに揃って止まっていれば、1回の確認で次へ進む（曲がり角で止まる時間を短くする）
                 fast = settle_s <= 0 and expect is not None and key == tuple(expect) and ctx.ui == ui_start and last is None
                 if fast or (key == last and (settle_s <= 0 or clock() - since >= settle_s)):
+                    if self.on_bike and (self.pos is None or key[0] != self.pos[0]) and not self._bike_map(key[0]):
+                        self.on_bike = False
+                        self.log(f"  自転車に乗れない {key[0]} に入ったので、降りたとみなす")
                     self.pos = key
                     return key
                 if key != last:
@@ -2297,6 +2309,7 @@ class Runner:
         else:
             return False
         self.surfing = False
+        self.on_bike = False          # とんだ先には歩いて降りる
         self.facing = None
         now = self.wait_field(Ctx(), prior=[land[0]], expect=land)
         if tuple(now[:3]) != tuple(land):
@@ -2321,6 +2334,7 @@ class Runner:
     def surf_start(self, step):
         """水の方を向いて A →「なみのりを つかいますか？」に はい → 水の上へ（field_specials / FldEff_UseSurf）"""
         d = step["dir"]
+        self.on_bike = False          # なみのりをすると自転車からは降りる（SetPlayerAvatarTransitionFlags SURFING）
         self.face(d)
         self.press("A")
         self.wait_field(Ctx(answers=[True]), settle_s=self.event_settle)
@@ -2340,6 +2354,55 @@ class Runner:
         if m is None or not m.header.get("allow_running"):
             return False
         return not self.w.is_("IsRunningDisallowed", int(m.behavior[step["y"], step["x"]]))
+
+    def _bike_map(self, mid):
+        m = self.w.maps.get(mid)
+        return bool(m is not None and m.header.get("allow_cycling")) and mid not in self.no_bike_maps
+
+    def bike_tile(self, step):
+        """その1マスを自転車で進めるか（乗っていて、マップが自転車を許し、床が自転車で通れない種類でない。
+        走れない床 MB_RUNNING_DISALLOWED は自転車では壁になる: bike.c MetatileBehaviorForbidsBiking）"""
+        if not self.on_bike or step["action"] not in ("walk", "run", "connection"):
+            return False
+        m = self.w.maps.get(step["map_id"])
+        if m is None or not self._bike_map(step["map_id"]):
+            return False
+        return not self.w.is_("IsRunningDisallowed", int(m.behavior[step["y"], step["x"]]))
+
+    def maybe_mount(self, moves, ctx):
+        """自転車に乗れるマップで、この先しばらく自転車で進めるなら SELECT（登録した自転車）で乗る。
+        2026-12-09 ユーザー「走れるフィールドでは走り以上のスピードで移動して」"""
+        if not self.bike_ok or self.on_bike or self.surfing or self.dry_run or not self.pos:
+            return False
+        mid = self.pos[0]
+        if not self._bike_map(mid):
+            return False
+        m = self.w.maps[mid]
+        if self.w.is_("IsRunningDisallowed", int(m.behavior[self.pos[2], self.pos[1]])):
+            return False
+        n = 0
+        for s_ in moves:
+            if s_["action"] not in ("walk", "run", "connection"):
+                break
+            mm = self.w.maps.get(s_["map_id"])
+            if mm is None or not self._bike_map(s_["map_id"]) or self.w.is_("IsRunningDisallowed", int(mm.behavior[s_["y"], s_["x"]])):
+                break
+            n += 1
+        if n < BIKE_MOUNT_MIN:
+            return False
+        self.press("MINUS", ms=80)
+        self.sleep(1.0)
+        st = self.cls.classify(to_gba(self.src.frame()))
+        if st.kind == "dialog":
+            # 「ここでは つかえません」など。閉じて、このマップでは乗らない
+            self.log(f"  {mid} では自転車に乗れなかった（文が出た）。このマップでは乗らない")
+            self.no_bike_maps.add(mid)
+            self.wait_field(ctx, prior=[mid])
+            return False
+        self.on_bike = True
+        self.bike_short = 0
+        self.log(f"  自転車に乗る（この先 {n} マス自転車で進む）")
+        return True
 
     def goto(self, goal, gs, ctx=None, allow_coord=(), stop_on_ui=False):
         """goal=(map,x,y) まで1歩ずつ進む。着いたら True。
@@ -2382,6 +2445,14 @@ class Runner:
             if moves[0]["action"] == "surf_start":
                 self.surf_start(moves[0])
                 continue
+            if moves[0]["action"] in ("walk", "run", "connection") and self.maybe_mount(moves, ctx):
+                continue
+            if self.on_bike and moves[0]["action"] in ("walk", "run", "connection") and not self.bike_tile(moves[0])                     and moves[0]["map_id"] == self.pos[0]:
+                # 次のマスは自転車では通れない（走れない床）。SELECT で降りる
+                self.press("MINUS", ms=80)
+                self.sleep(0.8)
+                self.on_bike = False
+                self.log("  自転車では通れない床なので降りる")
             if self.chain_ok and self.facing == d and not self.surfing:   # なみのりは速さが違うので1マスずつ
                 res = self._walk_chain(moves, ctx, stop_on_ui)
                 if res == "ui_stop":
@@ -2400,7 +2471,9 @@ class Runner:
                     break
                 n += 1
             n = max(1, n) if moves[0]["action"] in ("walk", "run", "connection") and not self.surfing else 1
-            if n > 1 and self.chain_ok and self.facing != d and self.run_tile(moves[0]):
+            if n > 1 and self.on_bike and not self.bike_tile(moves[0]):
+                n = 1          # 自転車で通れない床（MB_RUNNING_DISALLOWED）: 押しても進めない。1 マスずつ確かめる
+            if n > 1 and self.chain_ok and self.facing != d and (self.run_tile(moves[0]) or self.bike_tile(moves[0])):
                 # 走れる所で向きが違う: 向き変え＋1マスだけ押し、残りは次の回に B を押しながらの一続きの入力（走り）で進む。
                 # 以前はここで最大 8 マスを歩きの速さで長押ししていた（2026-12-09 ユーザー「走れるフィールドでは走り以上のスピードで」）
                 n = 1
@@ -2452,7 +2525,9 @@ class Runner:
         for s_ in moves:
             if s_["action"] not in ("walk", "run", "connection") or tiles >= MAX_CHAIN:
                 break
-            run = self.run_tile(s_)
+            if self.on_bike and not self.bike_tile(s_):
+                break                       # 自転車では通れない床の手前で区切る
+            run = "bike" if self.on_bike else self.run_tile(s_)
             if segs and segs[-1][0] == s_["dir"] and segs[-1][2] == run:
                 segs[-1][1] += 1
             else:
@@ -2463,16 +2538,16 @@ class Runner:
         # 区間の終わりの時刻（走るマスは 8 フレーム、歩くマスは 16 フレーム）。切り替えは最後の1マスの真ん中
         holds, t_tiles, t_prev = [], 0.0, 0.0
         for i, (d, n, run) in enumerate(segs):
-            per = RUN_EXACT if run else STEP_EXACT
+            per = BIKE_EXACT if run == "bike" else (RUN_EXACT if run else STEP_EXACT)
             t_tiles += n * per
             t_end = t_tiles - per / 2
-            holds.append(((d, "B") if run else (d,), round(t_end) - round(t_prev)))
+            holds.append(((d, "B") if run is True else (d,), round(t_end) - round(t_prev)))
             t_prev = t_end
         step = moves[tiles - 1]
         expect = (step["map_id"], step["x"], step["y"])
         before = tuple(self.pos)
         ui0 = ctx.ui
-        self.trace.append("chain:" + ",".join(f"{d}{n}{'r' if run else ''}" for d, n, run in segs))
+        self.trace.append("chain:" + ",".join(f"{d}{n}{'b' if run == 'bike' else ('r' if run else '')}" for d, n, run in segs))
         self.pad.queue_holds(holds)
         try:
             # 入力の表示（デバッグ表示）にも送る。押し続ける入力は順に押されるので、始まるまでの時間を付ける
@@ -2497,6 +2572,17 @@ class Runner:
         self.facing = segs[-1][0] if now == expect else None
         if now != expect:
             self.log(f"  続けて歩いた結果 {now}（予定 {expect}）。その場から探し直す")
+            if self.on_bike and any(sg[2] == "bike" for sg in segs) and ctx.ui == ui0 and now[0] == before[0]:
+                # 自転車の速さで押したのに、半分も進まなかった: 実は乗っていない（降りた・乗れていない）とみなす
+                done = next((i + 1 for i, s_ in enumerate(moves[:tiles]) if (s_["map_id"], s_["x"], s_["y"]) == now), 0)
+                if done < tiles * 0.55:
+                    self.bike_short += 1
+                    if self.bike_short >= 2:
+                        self.log(f"  自転車の速さで進まない（{done}/{tiles} マス）。乗っていないとみなす")
+                        self.on_bike = False
+                        self.bike_short = 0
+        elif self.on_bike:
+            self.bike_short = 0
         if now[0] != before[0]:
             self.blocked = {b for b in self.blocked if b[0] == now[0]}
         if stop_on_ui and ctx.ui > ui0:
