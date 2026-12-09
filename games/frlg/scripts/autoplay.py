@@ -439,6 +439,11 @@ def setup_catching(runner, a, log):
                     IT.add(bag, it, -1)
                     if r.get("hp_after") is not None:
                         runner.member_hp[u] = r["hp_after"]
+                    elif it in IT.HEAL_HP:
+                        # 使えた文は読めたが HP を読み直せなかった（2026-12-09 実機）。回復量から見積もる
+                        mx = my_mon(party[k]).stats()["HP"]
+                        add = 1.0 if IT.HEAL_HP[it] is None else IT.HEAL_HP[it] / max(1, mx)
+                        runner.member_hp[u] = min(1.0, (runner.member_hp.get(u) or 0) + add)
                     if it in IT.CURE:
                         from recognition.text_events import MAJOR_CONDS
                         runner.conds[u] = [c for c in runner.conds.get(u, []) if c not in MAJOR_CONDS]
