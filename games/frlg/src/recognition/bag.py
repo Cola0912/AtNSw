@@ -83,7 +83,8 @@ def item_menu(gba):
     cur = None
     for i, yc in enumerate(CTX_Y[off:]):
         a, sa = menus.read_dark_line(gba, 168, 232, yc)
-        if a.startswith("▶"):
+        # 戦闘中の小メニューでは ▶ の前に枠の線を 1 文字に読むことがある（2026-12-10 実機: 'N▶つかう'）
+        if "▶" in a[:2]:
             cur = i
     return {"items": items, "cursor": cur}
 
