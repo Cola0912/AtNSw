@@ -3199,13 +3199,24 @@ class Runner:
             return "unknown"
         new = " ".join(r["text"] for r in list(self.text.history)[n0:])
         self.log(f"  ゴミ箱 {i}（{x},{y}）: {new or '（文が読めない）'}")
-        if "2つめ" in new or "ふたつめ" in new or "２つめ" in new:
-            return "second"
-        if "もどっ" in new or "リセット" in new:
+        return self.trash_result(new)
+
+    @staticmethod
+    def trash_result(new):
+        """ゴミ箱を調べた文から結果を決める。文（pokefirered）:
+        1つ目「おっと! ゴミばこの そこに スイッチが あった! おして みよう! … ポチッとな / でんどうドアの だい1の ロックが はずれた!」
+        2つ目「おっ! また スイッチが あった! … / だい2の ロックが はずれた!」
+        外れ「ガサゴソ… なかは ゴミ ばっかり! / あッ! でんどうドアの ロックが もどって しまった!」
+        「スイッチ」は「スケッチ」と読み違えることがある（2026-12-09 実機）ので、ロック・ポチッ でも見る"""
+        t = (new or "").replace(" ", "")
+        if "もどっ" in t or "リセット" in t:
             return "reset"
-        if "スイッチ" in new:
+        if any(k in t for k in ("ドアがひらいた", "ひらいた", "だい2", "だい２", "2つめ", "ふたつめ", "２つめ")) or                 (any(k in t for k in ("もうひとつ", "また")) and any(k in t for k in ("ロック", "はずれ", "スイッチ", "スケッチ"))):
+            # 2つ目は「だい2の ロック」「でんどうドアが ひらいた」（英語版 The second electric lock opened! The motorized door opened!）
+            return "second"
+        if any(k in t for k in ("ロックがはずれ", "はずれた", "スイッチ", "スケッチ", "ポチッ", "おしてみよう")):
             return "first"
-        if "ゴミ" in new or "ない" in new:
+        if "ばっかり" in t or "ガサゴソ" in t or "ゴミ" in t:
             return "trash"
         return "unknown"
 
@@ -3224,13 +3235,24 @@ class Runner:
         order = list(range(1, 16))
         for attempt in range(12):
             first = None
+            restart = False
             for i in order:
                 r = self._trash_check(i, gs)
+                if r == "unknown":
+                    # 1つ目を探している間は、同じゴミ箱をもう一度調べても状態は変わらない（外れならまた「ゴミばっかり」）
+                    self.log(f"  ゴミ箱 {i} の文が読めない。もう一度調べる")
+                    r = self._trash_check(i, gs)
                 if r == "first":
                     first = i
                     break
+                if r == "reset":
+                    restart = True         # 前に押したスイッチが戻った（スイッチが選び直された）。最初から探す
+                    self.log("  スイッチが選び直された。最初から探す")
+                    break
                 if r == "unknown":
                     raise Stop(f"ゴミ箱 {i} の文が読めない。しかけの状態が分からないので止まる")
+            if restart:
+                continue
             if first is None:
                 raise Stop("15 個のゴミ箱を調べても1つ目のスイッチが無かった（読み違えのおそれ）")
             for j in self.trash_neighbors(first):
