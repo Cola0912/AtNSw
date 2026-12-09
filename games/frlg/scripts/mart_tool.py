@@ -127,7 +127,8 @@ class MartTool:
         target = None
         for attempt in range(2):
             self.press("A", settle=1.0)      # 品を選ぶ
-            t0 = self.wait_text(("いくつ", "たりない"), timeout=3.0)
+            # 「〜を いくつ おかいあげに なりますか?」。「いくつ」の「つ」が読めないことがある（2026-12-09 実機「どくけしをいく ?」）
+            t0 = self.wait_text(("いくつ", "おかいあげ", "たりない"), timeout=3.0)
             if t0 and "たりない" in t0:
                 self.log("  お金が足りない（1 こ も買えない）")
                 break
