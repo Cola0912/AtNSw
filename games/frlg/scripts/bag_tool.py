@@ -293,7 +293,8 @@ class BagTool:
             t = msg_text(self.crisp())
             if t and (not seen or seen[-1] != t):
                 seen.append(t)
-            if t and any(w in t for w in ("かいふく", "なおった", "こうかが", "もとに", "げんき")):
+            # フィールドでは「いいキズぐすりを ニドリーノに つかった!」と出る（2026-12-09 実機）
+            if t and any(w in t for w in ("かいふく", "なおった", "こうかが", "もとに", "げんき", "つかった")):
                 text = t
                 break
             if not retried and time.monotonic() - t0 > 2.5 and "どのポケモン" in (t or ""):
