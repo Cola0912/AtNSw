@@ -63,6 +63,7 @@ RUN_EXACT = 8 / 59.7275 * 1000    # 走る（B を押しながら）ときの1�
 BIKE_EXACT = 6 / 59.7275 * 1000
 BIKE_MOUNT_MIN = 6                # これより短い区間では自転車に乗らない（乗るのに 1 秒ほどかかる）
 MAX_CHAIN = 40                     # 1回の予約で歩く最大マス数
+DOOR_OPEN_DIFF = 12.0              # カードキーの扉: 押す前と後の正面の画面の差がこれ以上なら開いた
 HOLD_EARLY_MS = 60          # 長押しは n マス分よりこれだけ早く離す
 TURN_MS = 60                # 向きが違うとき、向き変更の分だけ長く押す（実機の値は未確認。足りなければ閉ループで補う）
 OPPOSITE = {"UP": "DOWN", "DOWN": "UP", "LEFT": "RIGHT", "RIGHT": "LEFT"}
@@ -2683,6 +2684,8 @@ class Runner:
             # 最初の位置推定。ポケモンセンターのように同じ見た目のマップがあるので、目的地のマップを先に調べる
             self.wait_field(ctx, prior=[goal[0]])
         flew = False
+        chain_fail = 0             # 続けて歩いて予定の所へ着けなかった回数（戦闘・会話を挟まずに続いた分）
+        ui_c = ctx.ui
         for _ in range(self.max_steps):
             if tuple(self.pos) == tuple(goal):
                 self.tm.set(route=None)
@@ -2723,8 +2726,13 @@ class Runner:
                 self.sleep(0.8)
                 self.on_bike = False
                 self.log("  自転車では通れない床なので降りる")
-            if self.chain_ok and self.facing == d and not self.surfing:   # なみのりは速さが違うので1マスずつ
+            if self.chain_ok and self.facing == d and not self.surfing and chain_fail < 2:
+                # なみのりは速さが違うので1マスずつ。続けて歩いて予定の所へ 2 回続けて着けなかったら、この goto の間は
+                # 1 マスずつ確かめる（2026-12-09 シルフ 7F: 閉じた扉に当たって元の所へ戻り、同じ続けて歩くのを延々と繰り返した）
+                self._chain_miss = False
                 res = self._walk_chain(moves, ctx, stop_on_ui)
+                chain_fail = chain_fail + 1 if self._chain_miss and ctx.ui == ui_c else 0
+                ui_c = ctx.ui
                 if res == "ui_stop":
                     return False
                 if res == "ok":
@@ -2868,6 +2876,7 @@ class Runner:
         now = self.wait_field(ctx, prior=[expect[0]], expect=expect)
         self.facing = segs[-1][0] if now == expect else None
         if now != expect:
+            self._chain_miss = True
             self.log(f"  続けて歩いた結果 {now}（予定 {expect}）。その場から探し直す")
             if self.on_bike and any(sg[2] == "bike" for sg in segs) and ctx.ui == ui0 and now[0] == before[0]:
                 # 自転車の速さで押したのに、半分も進まなかった: 実は乗っていない（降りた・乗れていない）とみなす
@@ -3244,13 +3253,52 @@ class Runner:
             self.force_fight = False
             self.static_catch = None
 
+    @staticmethod
+    def _is_card_door(op):
+        """カードキーで開ける扉（シルフカンパニーの看板 SilphCo_*_EventScript_Door*）"""
+        sc = op.get("script") or ""
+        return op.get("target") == "sign" and sc.startswith("SilphCo_") and "_EventScript_Door" in sc
+
+    @staticmethod
+    def _door_diff(a, b, face):
+        """主人公の正面 2 マス分（扉は 2x2）の、押す前と後の画面の差（明るさの平均の差の絶対値の平均）"""
+        # 主人公のマスは画面の (112..127, 72..87)。正面の 2 マスと、左右に 1 マスずつ広げた範囲
+        x0, y0 = {"UP": (96, 40), "DOWN": (96, 88), "LEFT": (80, 56), "RIGHT": (128, 56)}[face]
+        w, h = ((48, 32) if face in ("UP", "DOWN") else (32, 48))
+        ra = a[y0:y0 + h, x0:x0 + w].astype(np.int16)
+        rb = b[y0:y0 + h, x0:x0 + w].astype(np.int16)
+        return float(np.abs(ra - rb).mean())
+
     def _run_op_body(self, kind, op, gs, ctx, goal):
         if kind == "talk":
-            self.goto(goal, gs, ctx)
-            self.face(op["face"])
-            self.press("A")
-            # 台本で別のマップへ移される手順（warp_map）は、そのマップを先に調べて位置を読む
-            self.wait_field(ctx, settle_s=self.event_settle, prior=[op["warp_map"]] if op.get("warp_map") else ())
+            door = self._is_card_door(op)
+            for attempt in range(3):
+                self.goto(goal, gs, ctx)
+                self.face(op["face"])
+                before = to_gba(self.src.frame()) if door and not self.dry_run else None
+                self.press("A")
+                # 台本で別のマップへ移される手順（warp_map）は、そのマップを先に調べて位置を読む
+                self.wait_field(ctx, settle_s=self.event_settle, prior=[op["warp_map"]] if op.get("warp_map") else ())
+                if before is None:
+                    break
+                diff = self._door_diff(before, to_gba(self.src.frame()), op["face"])
+                if diff >= DOOR_OPEN_DIFF:
+                    self.log(f"  扉が開いた（前の正面との差 {diff:.1f}）")
+                    break
+                # 2026-12-09 シルフ 7F: 扉へ向かう途中でトレーナー戦になり、勝ったあと押した A では扉が開かず、
+                # 開いたとして奥のわざマシンへ向かって閉じた扉に当たり続けた。開いたことを画面で確かめる
+                # 前から開いていた（調べても何も変わらない）こともあるので、正面へ 1 歩進めるか試す
+                here = tuple(self.pos)
+                self.press(op["face"], ms=160)
+                now = self.wait_field(ctx)
+                if now != here:
+                    self.log(f"  扉は開いていた（正面へ進めた {now}）。戻る")
+                    self.goto(goal, gs, ctx)
+                    break
+                self.log(f"  扉が開いていない（正面の差 {diff:.1f}、{self.pos}）。もう一度調べる（{attempt + 1}/3）")
+                self.sleep(0.8)
+            else:
+                raise Stop(f"{op.get('script')} の扉が開かない")
             if (op.get("script") or "").endswith("_Nurse"):
                 self._healed()
         elif kind == "step_on":
