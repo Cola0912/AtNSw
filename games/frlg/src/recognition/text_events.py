@@ -181,7 +181,7 @@ def parse(text):
                 ev["side"] = "opp" if val.strip() else "me"
             elif role == "species":
                 ev["name"] = val
-                ev["species"] = names.species_id(val)
+                ev["species"] = names.species_id(val) or _nickname_species(val)
             elif role == "move":
                 ev["move_name"] = val
                 ev["move"] = names.move_id(val)
@@ -199,3 +199,19 @@ def parse(text):
     if any(e["type"] == "opp_fainted" for e in out):
         out = [e for e in out if e["type"] != "fainted"]
     return out
+
+
+def _nickname_species(name):
+    """手持ちの記録のニックネーム（交換で来たポケモン: じんすけ・バリヤン）→ 種類。無ければ None
+    （2026-12-10 実機: 「バリヤンは レベル15 に あがった」を読めず、技を覚える問いで止まった）"""
+    if not name:
+        return None
+    try:
+        import json
+        from common.paths import DATA
+        party = json.loads((DATA / "story_replay" / "party.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, ImportError):
+        return None
+    n = name.replace(" ", "")
+    hit = [p.get("species") for p in party if p.get("nickname") and p["nickname"].replace(" ", "") == n]
+    return hit[0] if len(hit) == 1 else None
