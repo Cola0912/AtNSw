@@ -133,6 +133,17 @@ class AcePrep:
                 pl[k]["level"] = step_goal
                 self.save(pl)
                 continue
+            hf = self.party()[k].get("hp_frac_seen")
+            if hf is not None and hf < getattr(self.r, "heal_hp", 0.5):
+                # 育てるポケモンが ひんし・HP が少ない（手持ち画面で確かめた）。先頭にしても戦えず、逃げ続ける
+                # （2026-12-10 実機: ひんしのバリヤードを先頭にして 16 ばんどうろで待った）。先に回復する
+                self.log(f"  {species} の HP {hf:.0%}（手持ち画面）。育てる前に回復する")
+                self.r.heal(self.gs)
+                from battle.brain import load_party as _lp, save_party as _sp
+                pl_ = _lp()
+                for p_ in pl_:
+                    p_["hp_frac_seen"] = 1.0       # ポケモンセンターで全員回復した
+                _sp(pl_)
             self.r.ace_train = True
             try:
                 self.train_member(k, step_goal, m, self.gs)
