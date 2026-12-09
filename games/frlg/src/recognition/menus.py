@@ -313,9 +313,19 @@ def party_screen(gba):
         return None
     o = _orange(gba)
     mask = _text_mask(gba)
-    counts = [int(o[MAIN_BOX[1]:MAIN_BOX[3], MAIN_BOX[0]:MAIN_BOX[2]].sum())]
-    counts += [int(o[y0:y1, x0:x1].sum()) for x0, y0, x1, y1 in (right_box(i) for i in range(1, 6))]
-    selected = int(np.argmax(counts)) if max(counts) > 200 else None
+    # 選んでいる枠は縁がオレンジになる。枠の中まで数えると、HP の少ないポケモンの赤い HP バーやアイコンの色を
+    # 選択と取り違える（2026-12-10 実機: 先頭を選んでいるのに、HP 11/58 のバリヤード（6 番目）を選んでいると読んだ）。縁だけ数える
+    # ひんしの枠は地も縁も橙っぽい色（BGR 43,137,175 あたり）になる。選択の縁（50,88,198 あたり）は緑が低いので、緑 < 115 に絞る
+    # （2026-12-10 実機: 先頭を選んでいるのに、ひんしのバリヤード（6 番目）を選んでいると読んだ）
+    gch = gba[..., 1].astype(int)
+    o_sel = o & (gch < 115)
+
+    def _border(x0, y0, x1, y1, w=3):
+        sub = o_sel[y0:y1, x0:x1].copy()
+        sub[w:-w, w:-w] = False
+        return int(sub.sum())
+    counts = [_border(*MAIN_BOX)] + [_border(*right_box(i)) for i in range(1, 6)]
+    selected = int(np.argmax(counts)) if max(counts) > 40 else None
     slots = []
     # 先頭
     nm, sid, ns, gap = match_species_name(mask, *MAIN_NAME)
