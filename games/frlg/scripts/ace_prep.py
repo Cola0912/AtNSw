@@ -103,9 +103,24 @@ class AcePrep:
             self.goto_pc()                       # 道のりだけ確かめる
             self.save(party[:k] + party[k + 1:])
             return
+        # パソコンの画面の名前の読みは崩れやすい（2026-12-09 ラプラス → 'ラブヨ?,'）。先に手持ち画面で k 番目が sp だと
+        # 確かめておき、パソコンでは名前を照らさずに並びの番号であずける（にがす は選ばない仕組みはそのまま）
+        from party_tool import PartyTool
+        from controller.runner import Ctx
+        pt = PartyTool(self.r.src, self.r.pad, log=self.log)
+        try:
+            scr = pt.read()
+        finally:
+            pt.close_party()
+            self.r.facing = None
+            self.r.wait_field(Ctx(), prior=[self.r.pos[0]] if self.r.pos else [])
+        got = (scr["slots"][k] or {}).get("species") if k < len(scr["slots"]) else None
+        if got != sp:
+            raise RuntimeError(f"手持ち画面の {k + 1} 番目は {got}（あずけるのは {sp}）。あずけない")
         self.goto_pc()
         from pc_tool import PCTool, record_deposited
         tool = PCTool(self.r.src, self.r.pad, log=self.log)
+        tool.name_check = False
         tool.deposit([(k, sp)])
         record_deposited(party, [(k, sp)], note="任意コード実行の準備で手持ちを空けた（ace_prep）")
         from controller.runner import Ctx

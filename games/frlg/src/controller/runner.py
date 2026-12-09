@@ -2809,8 +2809,8 @@ class Runner:
                         f_.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "map": now[0], "dir": d, "ms": ms,
                                              "planned": n, "moved": abs(now[1] - before[1]) + abs(now[2] - before[2]),
                                              "bike": bool(self.on_bike), "facing_known": self.facing == d,
-                                             "safe": bool(safe)}, ensure_ascii=False) + "
-")
+                                             "safe": bool(safe)}, ensure_ascii=False))
+                        f_.write(chr(10))
                 except OSError:
                     pass
             # 途中で戦闘・会話が起きたら向きは分からない（トレーナーに見つかるとその人の方を向く）
