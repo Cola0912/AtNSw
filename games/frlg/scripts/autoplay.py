@@ -1181,6 +1181,13 @@ def main(argv=None):
             log(f"  均等なレベル上げを終えた（{here} から {runner.pos[0]} へ動いた。次の手順の goto で戻る）")
 
     try:
+        if a.where and "," in a.where:
+            # --where MAP,x,y: 座標も与える（霧のポケモンタワーなど一致度の低い所で、始めの位置推定が決まらず止まった。
+            # 2026-12-09 実機。近くの低い一致度の候補を採れるようにする）
+            m_, x_, y_ = a.where.split(",")
+            a.where = m_
+            runner.pos = (m_, int(x_), int(y_))
+            log(f"  始めの位置を {runner.pos} とする（--where の座標）")
         if a.where:
             from controller.runner import Ctx
             runner.wait_field(Ctx(), prior=[a.where])
