@@ -2795,6 +2795,11 @@ class Runner:
                 ms = 50
             elif n == 1:
                 ms = 80 if self.facing == d else 160     # 向きが違うときは長めに押す（向き変更＋1歩）
+            elif self.on_bike and self.bike_tile(moves[0]):
+                # 自転車の長押し: 1 マス 6 フレーム（約 100ms）。前は歩きの長さ（1 マス 267ms）で押していて、
+                # 8 マスのつもりで 20 マス進んだ（2026-12-09 実機 ハナダ。logs/move_calib.jsonl の実測 2076ms で 20 マス）。
+                # 自転車は向きを変えずにすぐ進むので、向きの分は足さない。最後のマスの真ん中で離す
+                ms = max(50, round((n - 0.5) * BIKE_EXACT))
             else:
                 # n マス分より少し短く押す（離した時点で歩き始めた1マスは最後まで進むので、行き過ぎない）
                 ms = hold_ms(n, d, self.facing)
