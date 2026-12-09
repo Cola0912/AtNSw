@@ -205,6 +205,7 @@ class Runner:
         self.battle_item_hook = None     # 戦闘中に回復の道具を使う (道具, 戦闘中の手持ち画面の位置) → 使えたら True
         self.item_walk_min = 40          # ポケモンセンターまでこれより遠ければ、先に道具で回復する（近ければ歩いて無料で）
         self.teach_hook = None           # 実機でひでんマシン・わざマシンを覚えさせる（scripts/teach_tool.py）
+        self.after_op_hook = None        # 手順を1つ終えたあと（自転車をもらったら登録する など）
         self.mart_hook = None            # 実機: ショップで買う（scripts/mart_tool.py）。op と立っている位置を渡す
         self.force_fight = False         # この手順の野生は捕まえず・逃げずに戦う（ポケモンタワーのガラガラの幽霊）
         self.static_catch = None         # この手順の固定シンボルを捕まえる {species, level}（逃げる・倒すと二度と会えない。カビゴン）
@@ -3450,6 +3451,8 @@ class Runner:
                 pass
             res = self.run_op(op, gs, allow_gift=allow_gift)
             results.append({"op": i, "result": res, "pos": self.pos})
+            if self.after_op_hook and not self.dry_run:
+                self.after_op_hook(op, gs)
             if collect and self.pos:
                 # 次の手順がこのマップを離れるときに、このマップの残りの道具を取る。
                 # 状態は次の手順の直前のもの（ストーリー再生で取った道具はフラグが立っていて取らない）

@@ -85,6 +85,21 @@ def bag_screen(gba):
     return {"rows": rows, "cursor": cursor, "names": names}
 
 
+def bag_any(gba):
+    """バッグが開いているか（どのポケットでも）。たいせつなもの は個数が無く bag_screen では分からないので、
+    一覧の行（x 88〜215）が 3 行以上はっきり読め、どれかに ▶ があるかでも見る"""
+    if bag_screen(gba):
+        return True
+    good, arrow = 0, False
+    for yc in ROW_Y:
+        t, sc = menus.read_dark_line(gba, 88, 215, yc)
+        t = _norm(t)
+        if sc >= 0.9 and len(t) >= 2:
+            good += 1
+            arrow = arrow or t.startswith("▶")
+    return good >= 3 and arrow
+
+
 def item_menu(gba):
     """道具の小メニュー（つかう/…/やめる）。{"items": [...], "cursor": i} または None"""
     items = []
@@ -169,7 +184,8 @@ class BagTool:
             if sm["cursor_text"] != "バッグ":
                 raise Stop(f"カーソルを「バッグ」に合わせられない: {sm}")
             self.press("A", settle=1.5)
-            bs = self.wait_for(self.screen, timeout=4.0, what="バッグ")
+            # バッグは前に開いていたポケットで開く。たいせつなもの（個数が無い）だと一覧と判定できないので、
+            # 先に左へ送ってから確かめる（2026-12-09 実機: わざマシンケースを見たあとに開いて止まった）
         return self.to_items_pocket()
 
     def to_items_pocket(self):
@@ -204,7 +220,7 @@ class BagTool:
             if item_menu(g):
                 self.press("B", settle=0.6)
                 continue
-            if self.screen():
+            if self.screen() or bag_any(self.crisp()):
                 self.press("B", settle=1.2)
                 continue
             if menus.start_menu(g):
@@ -214,7 +230,7 @@ class BagTool:
                 self.press("B", settle=1.0)
                 continue
             time.sleep(0.3)
-            if not (self.screen() or menus.start_menu(self.gba())):
+            if not (self.screen() or bag_any(self.crisp()) or menus.start_menu(self.gba())):
                 return True
         raise Stop("バッグを閉じられない")
 

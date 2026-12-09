@@ -502,6 +502,81 @@ def setup_catching(runner, a, log):
 
     runner.shop_hook = shop_hook
 
+    # ---------- ひでんマシンを覚えさせる・自転車を登録する ----------
+    bike_path = DATA / "story_replay" / "bike.json"
+    try:
+        runner.bike_ok = bool(json.loads(bike_path.read_text(encoding="utf-8")).get("registered"))
+    except (OSError, ValueError):
+        runner.bike_ok = False
+
+    def teach_hook(op):
+        """ひでんマシンを覚えさせる。だれに・どの技を忘れるかは battle/hm_plan.py（秘伝技要員を優先。
+        忘れる技は この先の強い相手への効き目がいちばん下がらない技）。わざマシンはここでは使わない（ユーザーの許可が要る）"""
+        from teach_tool import TeachTool, Stop as TeachStop
+        from battle.hm_plan import teach_target
+        from battle import data as bdata_
+        if not str(op.get("item", "")).startswith("ITEM_HM"):
+            raise Stop(f"{op.get('item')} はわざマシン。1 回しか使えないので、ユーザーの許可なしに使わない")
+        party_ = load_party()
+        k, f = teach_target(op, party_, hm_slaves=a.hm_slaves)
+        if k is None:
+            raise Stop(f"ひでんマシンを覚えさせられない: {f}")
+        mv = list(party_[k].get("moves") or [])
+        fi = mv.index(f) if (f and len(mv) >= 4 and f in mv) else None
+        log(f"  {op['move']} を {party_[k]['species']}（{k + 1} 番目）に覚えさせる"
+            + (f"（{f} を忘れる）" if fi is not None else ""))
+        tt = TeachTool(runner.src, runner.pad, log=log)
+        try:
+            tt.open_tm_case()
+            ok = tt.teach(op["move"], k, fi)
+        except TeachStop as e:
+            raise Stop(f"ひでんマシンを覚えさせられない: {e}")
+        finally:
+            try:
+                tt.close_case()
+            except TeachStop:
+                pass
+            runner.wait_field(__import__("controller.runner", fromlist=["Ctx"]).Ctx(),
+                              prior=[runner.pos[0]] if runner.pos else [], expect=runner.pos)
+        if not ok:
+            raise Stop(f"{op['move']} を覚えたと確かめられない（文が読めなかった）。画面を確かめる")
+        pl = load_party()
+        p_ = pl[k]
+        pp = list(p_.get("pp") or [None] * len(p_.get("moves") or []))
+        maxpp = (bdata_.moves().get(op["move"]) or {}).get("pp")
+        if fi is not None:
+            p_["moves"][fi] = op["move"]
+            if fi < len(pp):
+                pp[fi] = maxpp
+        else:
+            p_["moves"] = list(p_.get("moves") or []) + [op["move"]]
+            pp.append(maxpp)
+        p_["pp"] = pp
+        save_party(pl)
+        log(f"  {p_['species']} の技: {p_['moves']}")
+
+    runner.teach_hook = teach_hook
+
+    def after_op_hook(op, gs_):
+        """自転車をもらったら（ハナダの自転車屋）SELECT に登録して、乗れるマップでは自転車で進む
+        （2026-12-09 ユーザー「走れるフィールドでは走り以上のスピードで移動して」）"""
+        if op.get("script") != "CeruleanCity_BikeShop_EventScript_Clerk" or runner.bike_ok:
+            return
+        from teach_tool import TeachTool, Stop as TeachStop
+        try:
+            TeachTool(runner.src, runner.pad, log=log).register_key("じてんしゃ")
+        except TeachStop as e:
+            log(f"  自転車を登録できなかった（走って進む）: {e}")
+            return
+        finally:
+            runner.wait_field(__import__("controller.runner", fromlist=["Ctx"]).Ctx(),
+                              prior=[runner.pos[0]] if runner.pos else [], expect=runner.pos)
+        runner.bike_ok = True
+        bike_path.write_text(json.dumps({"registered": True, "t": time.strftime("%Y-%m-%d %H:%M:%S")}), encoding="utf-8")
+        log("  自転車を SELECT に登録した。乗れるマップでは自転車で進む")
+
+    runner.after_op_hook = after_op_hook
+
     def battle_item_hook(item, slot):
         from bag_tool import BagTool, Stop as BagStop
         bt = BagTool(runner.src, runner.pad, log=log)
