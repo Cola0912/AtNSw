@@ -1088,6 +1088,26 @@ def main(argv=None):
         if a.where:
             from controller.runner import Ctx
             runner.wait_field(Ctx(), prior=[a.where])
+        if a.real:
+            # 始めに手持ち画面を読み、並び・レベルを記録に合わせる（2026-12-09 実機: 先頭はリザードなのに記録はオニドリルが
+            # 先頭のままだった。どこで食い違ったかは分からない）
+            try:
+                from party_tool import PartyTool, reconcile, save_screen
+                from battle.brain import load_party, save_party
+                pt_ = PartyTool(runner.src, runner.pad, log=log)
+                try:
+                    scr_ = pt_.read()
+                finally:
+                    pt_.close_party()
+                save_screen(scr_)
+                pl_, notes_ = reconcile(load_party(), scr_)
+                if notes_ or [p_["species"] for p_ in pl_] != [p_["species"] for p_ in load_party()]:
+                    save_party(pl_)
+                    log("  手持ちの記録を画面に合わせた: " + ("、".join(notes_) or "並び順"))
+                else:
+                    log("  手持ちの記録は画面と同じ")
+            except Exception as e_:
+                log(f"  始めの手持ちの確認に失敗（記録のまま進む）: {e_}")
         if a.real and not a.no_heal_first and (a.heal_first or not runner.member_hp):
             log("  始めに回復する（手持ちの HP・状態異常の記録が無い）")
             runner.heal(stage_gs(stages[0]))
