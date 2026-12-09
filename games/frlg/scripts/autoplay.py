@@ -149,7 +149,11 @@ def setup_catching(runner, a, log):
             if wl is None:
                 rng_ = wild_level_range(species, runner.pos[0]) if runner.pos else None
                 wl = rng_[1] if rng_ else 99
-            return "train" if lv0 >= wl + 2 else "fight"
+            # 任意コード実行の準備で育てるとき（ace_train）は、場所を「野生の最高レベル ≤ いまのレベル + 2」で選んでいるので、
+            # 相手が同じレベルまでなら自分で戦う（2 以上高くないと入れ替える決まりだと、16 ばんどうろでほとんど毎回リザードンと
+            # 経験値を分け合い、育つのが半分の速さになった。2026-12-10）。HP が少なければ上で入れ替える
+            margin = 0 if getattr(runner, "ace_train", False) else 2
+            return "train" if lv0 >= wl + margin else "fight"
         return "fight" if runner.leveling else "run"
 
     def catch_role(species, party):

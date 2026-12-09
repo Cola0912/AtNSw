@@ -133,7 +133,11 @@ class AcePrep:
                 pl[k]["level"] = step_goal
                 self.save(pl)
                 continue
-            self.train_member(k, step_goal, m, self.gs)
+            self.r.ace_train = True
+            try:
+                self.train_member(k, step_goal, m, self.gs)
+            finally:
+                self.r.ace_train = False
 
     # ---------------------------------------------------------------- 手持ちの空き
     def free_slot(self):
