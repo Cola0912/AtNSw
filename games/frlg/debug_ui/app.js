@@ -345,6 +345,36 @@ function maxHp(p, evHp) {
   return { lo: Math.min(...v), hi: Math.max(...v) };
 }
 let partyHtml = "";
+// ---------------- ストーリーの進み具合 ----------------
+// 記録ファイルから組み立てた見込み（src/state/progress.py）。実機の画面で確かめた値ではない
+function renderProgress() {
+  // 戦闘中は戦闘AIの判断の欄に場所を譲る（右の列の高さが足りない）
+  $("pProgress").style.display = effectiveMode() === "battle" && !document.body.classList.contains("phone") ? "none" : "";
+  const g = S.records?.progress;
+  if (!g) { $("progress").innerHTML = UNK; return; }
+  if (g.error) { $("progress").innerHTML = `<span class="fail">${esc(g.error)}</span>`; return; }
+  const bar = (n, t) => (n != null && t) ? `<span class="bar"><i style="width:${Math.min(100, 100 * n / t)}%"></i></span>` : "";
+  const num = (n, t) => n == null ? UNK : `${n}${t ? ` / ${t}` : ""}`;
+  const st = g.stage;
+  const stage = st ? `${esc(st.stage)}（${st.index}/${st.total}・手順 ${st.finished ? st.ops : st.op}/${st.ops}${st.finished ? "・済み" : ""}）`
+    + (st.next ? ` <small class="low">次 ${esc(st.next)}</small>` : "") : UNK;
+  const badges = g.badges == null ? UNK : ["グレー", "ブルー", "オレンジ", "レインボー", "ピンク", "ゴールド", "クリムゾン", "グリーン"]
+    .map((b) => `<span class="badge${g.badges.includes(b) ? " on" : ""}" title="${b}バッジ"></span>`).join("") + ` ${g.badges.length}/${g.badge_total}`;
+  const it = g.items || {}, rng = g.rng || {};
+  const rows = [
+    ["段階", stage, "wide"],
+    ["バッジ", badges],
+    ["図鑑（捕まえた）", num(g.dex_caught, g.dex_total) + bar(g.dex_caught, g.dex_total)],
+    ["わざマシン", num((g.tms || []).length, g.tm_total) + bar((g.tms || []).length, g.tm_total)],
+    ["道具", `${it.total_got ?? "?"}（落ちている ${num(it.ball, it.ball_total)}・隠し ${num(it.hidden, it.hidden_total)}・もらう ${it.gift ?? "?"}）`, "wide"],
+    ["乱数調整", `済み ${(rng.done || []).length}（${esc((rng.done || []).join("・") || "—")}）・待ち ${(rng.pending || []).length}`, "wide"],
+    ["メールバグ", g.mail_glitch ? '<span class="ok">済み</span>' : "まだ"],
+    ["任意コード実行", g.ace ? '<span class="ok">済み</span>' : "まだ"],
+  ];
+  $("progress").innerHTML = rows.map(([k, v, c]) => `<div${c ? ` class="${c}"` : ""}><b>${k}</b>${v}</div>`).join("");
+  $("progressNote").textContent = g.computed_at ? `記録から（${g.computed_at.slice(11)}）` : "";
+}
+
 function renderParty() {
   const party = (S.records.party || []).slice(0, 6), tally = S.records.tally || {};
   collectHp(party);
@@ -703,7 +733,7 @@ function loop(ts) {
   drawPad();
   if (dirty || ts - lastPanel > 500) {
     if (ts - lastPanel > 100) {                      // パネルは 10Hz まで
-      renderStatus(); renderScreen(); renderPerf(); renderParty(); renderBattle(); renderOcr(); renderInputs(); drawMinimap();
+      renderStatus(); renderProgress(); renderScreen(); renderPerf(); renderParty(); renderBattle(); renderOcr(); renderInputs(); drawMinimap();
       lastPanel = ts; dirty = false;
     }
   }

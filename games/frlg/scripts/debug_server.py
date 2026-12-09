@@ -159,6 +159,11 @@ class Hub:
                 rec[k] = None
         if rec.get("tally"):
             rec["tally"] = {k: v for k, v in rec["tally"].items() if k in ("mon", "ev", "balls", "target")}
+        try:
+            from state import progress           # ストーリーの進み具合（記録ファイルから。30 秒か記録が変わるまで使い回す）
+            rec["progress"] = progress.compute()
+        except Exception as e:                   # 表示のための計算なので、失敗しても止めない
+            rec["progress"] = {"error": repr(e)}
         self.records = rec
         self.read_ocr()
 
