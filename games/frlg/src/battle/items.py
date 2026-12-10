@@ -27,6 +27,16 @@ NAME_JA = {
     "ITEM_POKE_BALL": "モンスターボール", "ITEM_ORAN_BERRY": "オレンのみ", "ITEM_PECHA_BERRY": "モモンのみ",
     "ITEM_CHERI_BERRY": "クラボのみ", "ITEM_CHESTO_BERRY": "カゴのみ", "ITEM_RAWST_BERRY": "チーゴのみ",
     "ITEM_ASPEAR_BERRY": "ナナシのみ", "ITEM_PERSIM_BERRY": "キーのみ",
+    # 2026-12-10 実機のバッグで説明文と合わせて確かめた（キトサンは とくぼう = ZINC、ヨクアタールは めいちゅう = X_ACCURACY）
+    "ITEM_STAR_PIECE": "ほしのかけら", "ITEM_ETHER": "ピーピーエイド", "ITEM_ELIXIR": "ピーピーエイダー",
+    "ITEM_MAX_ETHER": "ピーピーリカバー", "ITEM_MOON_STONE": "つきのいし", "ITEM_RARE_CANDY": "ふしぎなアメ",
+    "ITEM_TINY_MUSHROOM": "ちいさなキノコ", "ITEM_NUGGET": "きんのたま", "ITEM_PEARL": "しんじゅ",
+    "ITEM_X_DEFEND": "ディフェンダー", "ITEM_X_SPEED": "スピーダー", "ITEM_X_ACCURACY": "ヨクアタール",
+    "ITEM_BLACK_GLASSES": "くろいメガネ", "ITEM_CALCIUM": "リゾチウム", "ITEM_PP_UP": "ポイントアップ",
+    "ITEM_IRON": "ブロムヘキシン", "ITEM_PROTEIN": "タウリン", "ITEM_ZINC": "キトサン",
+    "ITEM_MASTER_BALL": "マスターボール", "ITEM_GREAT_BALL": "スーパーボール", "ITEM_NET_BALL": "ネットボール",
+    "ITEM_NEST_BALL": "ネストボール",
+    "ITEM_RETRO_MAIL": "レトロメール", "ITEM_STICK": "ながねぎ", "ITEM_SITRUS_BERRY": "オボンのみ",
 }
 
 # HP を回復する道具: 回復量（None は全部）

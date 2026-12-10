@@ -29,6 +29,7 @@ def main(argv=None):
     ap.add_argument("--proc", default="procedure.json", help="--state を探す手順のファイル（data/story_replay の中。自前の段階は procedure_own.json）")
     ap.add_argument("--where")
     ap.add_argument("--start", help="最後に分かっている位置 MAP,x,y（森の中など一致度が低い場所で、近くの候補を採るため）")
+    ap.add_argument("--no-fly", action="store_true", help="そらをとぶ を使わない")
     ap.add_argument("--real", action="store_true")
     ap.add_argument("--allow-real", action="store_true")
     ap.add_argument("--cam", type=int, default=int(os.environ.get("AUTONSW_CAM", 3)))
@@ -43,6 +44,21 @@ def main(argv=None):
     src = RealSource(a.cam)
     pad = RealPad("COM4", allow_real=True)
     r = Runner(World(), pad, src, Localizer(), ScreenClassifier(), log=lambda s: print(s, flush=True), dry_run=False)
+    if not a.no_fly:
+        def fly_hook(moves, land):
+            """そらをとぶ（autoplay と同じ。覚えているポケモンの先頭で、地図のカーソルを moves の通りに動かす）"""
+            from battle.brain import load_party
+            from party_tool import PartyTool, Stop as PartyStop
+            party = load_party()
+            slots = [i for i, p_ in enumerate(party) if "MOVE_FLY" in (p_.get("moves") or [])]
+            if not slots:
+                raise Stop("そらをとぶ を覚えているポケモンが記録に無い")
+            try:
+                PartyTool(r.src, r.pad, log=lambda s: print(s, flush=True)).fly(slots[0], moves)
+            except PartyStop as e:
+                raise Stop(f"そらをとぶ を使えない: {e}")
+            print(f"  {party[slots[0]].get('species')} の そらをとぶ で {land[0]} へ", flush=True)
+        r.fly_hook = fly_hook
     try:
         if a.start:
             sm, sx, sy = a.start.split(",")[:3]

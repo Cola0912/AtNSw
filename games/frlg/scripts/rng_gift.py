@@ -95,6 +95,19 @@ TARGETS = {
                    "natures": ["いじっぱり", "ようき"], "min_ivs": (0, 15, 0, 0, 0, 15),
                    "steps": [_a(1300), _a(W), _a(2800), ("MASH_B", 2000)], "fixed_ms": 5700,
                    "script": "CinnabarIsland_PokemonLab_ExperimentRoom_EventScript_FossilScientist", "stand": None},
+    # 任意コード実行のドナー（2026-12-10 ユーザー「マスターボールが99個になったら任意コード実行で…」）:
+    # ゲームコーナーの景品のストライク（5500 コイン、Lv25。リセットするのでコインは減らない）。色違い・性格は問わず、
+    # PID が ace_donor.plan でアメかドーピング薬だけで合わせられるものを狙う。外れても、当たった個体がたまたま
+    # 合えばよい。押し方: 話す → 文 → 一覧（ケーシィ・ピッピ・ミニリュウ・ストライク・ポリゴン）の 4 番目 → はい
+    # （はい の A で givemon が走る）。2026-12-10 実機で画面を確かめた: 話す→「コインを けいひんと…」→ 一覧 →
+    # ストライク →「ストライクで いいんだね?」はい/いいえ → はい の 3.8 秒後に「ニックネームを つけますか?」→ B。
+    # W はストライクを選んだ A の後（はい の前）に入れる。はい/いいえ が出るまで 1.3 秒は要るので min_gap_ms。
+    # fixed_ms = つづきからの A・B（4000）+ 押す時間・離す時間（はい の手前まで）= 8750
+    "scyther_donor": {"kind": "gift", "species": "SPECIES_SCYTHER", "gender_ratio": 127, "level": 25,
+                      "natures": [], "donor": True, "min_ivs": (0,) * 6, "min_gap_ms": 1400,
+                      "steps": [_a(1300), _a(1500), ("DOWN", 150, 300), ("DOWN", 150, 300), ("DOWN", 150, 300),
+                                _a(W), _a(3800), ("B", 200, 1500), ("MASH_B", 2000)], "fixed_ms": 8750,
+                      "script": "CeladonCity_GameCorner_PrizeRoom_EventScript_PrizeClerkMons", "stand": None},
     # --- 固定シンボル（戦闘の画面で色違いを見る）---
     # カビゴン（16 ばんどうろ）: ポケモンのふえ → 起きる → 戦闘。物理 → いじっぱり・ゆうかん
     "snorlax16": {"kind": "static", "species": "SPECIES_SNORLAX", "gender_ratio": 31, "level": 30,
@@ -168,17 +181,37 @@ def save_state(st):
     STATE.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def donor_filter(g):
+    """任意コード実行のドナーになれる（アメかドーピング薬だけで合わせられる）PID か"""
+    import ace_donor
+    from battle import data
+    sp = data.species()[g["species"]]
+    num = ace_donor.species_index(g["species"])
+    words, species = ace_donor.load_words(), ace_donor.load_species()
+    return lambda m: ace_donor.plan(m.pid, num, g["level"], sp["growth"], words=words, species=species) is not None
+
+
+def donor_plan(g, pid):
+    import ace_donor
+    from battle import data
+    return ace_donor.plan(pid, ace_donor.species_index(g["species"]), g["level"], data.species()[g["species"]]["growth"])
+
+
 def pick_target(g, idx=0, calib=None):
     """条件に合う目標（消費の少ない順）。ゲーム内の待ちが fixed_ms + MIN_GAP_MS 以上になるものだけ（補正を入れた後で）"""
     if not g.get("steps"):
         raise SystemExit("押し方が決まっていない（TARGETS の steps）。任意コード実行で戦闘を始める方法が決まってから入れる")
-    if not g.get("natures"):
+    if not g.get("natures") and not g.get("donor"):
         raise SystemExit("狙う性格が決まっていない（TARGETS の natures）。進化先などをユーザーに聞いてから決める")
     c = dict(frlg.CALIB, **(calib or {}))
-    min_ms = g["fixed_ms"] + MIN_GAP_MS
+    min_ms = g["fixed_ms"] + g.get("min_gap_ms", MIN_GAP_MS)
     # ゲーム内の時間 = (消費 + 補正 + 160) × フレーム ÷ 2 ≥ min_ms となる消費（＋余裕 60）
     min_ingame_adv = int(min_ms * 2 / frlg.FRAME_MS) - frlg.INGAME_FIXED_ADVANCES - int(c["ingame"]) + 60
-    ts = frlg.search(g["natures"], min_ivs=g["min_ivs"], adv_range=(1500, 9000), min_ingame=min_ingame_adv, limit=20)
+    filt = None
+    if g.get("donor"):
+        filt = donor_filter(g)
+    ts = frlg.search(g["natures"], min_ivs=g["min_ivs"], adv_range=(1500, 9000), min_ingame=min_ingame_adv, limit=20,
+                     shiny=not g.get("donor"), filt=filt)
     if not ts:
         raise SystemExit("条件に合う目標が無い")
     return ts, ts[idx]
@@ -256,7 +289,7 @@ def reset_to_home(hw, launch_ms=950):
 def blind_sequence(hw, g, tm):
     """ホームで A を押してから、受け取る・戦闘に入るまでを、まとめて送る"""
     wait = tm.ingame_ms - g["fixed_ms"]
-    if wait < MIN_GAP_MS:
+    if wait < g.get("min_gap_ms", MIN_GAP_MS):
         raise SystemExit(f"ゲーム内の待ちが短すぎる（{wait:.0f}ms）。消費の多い目標を選ぶ")
     seq = [("A", 80, 0),                                   # ゲームに戻る（ここから時間を数える）
            (None, 0, tm.seed_ms),                          # タイトル画面
@@ -481,6 +514,24 @@ def calibrate(t, g, nat, seeds, observed=None, gender=None):
     return [(di, dn) for di, dn, _ in c[:5]], False
 
 
+def donor_hit(t, g, nat, observed, gender, seeds):
+    """受け取ったストライクの PID が 1 つに決まり、ドナーになれれば (pid, 案)。決まらない・なれなければ None"""
+    from battle import data
+    if not (nat and observed) or any(v is None for v in observed):
+        return None
+    base = data.species()[g["species"]]["base"]
+    c = frlg.identify(t, nat, observed, base, g["level"], gender=gender, ratio=g["gender_ratio"], seeds=seeds,
+                      seed_span=40, adv_span=2000)
+    pids = {m.pid for _, _, m in c}
+    if len(pids) != 1:
+        log(f"  PID が 1 つに決まらない（候補 {len(pids)} 個）")
+        return None
+    pid = pids.pop()
+    p = donor_plan(g, pid)
+    log(f"  当たった PID {pid:#010x} → ドナー {'になれる' if p else 'になれない'}")
+    return (pid, p) if p else None
+
+
 def com4_users():
     """autoplay など、COM4 を開くこのリポジトリのスクリプトが動いていれば、そのコマンドの行"""
     import subprocess
@@ -617,7 +668,23 @@ def main():
         time.sleep(1.0)
         nat, shiny, text, star, observed, gender = check_summary(hw, slot)
         log(f"  結果: 性格 {nat} 色違い {shiny}（星の黄色 {star}） メモ「{text}」 実数値 {observed} 性別 {gender}")
-        if shiny and nat in g["natures"]:
+        if g.get("donor"):
+            hit = donor_hit(t, g, nat, observed, gender, seeds)
+            if shiny:
+                save_report(hw)
+                log("  色違いだった。ドナーには使わずに残す（レポートを書いた）。止まる")
+                st.update({"shiny_kept": True})
+                keep()
+                return
+            if hit:
+                pid, plan_ = hit
+                save_report(hw)
+                log(f"  ドナーになれる個体（PID {pid:#010x}）。レポートを書いた。案 {plan_}")
+                st.update({"done": True, "pick": idx, "calib": calib, "result": {"pid": pid, "plan": plan_,
+                                                                                  "nature": nat, "observed": observed}})
+                keep()
+                return
+        elif shiny and nat in g["natures"]:
             save_report(hw)
             log("  色違いで性格も合った。レポートを書いた")
             st.update({"done": True, "pick": idx, "calib": calib, "result": {"nature": nat}})

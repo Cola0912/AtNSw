@@ -102,7 +102,7 @@ def split(advances, csf_pref=600, min_ingame=0):
 
 
 def search(natures, min_ivs=(0,) * 6, adv_range=(1500, 8000), shiny=True, seeds=None, limit=50,
-           min_ingame=0, csf_pref=600):
+           min_ingame=0, csf_pref=600, filt=None):
     """色違い・性格・個体値の条件に合う目標を、消費の少ない順に"""
     seeds = seeds if seeds is not None else load_seeds()
     want = set(natures)
@@ -118,6 +118,8 @@ def search(natures, min_ivs=(0,) * 6, adv_range=(1500, 8000), shiny=True, seeds=
             if want and m.nature not in want:
                 continue
             if any(v < w for v, w in zip(m.ivs, min_ivs)):
+                continue
+            if filt is not None and not filt(m):
                 continue
             csf, ing = split(n, csf_pref, min_ingame)
             out.append(Target(ms, sd, n, m, csf, ing))

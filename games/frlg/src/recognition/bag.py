@@ -21,17 +21,20 @@ def _norm(s):
 
 def read_count(gba, yc):
     y0 = yc - 2
-    band = gba[y0 - 3:y0 + 10, COUNT_X[0] - 8:COUNT_X[1]]
+    x0 = COUNT_X[0] - 12
+    band = gba[y0 - 3:y0 + 10, x0:COUNT_X[1]]
     m = np.zeros(gba.shape[:2], bool)
-    m[y0 - 3:y0 + 10, COUNT_X[0] - 8:COUNT_X[1]] = ocr.fg_mask(band)
+    m[y0 - 3:y0 + 10, x0:COUNT_X[1]] = ocr.fg_mask(band)
     best = None
     for yy in (y0 - 1, y0, y0 + 1):
         # 2 けたの数（×30）の上のけたは COUNT_X の左の端より少し左から始まる（2026-12-10 実機 戦闘中のバッグ）。
-        # 左の「×」は x 195 あたりなので、4 ドット広げても入らない
-        t, s = hpdigits.read_digits(m, yy, COUNT_X[0] - 4, COUNT_X[1])
-        if t and t.isdigit() and (best is None or s > best[1]):
-            best = (t, s)
-    return int(best[0]) if best and best[1] >= 0.8 else None
+        # 3 けた（×901）は x 200 から始まり、「×」は x 193〜197 に寄る（2026-12-10 実機）。
+        # 2 けたの窓（x 206〜）と 3 けたの窓（x 199〜）で読み、けたの多い方を採る
+        for xa in (COUNT_X[0] - 4, COUNT_X[0] - 11):
+            t, s = hpdigits.read_digits(m, yy, xa, COUNT_X[1])
+            if t and t.isdigit() and s >= 0.8 and (best is None or (len(t), s) > (len(best[0]), best[1])):
+                best = (t, s)
+    return int(best[0]) if best else None
 
 
 def bag_screen(gba):
