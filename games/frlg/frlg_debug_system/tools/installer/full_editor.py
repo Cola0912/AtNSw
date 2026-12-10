@@ -65,15 +65,21 @@ class FullEditor:
         cur = int(np.argmax(score)) if max(score) > 20 else None
         return {'rows': rows, 'addr': rows[CUR_ROW - 1][0], 'cursor': cur, 'margin': worst}
 
-    def read(self, tries=30):
+    def read(self, tries=12):
         last = None
         for _ in range(tries):
             r = self._read_once()
             if r is not None and last is not None and r['rows'] == last['rows'] and r['cursor'] == last['cursor']:
                 self.cursor = r['cursor']
                 return r
+            if (r is not None and last is not None and r['cursor'] == last['cursor']
+                    and [a for a, _ in r['rows']] == [a for a, _ in last['rows']]):
+                stable_addr = r                # 値は毎フレーム描き直されるので、カウンターのような動く値は一致しない
             last = r
             time.sleep(0.1)
+        if 'stable_addr' in locals():
+            self.cursor = stable_addr['cursor']; stable_addr['moving'] = True
+            return stable_addr
         raise RuntimeError('完成版エディタの画面が読めない')
 
     # ------------------------------------------------------------ 操作（書き込みのボタンは押さない）
@@ -129,3 +135,59 @@ class FullEditor:
 
     def u32(self, addr):
         return int.from_bytes(self.dump(addr, 4), 'little')
+
+
+class Writer(FullEditor):
+    """書き込み（SELECT = 中身を書いてアドレス +1）。1 バイトごとに、変更前の値・合わせた値・書いた後の値を画面で確かめる。
+    A・B は押さない。SELECT は値を確かめた後だけ押す。RAM（0x02/0x03）以外には書かない。"""
+
+    def _value(self):
+        r = self.read()
+        return r['addr'], r['rows'][CUR_ROW - 1][1], r
+
+    def _to_value_cursor(self):
+        for _ in range(8):
+            cur = self.read()['cursor']
+            if cur == 4: return
+            self._press('RIGHT')
+        raise RuntimeError('中身の欄にカーソルを動かせない')
+
+    def write(self, addr, data, old=None, log=None):
+        """addr から data を書く。old を渡せば、書く前の値がそれと一致するときだけ書く（既定は全部 0 のはず）"""
+        if (addr >> 24) not in (2, 3) or ((addr + len(data) - 1) >> 24) not in (2, 3):
+            raise RuntimeError(f'{addr:08X} は RAM ではないので書かない')
+        old = bytes(len(data)) if old is None else old
+        self.goto(addr + 1)                 # いったん動かして戻す（表示の値をメモリの中身で読み直させる）
+        self.goto(addr)
+        self._to_value_cursor()
+        for i, v in enumerate(data):
+            a = addr + i
+            cur_addr, cur_v, r = self._value()
+            if cur_addr != a: raise RuntimeError(f'アドレスがずれた: {cur_addr:08X} 予定 {a:08X}')
+            mem_v = cur_v
+            if mem_v != old[i]: raise RuntimeError(f'{a:08X} の今の値が {mem_v:02X}（予定 {old[i]:02X}）。書かずに止める')
+            for _ in range(6):
+                _, cv, _ = self._value()
+                if cv == v: break
+                d = (v - cv) & 0xFF
+                if d > 0x80: d -= 0x100
+                hi = (d + 8) // 16
+                lo = d - hi * 16          # -8〜+7
+                for _ in range(abs(hi)): self._press('R' if hi > 0 else 'L')
+                for _ in range(abs(lo)): self._press('DOWN' if lo > 0 else 'UP')
+            else:
+                raise RuntimeError(f'{a:08X} を {v:02X} にできない')
+            self.io.pad.press('MINUS', ms=30); time.sleep(0.45)     # SELECT: 書いて +1
+            r = self.read()
+            for _ in range(2):              # 取りこぼし: 待って読み直し、まだ進んでいなければ押し直す
+                if r['addr'] != a: break
+                time.sleep(0.6); r = self.read()
+                if r['addr'] == a and r['rows'][CUR_ROW - 1][1] == v:
+                    self.io.pad.press('MINUS', ms=30); time.sleep(0.45); r = self.read()
+            if r['addr'] != a + 1: raise RuntimeError(f'書いた後のアドレス {r["addr"]:08X}（予定 {a + 1:08X}）')
+            got = r['rows'][CUR_ROW - 2][1]
+            if r['rows'][CUR_ROW - 2][0] != a or got != v:
+                raise RuntimeError(f'{a:08X} に {v:02X} を書いたはずが {got:02X}')
+            if log: print(f'{a:08X} {old[i]:02X}->{v:02X}', file=log, flush=True)
+        # 最後に、表示の値を今のアドレスの中身のまま残す（次に A/B を誤って押しても変わらないように）
+        return True
