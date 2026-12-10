@@ -30,7 +30,7 @@ def build_romdump(syms, tag):
 def build_rom(binpath):
     import random
     rnd = B / 'random4k.bin'      # ROM を 3 ページより大きくするためのでたらめなバイト
-    if not rnd.exists(): rnd.write_bytes(bytes(random.Random(1).randrange(256) for _ in range(4096)))
+    if not rnd.exists(): rnd.write_bytes((lambda g: bytes(g.randrange(256) for _ in range(4096)))(random.Random(1)))
     (B / 'rdbin.s').write_text(f'.section .rodata.zz\n.global romdump_bin\n.global romdump_bin_end\n.align 2\nromdump_bin:\n.incbin "{binpath.as_posix()}"\nromdump_bin_end:\n'
                                f'.global filler\nfiller:\n.incbin "{rnd.as_posix()}"\n')
     objs = []
