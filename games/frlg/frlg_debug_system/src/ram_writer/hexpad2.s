@@ -1,8 +1,9 @@
 @ hexpad2 — Claude が操作するための読み書きエディタ v2（Switch 版 FRLG 日本語版向け、自作）
 @
 @ 呼び方は v1 と同じ（関数として呼ぶ。終わると r0=0 を返す）。位置に依存しない。
-@ 外部のアドレスはビルド時に --defsym で渡す: AddWindow, FillWindowPixelBuffer, AddTextPrinterParameterized3,
-@   ReadKeys, RemoveWindow, CopyBgTilemapBufferToVram, gMain, BG0_MAP, TILE_N, TILE_R, TILE_BLANK
+@ 外部のアドレスはビルド時に --defsym で渡す: AddWindow, ReadKeys, RemoveWindow, CopyBgTilemapBufferToVram,
+@   gMain, BG0_MAP,
+@   TILE_C（色のマス 0x8F・色の表 14 のタイル項目 = 0xE08F）, CHAR_C（色のマスのタイルの VRAM）, PLTT_U・PLTT_F（色の表の写し元 2 つ）
 @
 @ 入力（1 回の押下で 1 バイト。実機では逆向きの十字キーが打ち消されるので使わない: RESEARCH.md）
 @   十字キーが押されたら 2 フレーム待ってから押されているボタンを読む（同時押しが 1 フレームずれても拾う）。
@@ -22,13 +23,16 @@
 @ 画面（30×20 マス）:
 @   0 行目: アドレス 8 けた _ 入力の個数 2 けた _ 結果 2 けた _ 値 8 けた
 @   1 行目: 入力欄 0〜11、2 行目: 入力欄 12〜15
-@   3〜19 行目: [行アドレスの下 4 けた] [12 バイト] [12 バイトの和(赤)]（1 画面 204 バイト）
+@   3〜19 行目: [行アドレスの下 4 けた] [12 バイト] [12 バイトの和]（1 画面 204 バイト）
+@   全部 16 色のマス（1 マス = 4 ビット）。0 は白（色の表 15 の 1 番）、1〜F は色の表 14 の 1〜15 番。
+@   開いている間だけ色の表 14 を借りる（写し元 2 つと画面の色の表。終わるときに戻す）
 @ 結果: 00 なし / AD アドレス / 0A 書いた / 4A ハッシュ / CA 呼んだ / C0 写した
 @       E0 十字キーが変 / BF 入力欄がいっぱい / EC 個数が違う / EA 書けない場所 / EE 変更前が違う / EF 読み直しが違う
 @       EB 知らないコマンド
 @
 @ 置き方は v1 と同じ: 前半 .hp_a を SB2+0xB20、後半 .hp_b を SB2+0xE18（間は flag3 の完成版エディタ）。
-@ 状態は自分のスタックに置く: [sp+0..15] 入力欄, [16] 個数, [17] 結果, [18] 離した印, [19] 窓, [20..23] 値
+@ 状態は自分のスタックに置く: [sp+0..15] 入力欄, [16] 個数, [17] 結果, [18] 離した印, [19] 窓, [20..23] 値,
+@   [24..55] 色の表 14 の元（PLTT_F から。PLTT_U と画面の色の表にも同じものを戻す）
 
     .syntax unified
     .thumb
@@ -39,7 +43,7 @@ hexpad:
     push {r4-r7, lr}
     mov r0, r8
     push {r0}
-    sub sp, #24
+    sub sp, #56
     mov r6, sp
     movs r0, #0
     movs r1, #0
@@ -54,15 +58,15 @@ hexpad:
     bne 2f
     b ret0
 2:  strb r0, [r6, #19]
-    movs r1, #0x11
-    ldr r3, =FillWindowPixelBuffer
-    bl callr3
-    adr r0, colN
-    movs r1, #4
-    bl print
-    adr r0, colR
-    movs r1, #12
-    bl print
+    @ 色の表 14 を取っておいて（PLTT_F から）、3 か所に 16 色を入れる
+    ldr r0, =PLTT_F + 0x1C0
+    movs r1, r6
+    adds r1, #24
+    bl copy32
+    adr r0, pal16
+    bl pal3
+    bl frame                      @ 窓の字の転送が済むのを待つ（済んだ後で色のタイルを描く）
+    bl frame
     movs r4, #2
     lsls r4, r4, #24              @ r4: アドレス
     bl clearscreen
@@ -338,24 +342,6 @@ c_copy:                           @ 写す
     b okclear
 3:  b bad_verify
 
-@ print: 0〜F を窓に描く。r0 = 色の表, r1 = 上からの位置
-print:
-    push {lr}
-    sub sp, #12
-    str r0, [sp]
-    movs r2, #0
-    str r2, [sp, #4]
-    adr r2, hexstr
-    str r2, [sp, #8]
-    movs r3, r1
-    ldrb r0, [r6, #19]
-    movs r1, #0
-    movs r2, #0
-    ldr r7, =AddTextPrinterParameterized3
-    bl callr7
-    add sp, #12
-    pop {pc}
-
 callr3:
     bx r3
 callr7:
@@ -363,16 +349,30 @@ callr7:
 
     .align 2
 tmpl:   .byte 0, 2, 3, 0x11, 3, 0x0F, 0x8F, 0x00      @ 窓（flag3 と同じ）
-colN:   .byte 0, 2, 3, 0
-colR:   .byte 0, 5, 4, 0
+pal16:  .hword 0, 0x0000, 0x001F, 0x03E0, 0x7C00, 0x03FF, 0x7FE0, 0x7C1F   @ -, 黒, 赤, 緑, 青, 黄, 水色, 赤紫
+        .hword 0x4210, 0x0010, 0x0200, 0x4000, 0x021F, 0x7C10, 0x03F0, 0x7E00   @ 灰, 暗い赤, 暗い緑, 暗い青, 橙, 紫, 黄緑, 空色
 dirtab: .byte 0xFF, 2, 6, 0xFF, 0, 1, 7, 0xFF, 4, 3, 5, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF   @ →1 ←2 ↑4 ↓8 → 方向
-hexstr: .byte 0xA1,0xA2,0xA3,0xA4,0xA5,0xA6,0xA7,0xA8,0xA9,0xAA,0xBB,0xBC,0xBD,0xBE,0xBF,0xC0,0xFF
     .align 2
     .ltorg
 
     .section .hp_b, "ax"
     .align 2
 draw:
+    @ 色のマスのタイル: 0x8F+k を k で塗る（0 は 1 で塗り、色の表 15 で白）
+    ldr r0, =CHAR_C
+    movs r1, #0
+1:  movs r2, r1
+    bne 2f
+    movs r2, #1
+2:  ldr r3, =0x11111111
+    muls r2, r3
+    movs r3, #8
+3:  stmia r0!, {r2}
+    subs r3, #1
+    bne 3b
+    adds r1, #1
+    cmp r1, #16
+    blo 1b
     ldr r7, =BG0_MAP
     movs r2, r7
     movs r0, r4
@@ -430,14 +430,16 @@ col:
     bne col
     mov r0, r12
     movs r1, #2
-    ldr r3, =TILE_R
-    bl hexout
+    bl hexn
     subs r5, #1
     bne row
     pop {r4}
     b loop
 
 exit:
+    movs r0, r6                   @ 色の表 14 を 3 か所とも戻す
+    adds r0, #24
+    bl pal3
     ldrb r0, [r6, #19]
     ldr r3, =RemoveWindow
     bl callr3b
@@ -445,17 +447,15 @@ exit:
     ldr r3, =CopyBgTilemapBufferToVram
     bl callr3b
 ret0:
-    add sp, #24
+    add sp, #56
     pop {r0}
     mov r8, r0
     movs r0, #0
     pop {r4-r7, pc}
 
-@ hexn: 普通の字で hexout
+@ hexn: r0 の下位 r1 けたを r2 の位置から色のマスで書く。r2 は書いた後ろを返す。r0, r1, r3 を壊す
 hexn:
-    ldr r3, =TILE_N
-@ hexout: r0 の下位 r1 けたを r2 の位置から書く。r3 = 0 のタイル。r2 は書いた後ろを返す。r0, r1 を壊す
-hexout:
+    ldr r3, =TILE_C
     push {r4, r5}
     lsls r4, r1, #2
 1:  subs r4, #4
@@ -463,7 +463,10 @@ hexout:
     lsrs r5, r5, r4
     lsls r5, r5, #28
     lsrs r5, r5, #28
-    adds r5, r3
+    bne 2f
+    movs r5, #1                   @ 0: 色の表 15 の白にする（+0x1000）
+    lsls r5, r5, #12
+2:  adds r5, r3
     strh r5, [r2]
     adds r2, #2
     cmp r4, #0
@@ -473,7 +476,7 @@ hexout:
 
 clearscreen:
     ldr r0, =BG0_MAP
-    ldr r1, =TILE_BLANK
+    ldr r1, =TILE_C + 0x1000      @ 空きは白（0 と同じ）
     movs r2, #20
 2:  movs r3, #30
 3:  strh r1, [r0]
@@ -487,6 +490,30 @@ clearscreen:
 
 callr3b:
     bx r3
+
+@ copy32: r0 から r1 へ 32 バイト（4 の倍数の位置）。r0-r3 を壊す
+@ pal3: r0 の 32 バイトを色の表 14 の 3 か所（PLTT_U, PLTT_F, 画面）に入れる
+pal3:
+    push {r4, r5, lr}
+    movs r4, r0
+    adr r5, paldst
+1:  movs r0, r4
+    ldmia r5!, {r1}
+    cmp r1, #0
+    beq 2f
+    bl copy32
+    b 1b
+2:  pop {r4, r5, pc}
+    .align 2
+paldst: .word PLTT_U + 0x1C0, PLTT_F + 0x1C0, 0x050001C0, 0
+
+copy32:
+    movs r3, #8
+1:  ldmia r0!, {r2}
+    stmia r1!, {r2}
+    subs r3, #1
+    bne 1b
+    bx lr
     .align 2
     .ltorg
 hexpad_end:

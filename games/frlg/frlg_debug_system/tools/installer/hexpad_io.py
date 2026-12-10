@@ -49,6 +49,7 @@ class Hexpad:
         c = g[r * CELL + top:(r + 1) * CELL, k * CELL:(k + 1) * CELL]
         tpl = self.red if red else self.tpl
         sc = sorted(((_corr(c, t[top:]), ch) for ch, t in tpl.items()), reverse=True)
+        self._second[(r, k)] = [(c2, sc[0][0] - v2) for v2, c2 in sc[1:4]]
         return sc[0][1], sc[0][0]
 
     def _digits(self, g, r, ks, red=False):
@@ -58,6 +59,7 @@ class Hexpad:
         return s, worst
 
     def _read_once(self):
+        self._second = {}
         im = self.io.big()
         im = np.pad(im, ((0, 0), (SHIFT_X, 0), (0, 0)), mode='edge')     # 映像は GBA のマス目より 2 ドット左にずれている
         g = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY).astype(np.float32)
@@ -74,11 +76,29 @@ class Hexpad:
             if min(w, ws) < 0.5: return None      # 読み違いは行の和で見つける
             b = bytes.fromhex(s[4:])
             ok = (sum(b) & 0xFF) == int(sm, 16)
+            if not ok:
+                b, sm, ok = self._fix_row(r, s, sm)
             ra = addr + (r - 1) * 12
             if int(s[:4], 16) != ra & 0xFFFF: return None
             rows.append((ra, b, ok))
         return {'addr': addr, 'input': inp, 'count': int(cnt, 16), 'result': int(res, 16), 'rows': rows,
                 'input_ok': w1 >= 0.7}
+
+    def _fix_row(self, r, s, sm):
+        """和が合わない行: 字を 1 つだけ 2 番目の候補に替えて、和が合う替え方が 1 通りだけならそれにする"""
+        cells = [(k, s[k]) for k in range(4, 28)] + [(28, sm[0]), (29, sm[1])]
+        fixes = []
+        for k, ch in cells:
+            for a_ch, margin in self._second.get((r, k), []):
+                if margin > 0.6: continue
+                s2 = s[:k] + a_ch + s[k + 1:] if k < 28 else s
+                sm2 = (a_ch + sm[1] if k == 28 else sm[0] + a_ch) if k >= 28 else sm
+                b2 = bytes.fromhex(s2[4:])
+                if (sum(b2) & 0xFF) == int(sm2, 16): fixes.append((margin, b2, sm2))
+        fixes.sort(key=lambda t: t[0])
+        if len(fixes) == 1 or (fixes and fixes[0][0] < 0.03 and fixes[1][0] > fixes[0][0] + 0.06):
+            return fixes[0][1], fixes[0][2], True
+        return bytes.fromhex(s[4:]), sm, False
 
     def read(self, tries=12):
         last = None
@@ -99,7 +119,7 @@ class Hexpad:
         for k in keys:
             if k in ('X', 'Y', 'ZL', 'ZR', 'HOME', 'CAPTURE', 'MINUS'):
                 raise HexpadError(f'{k} は使わない')
-        self.io.pad.d.press(*keys, ms=50, release_ms=60, wait=True); time.sleep(wait)
+        self.io.pad.d.press(*keys, ms=80, release_ms=70, wait=True); time.sleep(wait)
 
     def clear(self):
         self._press('LEFT')
@@ -168,3 +188,53 @@ class Hexpad:
 
     def exit(self):
         self._press('PLUS', wait=1.0)
+
+
+def _nib_keys(n):
+    return ['RIGHT'] + [k for bit, k in NIB_KEYS if n & bit]
+
+
+class FastWriter(Hexpad):
+    """v1 で、0 の所（または old の値の所）へ速く書く。1 バイトごとに結果とアドレスだけ確かめ、最後に全体を読み直す"""
+
+    def _tap(self, *keys):
+        self.io.pad.d.press(*keys, ms=70, release_ms=60, wait=True); time.sleep(0.03)
+
+    def write_fast(self, addr, data, old=None, progress=None):
+        old = bytes(len(data)) if old is None else old
+        if (addr >> 24) not in (2, 3) or ((addr + len(data) - 1) >> 24) not in (2, 3):
+            raise HexpadError(f'{addr:08X} は RAM ではない')
+        self.goto(addr)
+        i = 0
+        while i < len(data):
+            j = i
+            while j < len(data) and data[j] == old[j]: j += 1
+            if j - i >= 4:              # 変えない所が 4 バイト以上続くなら飛ばす
+                if j == len(data): break
+                i = j; self.goto(addr + i)
+            a = addr + i
+            for tries in range(4):
+                self._tap('LEFT')
+                for ch in f'{old[i]:02X}{data[i]:02X}':
+                    self._tap(*_nib_keys(int(ch, 16)))
+                self._tap('DOWN'); time.sleep(0.12)
+                r = self.read()
+                if r['addr'] == a + 1 and r['result'] == 0x0A:
+                    break
+                if r['result'] == 0xEE and r['addr'] == a:
+                    raise HexpadError(f'{a:08X} の今の値が {old[i]:02X} ではない')
+                self.goto(a)        # 押し損ね（個数が違う・ページが動いた）: 戻してやり直す
+            else:
+                raise HexpadError(f'{a:08X} に書けない（結果 {r["result"]:02X}）')
+            if self.log: print(f'{a:08X} {old[i]:02X}->{data[i]:02X}', file=self.log, flush=True)
+            i += 1
+            if progress and i % 50 == 0: progress(i)
+        got = self.dump(addr, len(data))
+        bad = [j for j in range(len(data)) if got[j] != data[j]]
+        for j in bad:                   # 違う値が書けてしまった所は、今の値を確かめて直す
+            self.write_byte(addr + j, got[j], data[j])
+        if bad:
+            got = self.dump(addr, len(data))
+        if got != bytes(data):
+            raise HexpadError('全体の読み直しが合わない')
+        return len(bad)

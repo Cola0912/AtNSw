@@ -124,3 +124,23 @@
   90 行中 25 行が違い、違いはポインターの値で、約 -0x66F8 ずれていた。
 - flag3 が使う Switch 版のアドレス（AddWindow 0x08004F6D など）は、GBA 版では関数の先頭ではない。
 - GBA 版は、命令の並びを探す元として使う（実機から少し読み、GBA 版の中で同じ並びを探して対応を取る）。
+
+## 2026-12-10 資料（ユーザーの GBA 版 ROM, BPRJ 版 0x00）: RamScript の位置
+- SB1+0x361C = checksum（u32）、SB1+0x3620 = magic(0x33), mapGroup, mapNum, objectId, script[995]。英語版（pokefirered）と同じ。
+  - GetRamScript 0x0806964C（magic 0x33 と地図・人の番号を比べる）、ClearRamScript 0x08069594（GBA 版のアドレス）。
+  - ClearRamScript を呼ぶのは: InitRamScript、GetRamScript と GetSavedRamScriptIfValid（magic が 0x33 でチェックサムが違うときだけ）、
+    スクリプト命令 killscript（0x08069B1C）、ふしぎなおくりもののカードを消す処理（0x081445C4）。
+  - magic を 0 のままにすれば、ゲームは中身を読まない。killscript で消されても 0 に戻るだけ（飛び台は先頭を確かめてから飛ぶ）。
+- 使い方（推測を含む設計）: v2 を SB1+0x3640〜（
+
+## 2026-12-11 実機確認: 色の表の写し元（Switch 日本語版 FR、hexpad v1 で読んだ）
+- 0x02037128 と 0x02037528（0x400 違い）の中身が、画面の色の表 0x05000000 と同じだった（+0x1A4 から比べて一致）。
+  名前は pokefirered の gPlttBufferUnfaded / gPlttBufferFaded からの推測（低い方を Unfaded とした）。
+- GBA 版 ROM（版 0）でよく参照されるのは 0x0203712C / 0x0203752C（4 バイト後ろ）。参照の多い値だけでは先頭は決まらない例。
+- BG0CNT = 0x1F08（文字の置き場所 0x06008000、マップ 0x0600F800）。hexpad の窓のタイル 0x8F〜 は 0x060091E0〜。
+
+## 2026-12-11 hexpad v2 を 16 色のマスにした（試験用 ROM で合格、992 バイト）
+- 1 マス（8×8）= 4 ビット。0 は色の表 15 の 1 番（白）、1〜F は色の表 14 の 1〜15 番。v1 の字の読み取りでは 8 と 6 などの読み違いがあった。
+- 開いている間だけ色の表 14 を借りる。写し元 2 つと画面の色の表に入れ、終わるときに元に戻す（試験用 ROM で確認）。
+- 字の表示（AddTextPrinterParameterized3・FillWindowPixelBuffer）はやめた。窓は、タイルの場所を確保するためだけに使う。
+- 置き場所: 本体 SB1+0x3624〜0x3A03（RamScript の magic の 1 バイト SB1+0x3620 は 0 のまま）、飛び台 SB2+0xC78（32 バイト）。

@@ -20,7 +20,8 @@ B_OFFSET = 0xE18 - 0xB20   # 前半 SB2+0xB20、後半 SB2+0xE18
 A_MAX = 0xC98 - 0xB20      # flag3 の完成版エディタ（SB2+0xC98）の手前まで
 B_MAX = 0xF20 - 0xE18      # 暗号の鍵（SB2+0xF20）の手前まで
 
-TILES = {'TILE_N': 0xF0A0, 'TILE_R': 0xF0B1, 'TILE_BLANK': 0xF09F, 'BG0_MAP': 0x0600F800}
+TILES = {'TILE_N': 0xF0A0, 'TILE_R': 0xF0B1, 'TILE_BLANK': 0xF09F, 'BG0_MAP': 0x0600F800,
+         'TILE_C': 0xE08F, 'CHAR_C': 0x06008000 + 0x8F * 0x20}
 ROM_NAMES = ['AddWindow', 'FillWindowPixelBuffer', 'AddTextPrinterParameterized3', 'ReadKeys', 'RemoveWindow',
              'CopyBgTilemapBufferToVram']
 
@@ -34,15 +35,19 @@ def profile_syms(name):
             raise SystemExit(f'{name}: {n} のアドレスがプロファイルに無い')
         syms[n] = int(e['addr'], 16)
     syms['gMain'] = int(p['gMain']['addr'], 16)
+    for n in ('PLTT_U', 'PLTT_F'):
+        e = p['ewram'].get(n) if 'ewram' in p else None
+        if not e: raise SystemExit(f'{name}: {n} のアドレスがプロファイルに無い')
+        syms[n] = int(e['addr'], 16)
     return syms
 
 
 def harness_syms():
     m = json.load(open(ROOT / 'build' / 'harness_syms.json'))
-    return dict(TILES, **{k: m[k] for k in ROM_NAMES + ['gMain', 'BG0_MAP']})
+    return dict(TILES, **{k: m[k] for k in ROM_NAMES + ['gMain', 'BG0_MAP', 'PLTT_U', 'PLTT_F']})
 
 
-FLAT_MAX = 0x3A07 + 1 - 0x3640   # v2: SB1+0x3640 から RamScript の終わり（SB1+0x3A07）まで
+FLAT_MAX = 0x3A07 + 1 - 0x3624   # v2: SB1+0x3624 から RamScript の終わり（SB1+0x3A07）まで
 
 
 def build(syms, tag, src=SRC, flat=False):

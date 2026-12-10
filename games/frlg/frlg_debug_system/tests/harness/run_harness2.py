@@ -128,19 +128,20 @@ def main():
     s1 = build_rom(dummy)
     hs = {n: s1[n] | 1 for n in names}
     hs['gMain'] = s1['fakeMain']; hs['BG0_MAP'] = 0x0600F800
+    hs['PLTT_U'] = s1['fakePlttU']; hs['PLTT_F'] = s1['fakePlttF']
     json.dump(hs, open(B / 'harness_syms.json', 'w'))
     build_hexpad.build(dict(build_hexpad.TILES, **hs), 'harness', build_hexpad.SRC2, flat=True)
     script, mem = make_script(s1['testmem'], s1['add4'] | 1)
     (B / 'script2.h').write_text(script.header())
     s2 = build_rom(B / 'hexpad2_harness.bin')
-    assert all(s2[n] == s1[n] for n in names + ['fakeMain', 'testmem', 'add4']), '代役のアドレスが 2 回目で変わった'
+    assert all(s2[n] == s1[n] for n in names + ['fakeMain', 'testmem', 'add4', 'fakePlttU', 'fakePlttF']), '代役のアドレスが 2 回目で変わった'
     n = len(script.rows)
     mg = subprocess.Popen([str(MGBA), '-g', str(B / 'harness2.gba')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(2.0)
         res, tm = s2['result'], s2['testmem']
         cmds = ['set pagination off', 'target remote tcp:127.0.0.1:2345', f'break *{s2["harness_done"]:#x}', 'continue',
-                f'x/12wx {res:#x}', f'x/{n}wx {res + 48:#x}', f'x/64bx {tm:#x}', 'kill', 'quit']
+                f'x/13wx {res:#x}', f'x/{n}wx {res + 52:#x}', f'x/64bx {tm:#x}', 'kill', 'quit']
         args = [str(TC / 'arm-none-eabi-gdb.exe'), '-batch', '-nx']
         for c in cmds: args += ['-ex', c]
         rr = subprocess.run(args, capture_output=True, text=True, timeout=120)
@@ -149,8 +150,8 @@ def main():
         mg.kill()
     (B / 'gdb_out2.txt').write_text(out)
     words = [int(x, 16) for x in re.findall(r'0x[0-9a-f]+', '\n'.join(l.split(':', 1)[1] for l in out.splitlines() if re.match(r'^0x[0-9a-f]+:', l)))]
-    r = dict(zip(['magic', 'done', 'addWindow', 'fill', 'prints', 'removeWin', 'removeArg', 'copyBg', 'copyArg', 'frames', 'ret', 'calls'], words[:12]))
-    st = words[12:12 + n]; got = bytes(words[12 + n:12 + n + 64])
+    r = dict(zip(['magic', 'done', 'addWindow', 'fill', 'prints', 'removeWin', 'removeArg', 'copyBg', 'copyArg', 'frames', 'ret', 'calls', 'pal'], words[:13]))
+    st = words[13:13 + n]; got = bytes(words[13 + n:13 + n + 64])
     return r, st, got, script, mem
 
 
@@ -159,8 +160,9 @@ def check():
     errs = []
     if r.get('magic') != 0x48504144: errs.append(f'結果の欄が読めない {r}')   # done は止めた位置（harness_done の入口）ではまだ 0
     if r.get('ret') != 0: errs.append(f"戻り値 {r.get('ret')}")
-    if (r.get('addWindow'), r.get('fill'), r.get('prints')) != (1, 1, 2): errs.append(f'窓の準備 {r}')
+    if (r.get('addWindow'), r.get('fill'), r.get('prints')) != (1, 0, 0): errs.append(f'窓の準備 {r}')
     if (r.get('removeWin'), r.get('removeArg'), r.get('copyBg'), r.get('copyArg')) != (1, 0, 1, 0): errs.append(f'終わり方 {r}')
+    if r.get('pal') != 7: errs.append(f"色の表 {r.get('pal'):#x}（7 = 3 か所に 16 色が入り、終わった後に元に戻った）")
     if r.get('calls') != 1: errs.append(f"add4 を呼んだ回数 {r.get('calls')}")
     if r.get('frames', 0) > 20000: errs.append('台本が尽きてから終わった（終わるコマンドが効いていない）')
     for i, (res, val, what) in sorted(script.expect.items()):
