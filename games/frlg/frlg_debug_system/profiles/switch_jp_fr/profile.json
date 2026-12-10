@@ -29,17 +29,37 @@
   "AddWindow": {
    "addr": "0x08004F6D",
    "status": "derived",
-   "evidence": "完成版エディタが窓テンプレートを渡して呼び、0xFF なら終了"
+   "evidence": "flag3 の完成版エディタが同じ呼び方で使い、実機で動いている（2026-12-10）。関数名は呼び方からの推定（窓テンプレートを渡し、0xFF なら失敗）"
   },
   "FillWindowPixelBuffer": {
    "addr": "0x08004391",
    "status": "derived",
-   "evidence": "完成版エディタ（窓番号, 0x11）"
+   "evidence": "flag3 の完成版エディタが同じ呼び方で使い、実機で動いている（2026-12-10）。関数名は呼び方からの推定"
   },
   "CB1_Overworld?": {
    "addr": "0x08059685",
    "status": "unknown",
    "evidence": "簡易版エディタのボックス名 12 のリテラル。元の callback1 の候補"
+  },
+  "AddTextPrinterParameterized3": {
+   "addr": "0x08132919",
+   "status": "derived",
+   "evidence": "flag3 の完成版エディタが同じ呼び方で使い、実機で動いている（2026-12-10）。関数名は呼び方からの推定（窓, 0, 0, 上, 色, 0, 文字列）"
+  },
+  "ReadKeys": {
+   "addr": "0x080005E1",
+   "status": "derived",
+   "evidence": "flag3 の完成版エディタが同じ呼び方で使い、実機で動いている（2026-12-10）。関数名は呼び方からの推定（毎フレーム svc 5 のあとに呼ぶ）"
+  },
+  "RemoveWindow": {
+   "addr": "0x08003D71",
+   "status": "derived",
+   "evidence": "flag3 の完成版エディタが同じ呼び方で使い、実機で動いている（2026-12-10）。関数名は呼び方からの推定（終わるときに窓番号を渡す）"
+  },
+  "CopyBgTilemapBufferToVram": {
+   "addr": "0x080020B5",
+   "status": "derived",
+   "evidence": "flag3 の完成版エディタが同じ呼び方で使い、実機で動いている（2026-12-10）。関数名は呼び方からの推定（終わるときに 0 を渡す）"
   }
  },
  "ewram_used_by_flag3": {
