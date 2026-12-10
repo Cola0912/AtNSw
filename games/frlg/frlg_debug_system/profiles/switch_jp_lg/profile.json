@@ -1,0 +1,15 @@
+{
+ "_note": "Switch 版リーフグリーン日本語版。まだ何も確かめていない。FR と違う値が多いので FR の値を流用しない",
+ "game": "LG",
+ "platform": "switch",
+ "language": "JP",
+ "pointers": {},
+ "gMain": null,
+ "rom": {},
+ "offsets": {},
+ "saveblock_shift": {
+  "range": "0..124 step 4",
+  "status": "source",
+  "evidence": "pokefirered SetSaveBlocksPointers（SAVEBLOCK_MOVE_RANGE 128）、note 記事（Switch版で 0〜124 バイト）、flag3（始点はパソコンの出入りや再起動で変わる）"
+ }
+}

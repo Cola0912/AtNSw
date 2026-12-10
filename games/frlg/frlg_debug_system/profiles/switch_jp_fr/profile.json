@@ -1,0 +1,26 @@
+{
+ "_note": "Switch 版ファイアレッド日本語版のアドレス。status: confirmed_device=実機で確認 / source=資料に明記 / derived=資料と pokefirered（英語版）からの推定 / unknown=未確定。unknown・derived は実機で確かめるまで書き込みに使わない",
+ "game": "FR", "platform": "switch", "language": "JP",
+ "pointers": {
+  "gPokemonStoragePtr": {"addr": "0x03004240", "status": "source", "evidence": "flag3 RAM writer 記事（Switch版の 4 バイトを読む位置）。簡易版エディタのボックス名 11 にも 0x0300423C+4 として現れる"},
+  "gSaveBlock2Ptr": {"addr": "0x0300423C", "status": "derived", "evidence": "pokefirered load_save.c の宣言順（SB1, SB2, Storage）。簡易版エディタのボックス名 11 のリテラル 0x0300423C"},
+  "gSaveBlock1Ptr": {"addr": "0x03004238", "status": "derived", "evidence": "同上の宣言順からの推定。実機で SB2 の先頭が主人公名かどうかで確かめる"}
+ },
+ "gMain": {"addr": "0x030022E0", "status": "derived", "evidence": "簡易版エディタが 0x030022E0 に自分の入口（0x020399AD）を書く = callback1。完成版エディタが 0x03002310（= +0x30 newAndRepeatedKeys）でキーを読む。pokefirered main.h の struct Main と整合"},
+ "rom": {
+  "AddWindow": {"addr": "0x08004F6D", "status": "derived", "evidence": "完成版エディタが窓テンプレートを渡して呼び、0xFF なら終了"},
+  "FillWindowPixelBuffer": {"addr": "0x08004391", "status": "derived", "evidence": "完成版エディタ（窓番号, 0x11）"},
+  "CB1_Overworld?": {"addr": "0x08059685", "status": "unknown", "evidence": "簡易版エディタのボックス名 12 のリテラル。元の callback1 の候補"}
+ },
+ "ewram_used_by_flag3": {
+  "simple_editor_entry": {"addr": "0x020399AC", "status": "source", "evidence": "簡易版エディタのボックス名 13 のリテラル（Thumb で +1）"},
+  "full_editor_state": {"addr": "0x02039BAC", "status": "source", "evidence": "完成版エディタのリテラル（+0 アドレス, +5 カーソル, +7 値, +8 窓番号）"}
+ },
+ "offsets": {
+  "storage_boxNames": {"value": "0x8344", "status": "derived", "evidence": "pokefirered（4 + 420×80）。flag3 の書き換え位置（始点+0x8395 = ボックス10の1文字目）と一致: 0x8344+9×9 = 0x8395"},
+  "sb1_bagPocket_PokeBalls": {"value": "0x430", "status": "unknown", "evidence": "pokefirered（英語版）の値。日本語版は名前の長さで前後が違う可能性"},
+  "sb1_ramScript": {"value": "0x361C", "status": "unknown", "evidence": "pokefirered（英語版）の値"},
+  "sb2_encryptionKey": {"value": "0xF20", "status": "unknown", "evidence": "pokefirered（英語版）の値"}
+ },
+ "saveblock_shift": {"range": "0..124 step 4", "status": "source", "evidence": "pokefirered SetSaveBlocksPointers（SAVEBLOCK_MOVE_RANGE 128）、note 記事（Switch版で 0〜124 バイト）、flag3（始点はパソコンの出入りや再起動で変わる）"}
+}
