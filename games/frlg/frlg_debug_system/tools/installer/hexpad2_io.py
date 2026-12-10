@@ -126,9 +126,12 @@ class Hexpad2:
             if self.log: print(f'入力のやり直し: {r["count"]} {r["buf"].hex()} 結果 {r["result"]:02X}', file=self.log, flush=True)
         raise Hexpad2Error(f'入力欄に入らない: {data.hex()}')
 
-    def run(self, c, data, expect):
+    def run(self, c, data, expect, timeout=1.0):
         self.push(data)
         r = self.cmd(c)
+        t_end = time.time() + timeout       # 時間のかかるコマンド（大きなハッシュ・呼ぶ）は、結果が出るまで待つ
+        while r['result'] == 0 and expect != 0 and time.time() < t_end:
+            time.sleep(0.2); r = self.read()
         if r['result'] != expect:
             raise Hexpad2Error(f'コマンド {c:02X}: 結果 {r["result"]:02X}（{RESULTS.get(r["result"], "?")}）')
         return r
@@ -175,7 +178,7 @@ class Hexpad2:
 
     def hash(self, addr, n):
         self.goto(addr)
-        return self.run(0x07, le4(n), 0x4A)['value']
+        return self.run(0x07, le4(n), 0x4A, timeout=2.0 + n / 0x40000)['value']
 
     def call(self, addr, r0=0, r1=0, r2=0, r3=0):
         self.goto(addr)
