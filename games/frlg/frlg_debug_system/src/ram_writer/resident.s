@@ -106,9 +106,15 @@ resident_tramp:                       @ gMain.callback1 として呼ばれる
     ldr r3, =CALL_ADDR                @ 呼び先を組み立て時に固定
     bl callr3
 .else
+.ifdef SB2_OFF
+    ldr r0, =SB2PTR                   @ 新方式: SaveBlock2 の中の stage1 を呼ぶ
+    ldr r0, [r0]
+    ldr r1, =SB2_OFF
+.else
     ldr r0, =SB1PTR
     ldr r0, [r0]
     ldr r1, =V2_OFF
+.endif
     adds r0, r0, r1
     ldrb r1, [r0, #1]
     cmp r1, #0xB5                     @ v2 の先頭が push 命令か
