@@ -22,6 +22,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 import unicodedata
 from pathlib import Path
@@ -34,6 +35,7 @@ sys.path.insert(0, str(ROOT / "scripts")); sys.path.insert(0, str(ROOT / "src"))
 from autoplay import RealSource  # noqa: E402
 from controller.pad import RealPad  # noqa: E402
 from recognition.localize import to_gba  # noqa: E402
+from telemetry.client import Telemetry  # noqa: E402
 
 NAMES_JSON = ROOT / "data/research/ace/flag3_box_names.json"
 RAM_TXT = ROOT / "data/research/ace/web/flag3_ramwriter.txt"
@@ -47,11 +49,46 @@ ORDER = ['K', 'H', 'A']
 
 
 class Io:
-    def __init__(self):
+    """撮影とパッド。動いている間は、デバッグ表示（scripts/debug_server.py）へ映像と状態も送る。
+
+    送り先がいなくても失敗しても止まらない（telemetry は例外を握りつぶす）。
+    これが無いと、ブラウザーの表示は道具を動かしている間ずっと DISCONNECTED のままになる。
+    """
+
+    def __init__(self, note="デバッグシステムの道具"):
         self.src = RealSource(3)
         self.pad = RealPad("COM4", allow_real=True)
+        self.tm = Telemetry(mode="DEBUG")
+        self.tm.set(system="RUNNING", mode="DEBUG", goal=note)
+        self.tm.log(f"{note}を始めた", cat="debug")
+        self._stop = threading.Event()
+        self._th = threading.Thread(target=self._pump, daemon=True)
+        self._th.start()
+
+    def _pump(self):
+        """5 回/秒 GBA 画面を、1 秒に 1 回は状態も送る（撮影は Capture のスレッドの写しを取るだけ）"""
+        last_state = 0.0
+        while not self._stop.wait(0.2):
+            try:
+                f = self.src.frame()
+                self.tm.image(to_gba(f))
+                if time.time() - last_state >= 1.0:
+                    last_state = time.time()
+                    self.tm.frame(frame=f, force=True)
+            except Exception:
+                pass
+
+    def note(self, text):
+        """いま何をしているかをデバッグ表示に出す"""
+        self.tm.set(goal=text); self.tm.log(text, cat="debug")
 
     def close(self):
+        self._stop.set()
+        try:
+            self._th.join(timeout=1.0)
+            self.tm.log("道具を終えた", cat="debug")
+        except Exception:
+            pass
         self.pad.close(); self.src.close()
 
     def big(self):
@@ -64,7 +101,7 @@ class Io:
         for k in keys:
             if isinstance(k, (int, float)):
                 time.sleep(k); continue
-            self.pad.press(k, ms=ms); time.sleep(gap)
+            self.pad.press(k, ms=ms); self.tm.input(k, ms=ms); time.sleep(gap)
 
     def shot(self, name):
         LOG.mkdir(parents=True, exist_ok=True)
