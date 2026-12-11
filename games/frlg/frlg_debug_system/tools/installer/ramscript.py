@@ -25,6 +25,7 @@ SB1PTR = 0x03004238
 OFF_SUM, OFF_HDR, OFF_SCRIPT = 0x361C, 0x3620, 0x3624
 MAX_SCRIPT = 995
 BLOCK = 1000                      # 検査値の対象は 0x3620 から 1000 バイト
+LAST = GAME / "data" / "research" / "save" / "ramscript_last.bin"
 
 _TBL = None
 
@@ -121,7 +122,11 @@ def install(io, h, script, object_id, log=print):
     log(f'SB1 {sb1:08X}／マップ {mg}-{mn}／NPC {object_id}')
     tail_n = len(blk) - head
     tail_zero = h.hash(sb1 + OFF_SUM + head, tail_n) == fnv(bytes(tail_n))
-    if tail_zero:
+    last = LAST.read_bytes() if LAST.exists() else None
+    if last is not None and len(last) == len(blk) and h.hash(sb1 + OFF_SUM, len(blk)) == fnv(last):
+        log('  前に書いた物がそのまま残っている → 違う所だけ書く')
+        ok = fastio.send_sparse(io, h, sb1 + OFF_SUM, blk, last, log=log)
+    elif tail_zero:
         old = bytes(h.dump(sb1 + OFF_SUM, head))
         ok = fastio.send_sparse(io, h, sb1 + OFF_SUM, blk[:head], old, log=log)
         ok = ok and h.hash(sb1 + OFF_SUM, len(blk)) == fnv(blk)
@@ -131,4 +136,7 @@ def install(io, h, script, object_id, log=print):
         fastio.send(io, h, sb1 + OFF_SUM, blk, log=log)
         ok = h.hash(sb1 + OFF_SUM, len(blk)) == fnv(blk)
     log('  ハッシュ:' + ('一致' if ok else '不一致'))
+    if ok:
+        LAST.parent.mkdir(parents=True, exist_ok=True)
+        LAST.write_bytes(blk)           # 次に書くとき「違う所だけ」で済ませるための控え
     return ok, blk

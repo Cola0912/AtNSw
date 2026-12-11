@@ -38,7 +38,7 @@ def walk(b, px, py, nx, ny):
     return ok
 
 
-def main():
+def main(obj=0):
     mod = NPC.build(launch=False, tag='emu_npc')
     errs = []
     with Bench() as b:
@@ -47,7 +47,8 @@ def main():
         raw = bytes(b.read(OBJ.BASE, OBJ.SIZE * 8))
         objs = [OBJ.parse(raw, i) for i in range(8)]
         OBJ.show(objs)
-        me, tgt = OBJ.player(objs), OBJ.nearest(objs)
+        me = OBJ.player(objs)
+        tgt = next((o for o in OBJ.npcs(objs) if o['id'] == obj), None) if obj else OBJ.nearest(objs)
         if me is None or tgt is None:
             print('不合格: 主人公か NPC が見つからない'); return 1
         b.write(NPC.BASE, mod)
@@ -57,19 +58,24 @@ def main():
         b.write(sb1 + RS.OFF_SUM, blk)
         print(f'NPC {tgt["id"]} に {len(script)} バイトのスクリプトを結びつけた', flush=True)
         walk(b, me['x'], me['y'], tgt['x'], tgt['y'])
-        b.press(A, frames=6, after=60)
+        b.press(A, frames=8, after=90)
         b.run(1.0)
-        print('話しかけた画面:', b.shot(), flush=True)
+        waiting = b.u32(NPC.MARK) & 0xFF
+        print(f'  文章の途中: 印 {waiting:02X}（文章を出していれば、まだ 00 のはず）', flush=True)
+        for _ in range(3):                      # 文章を送って閉じる
+            b.press(A, frames=8, after=50)
+        b.run(1.0)
         mark = b.u32(NPC.MARK) & 0xFF
         print(f'印 {mark:02X}（5A なら callasm が動いた）', flush=True)
         if mark != 0x5A:
             errs.append('callasm が動いていない')
-        b.press(A, frames=6, after=40); b.press(A, frames=6, after=40)
-        b.run(0.5)
-        print('閉じたあと:', b.shot(), flush=True)
+        hdr = bytes(b.read(sb1 + RS.OFF_HDR, 4))
+        print(f'RamScript の見出し: {hdr.hex(" ")}', flush=True)
+        if hdr[0] != 0x33:
+            errs.append('RamScript が消された（検査値が合っていない）')
     print('合格' if not errs else '不合格:\n  ' + '\n  '.join(errs))
     return 1 if errs else 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(int(sys.argv[1]) if len(sys.argv) > 1 else 0))

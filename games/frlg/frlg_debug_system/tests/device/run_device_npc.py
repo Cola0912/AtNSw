@@ -98,7 +98,7 @@ def main():
         fastio.send(io, h, NPC.BASE, mod)
         got = h.hash(NPC.BASE, len(mod))
         print(f'飛び台 {len(mod)} バイト → {NPC.BASE:08X}（{"一致" if got == fnv(mod) else "不一致"}）', flush=True)
-        h.write(MARK, bytes(4))
+        h.write(MARK, bytes(4), bytes(h.dump(MARK, 4)))
 
         script = RS.talk(sb1, text=None if a.no_text else TEXT, asm=NPC.BASE | 1)
         ok, blk = RS.install(io, h, script, a.obj)
@@ -107,19 +107,55 @@ def main():
         print(f'スクリプト {len(script)} バイト: {script[:14].hex(" ")} …', flush=True)
         h.exit()
         time.sleep(1.0)
+        boot.to_field(io, n=4)          # v2 を閉じた拍子にヘルプや会話が開くことがある
 
         if a.walk:
             tgt = next((o for o in OBJ.npcs(objs) if o['id'] == a.obj), None)
             if tgt is None or me is None:
-                print('歩けない（NPC か主人公が見つからない）')
+                print('歩けない（NPC か主人公が見つからない）', flush=True)
             else:
-                walk_to(io, me['x'], me['y'], tgt['x'], tgt['y'], order=a.order)
-        io.pad.d.press('A', ms=120, wait=True); time.sleep(1.6)
+                tx, ty, face = W.side(me['x'], me['y'], tgt['x'], tgt['y'])
+                print(f'  ({me["x"]},{me["y"]}) → ({tx},{ty}) に立って {face} を向く', flush=True)
+                px, py = me['x'], me['y']
+                for i in range(4):
+                    if (px, py) == (tx, ty):
+                        break
+                    moves = [('DOWN' if ty > py else 'UP', abs(ty - py)),
+                             ('RIGHT' if tx > px else 'LEFT', abs(tx - px))]
+                    if a.order == 'hv':
+                        moves.reverse()
+                    for key, n in moves:
+                        if n:
+                            step(io, key, n + (1 if i == 0 else 0))   # 1 回目は向き直りで 1 歩損する
+                    h = boot.open_v2_module(io)                        # 位置を読み直す
+                    p = OBJ.player(OBJ.read_all(h))
+                    h.exit(); time.sleep(0.8)
+                    boot.to_field(io, n=4)
+                    px, py = p['x'], p['y']
+                    print(f'  いま ({px},{py})', flush=True)
+                io.pad.d.press(face, ms=90, wait=True)
+                time.sleep(0.5)
+                shot(io, 'before_talk')
+                if (px, py) != (tx, ty):
+                    print('  立ち位置が合っていないが、そのまま話しかけてみる', flush=True)
+        io.pad.d.press('A', ms=120, wait=True); time.sleep(1.8)
         shot(io, 'talk1')
-        io.pad.d.press('A', ms=120, wait=True); time.sleep(1.2)
-        io.pad.d.press('B', ms=120, wait=True); time.sleep(1.0)
+        for _ in range(3):
+            io.pad.d.press('A', ms=120, wait=True); time.sleep(1.2)
         shot(io, 'talk2')
 
+        if a.launch:
+            from hexpad2_io import Hexpad2, Hexpad2Error
+            time.sleep(1.0)
+            try:
+                h = Hexpad2(io); h.read()
+                print('話しかけただけで v2 が開いた（NPC が起動ボタンになった）', flush=True)
+                mark = int.from_bytes(bytes(h.dump(MARK, 4)), 'little')
+                print(f'印 {mark:08X}', flush=True)
+                h.exit()
+                return 0 if (mark & 0xFF) == 0x5A else 1
+            except Hexpad2Error as e:
+                print(f'v2 は開かなかった: {e}', flush=True)
         h = boot.open_v2_module(io)
         mark = int.from_bytes(bytes(h.dump(MARK, 4)), 'little')
         print(f'印 {mark:08X}（0x5A なら NPC から呼ばれた）', flush=True)
