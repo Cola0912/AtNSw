@@ -170,6 +170,19 @@ class Bench:
         """開いている hexpad v2 に 1 バイト（cmd=True なら命令）を入れる"""
         return self.press(v2_keys(byte, cmd), frames, after)
 
+    def stream(self, seq):
+        """1 フレームに 1 つずつキーを差し替えて流す（高速入力の試験用。すき間なし）"""
+        self.r.bp(READ_KEYS_BP)
+        try:
+            self.r.cont(); self.r.wait_stop(30)
+            for keys in seq:
+                self.r.set_reg(1, 0x3FF ^ keys)
+                self.r.cont(); self.r.wait_stop(30)
+                self.frame += 1
+        finally:
+            self.r.bp_del(READ_KEYS_BP)
+        return self.frame
+
     # --- 読み書き ---
     def read(self, a, n): return self.r.read(a, n)
     def write(self, a, d): self.r.write(a, d)
