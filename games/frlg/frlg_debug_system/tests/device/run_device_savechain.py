@@ -24,7 +24,7 @@ import run_harness as rh  # noqa: E402
 from dump_rom import fnv  # noqa: E402
 from hexpad2_io import Hexpad2, Hexpad2Error  # noqa: E402
 
-AREA_A, AREA_B, AREA_D, MARK = 0x0203A180, 0x0203A380, 0x0203A6D0, 0x0203A900
+AREA_A, AREA_B, AREA_D, MARK = 0x0203A180, 0x0203A380, 0x0203A700, 0x0203A900
 SB2PTR, OFF_STAGE1, OFF_RES = 0x0300423C, 0xB20, 0xE74
 ORIG_VBLANK = 0x0800071D
 

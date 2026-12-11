@@ -6,7 +6,7 @@
   A 0x0203A180 512  stage1 の受信バッファ ＝ Stage 2（fastboot 504）の実行領域
   B 0x0203A380 512  fastboot の受信バッファ
   C 0x0203A580 336  この試験では stage1 を置く（本番はセーブの中）
-  D 0x0203A6D0 688  module の実行領域
+  D 0x0203A700 688  module の実行領域
 """
 import struct
 import sys
@@ -26,7 +26,7 @@ from dump_rom import fnv  # noqa: E402
 AREA_A = 0x0203A180      # Stage 2
 AREA_B = 0x0203A380      # fastboot の受信バッファ
 AREA_C = 0x0203A580      # stage1（試験用の置き場）
-AREA_D = 0x0203A6D0      # module
+AREA_D = 0x0203A700      # module
 MARK = 0x0203A900
 HOLD = 95
 
@@ -71,15 +71,21 @@ def main():
         b.write(IR.BASE, res); b.u32w(IR.VBLANK_SLOT, IR.BASE | 1)
         b.write(AREA_C, st1)
         b.u32w(tw, AREA_C | 1)                      # 呼び先 = stage1
-        for a, n in ((AREA_A, 512), (AREA_B, 512), (AREA_D, 688)):
+        for a, n in ((AREA_A, 512), (AREA_B, 512), (AREA_D, 608)):
             b.write(a, b'\x00' * n)
         b.hold_hw(B_ | SELECT); b.run(HOLD / FPS); b.hold_hw(0)
         # 一段目: ヘッダー 8 バイト＋fastboot
         msg1 = struct.pack('<HHI', len(fb), 0, fnv(fb)) + fb
         print(f'一段目に {len(msg1)} バイト送る…', flush=True)
         b.stream([0] * 6 + seq_of(msg1) + [0] * 8)
+        b.run(0.3)                      # 最後のバイトを処理して先頭に詰めるまで待つ
         got = bytes(b.read(AREA_A, len(fb)))
         print('Stage 2 が置かれた:', '一致' if got == fb else '違う', flush=True)
+        if got != fb:
+            print('  いま :', got[:24].hex(), flush=True)
+            print('  予定 :', fb[:24].hex(), flush=True)
+            d = [i for i in range(len(fb)) if got[i] != fb[i]]
+            print(f'  違う位置 {len(d)} 個、最初 {d[:6]}', flush=True)
         if got != fb:
             errs.append('Stage 2 の中身が違う')
         # 二段目（fastboot）が受信待ちに入っているはず: module を送る

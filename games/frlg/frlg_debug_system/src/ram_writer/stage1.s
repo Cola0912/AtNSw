@@ -2,7 +2,17 @@
 @
 @ 引数なしで呼ばれる（常駐コードの踏み台、または RamScript から）。先頭が push なので
 @ 常駐コードの「先頭が push 命令か」の検査を通る。位置に依存しない（どこに置いても動く）。
-@ 組み立て時に渡す値: ReadKeys, GMAIN, S1_STAGE（二段目を置く所）, S1_MAX（その大きさ）, S1_BUDGET
+@ 組み立て時に渡す値: ReadKeys, GMAIN, S1_STAGE（二段目を置く所）, S1_MAX（その大きさ）, S1_BUDGET,
+@ S1_CACHE（キャッシュの札 16 バイトの置き場）
+@
+@ キャッシュの札（20 バイト、PC が書く）
+@   [0..3]   目印 'MAC1'（0x3143414D）
+@   [4..7]   大きさ n（呼ぶときに r1 で渡す）
+@   [8..11]  照合する長さ vlen（module の中で変わらない先頭の部分だけを見る。0 < vlen <= n）
+@   [12..15] その範囲の FNV-1a
+@   [16..19] 本体の番地（S1_STAGE でなければ認めない）
+@ 入口でこの札を見て、**ハッシュが合ったときだけ**そのまま呼ぶ（転送しない）。
+@ 札が無い・合わないときは今までどおり受け取る。札を消せば必ず転送になる。
 @
 @ 受け取る並び（ヘッダー 8 バイト＋本体 n バイト）
 @   [0..1] n     本体のバイト数
@@ -25,7 +35,40 @@
     .global stage1
 stage1:
     push {r4-r7, lr}
-    ldr r4, =S1_STAGE             @ 書き込み先
+    @ --- RAM に正しいモジュールが残っていれば、そのまま呼ぶ（キャッシュ）---
+    ldr r4, =S1_CACHE
+    ldr r0, [r4]
+    ldr r1, =0x3143414D           @ 'MAC1'
+    cmp r0, r1
+    bne 5f
+    ldr r1, [r4, #4]              @ n
+    cmp r1, #0
+    beq 5f
+    ldr r2, =S1_MAX
+    cmp r1, r2
+    bhi 5f
+    ldr r2, [r4, #8]              @ vlen
+    cmp r2, #0
+    beq 5f
+    cmp r2, r1
+    bhi 5f                        @ vlen > n は認めない
+    ldr r0, [r4, #16]             @ 番地
+    ldr r3, =S1_STAGE
+    cmp r0, r3
+    bne 5f                        @ 置き場以外の番地は認めない
+    movs r1, r2
+    bl fnv1a                      @ r0 = 先頭, r1 = vlen → r0 = ハッシュ
+    ldr r1, [r4, #12]
+    cmp r0, r1
+    bne 5f
+    ldr r0, =S1_STAGE
+    movs r3, r0
+    adds r3, #1                   @ Thumb
+    ldr r1, [r4, #4]              @ r1 = n
+    bl callr3
+    pop {r4-r7, pc}
+
+5:  ldr r4, =S1_STAGE             @ 書き込み先
     movs r5, #8                   @ まずヘッダー 8 バイト
     ldr r6, =S1_BUDGET
     movs r7, #0x10                @ 位相「まだ分からない」（最初のスロットは必ず受け取る）

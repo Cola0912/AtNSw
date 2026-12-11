@@ -20,9 +20,29 @@ AREAS = {
     'A': (0x0203A180, 512),      # Stage 2 の実行領域（stage1 の受信バッファ）
     'B': (0x0203A380, 512),      # 受信バッファ（仮置き場）
     'AB': (0x0203A180, 1024),    # A+B をまとめて使う（hexpad v2 の 992 バイトなど）
-    'C': (0x0203A580, 336),      # 帯
-    'D': (0x0203A6D0, 688),      # module の実行領域
+    'C': (0x0203A580, 384),      # 帯・試験用の stage1 置き場（344 バイト）
+    'D': (0x0203A700, 608),      # module の実行領域
+    'H': (0x0203A960, 32),       # キャッシュの札（stage1 が入口で見る。20 バイト使う）
 }
+
+
+CACHE_MAGIC = 0x3143414D        # 'MAC1'
+
+
+def card(mod_addr, data, vlen=None, vhash=None):
+    """キャッシュの札 20 バイト（目印・大きさ・照合する長さ・その範囲のハッシュ・番地）
+
+    vlen を指げると、module の先頭 vlen バイトだけを照合する（自分で書き換える部分を外すため）。
+    vhash を渡すと、その値をそのまま使う（実機の RAM から取ったハッシュを入れる用）。"""
+    import struct
+    data = bytes(data)
+    vlen = len(data) if vlen is None else vlen
+    h = fnv(data[:vlen]) if vhash is None else vhash
+    return struct.pack('<IIIII', CACHE_MAGIC, len(data), vlen, h, mod_addr)
+
+
+def no_card():
+    return bytes(20)
 
 
 def overlaps(area, other):

@@ -26,7 +26,7 @@ from hexpad2_io import Hexpad2, Hexpad2Error  # noqa: E402
 AREA_A = 0x0203A180
 AREA_B = 0x0203A380
 AREA_C = 0x0203A580
-AREA_D = 0x0203A6D0
+AREA_D = 0x0203A700
 MARK = 0x0203A900
 
 

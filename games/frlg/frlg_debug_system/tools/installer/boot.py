@@ -1,0 +1,113 @@
+"""新方式の起動まわりの共通処理（v2 をモジュールとして開く／キャッシュの札を書く）。
+
+  from boot import open_v2_module, write_card, clear_card
+"""
+import struct
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+GAME = ROOT.parent
+sys.path[:0] = [str(Path(__file__).parent), str(GAME / 'scripts'), str(GAME / 'src')]
+import fastio  # noqa: E402
+import modules  # noqa: E402
+from dump_rom import fnv  # noqa: E402
+from hexpad2_io import Hexpad2, Hexpad2Error  # noqa: E402
+
+V2 = ROOT / 'build' / 'hexpad2_switch_jp_fr.bin'
+AREA_AB = modules.AREAS['AB'][0]
+CACHE = modules.AREAS['H'][0]
+
+
+def stream(io, msg, slot_ms=None, log=print):
+    slot_ms = slot_ms or fastio.SLOT_MS
+    d = io.pad.d
+    t0 = time.time(); ph = 0
+    for v in msg:
+        ph ^= 1
+        d.send_state(slot_ms, fastio.mask_for(v, ph))
+    d.send_state(60, 0)
+    d.wait_all(timeout=60 + len(msg) * slot_ms / 1000)
+    dt = time.time() - t0
+    log(f'  {len(msg)} バイトを {dt:.1f} 秒で送った（{len(msg) / dt:.1f} B/s）')
+
+
+def to_field(io, n=6, log=None):
+    """会話・メニュー・あらすじを閉じてフィールドに戻す（B を何度か押す）。
+    画面が止まって見えても会話が残っていることがあるので、回数で押し切る。"""
+    for _ in range(n):
+        io.pad.d.press('B', ms=80, wait=True)
+        time.sleep(1.2)
+    time.sleep(0.6)
+
+
+def from_title(io, log=print):
+    """タイトル画面から つづきから → フィールドまで（あらすじも閉じる）"""
+    io.pad.d.press('PLUS', ms=100, wait=True); time.sleep(3.0)
+    io.pad.d.press('A', ms=100, wait=True); time.sleep(5.0)
+    to_field(io, n=8)
+    log('  タイトルからフィールドへ戻した')
+
+
+def ensure_resident(io, log=print):
+    """ボックス名 ACE → 簡易版エディタ「0000 70」→ SELECT → launcher2 が常駐コードを入れる。
+    立ち上げ直したあとは必ずこれを通す（常駐が無いまま転送すると、A+B+START+SELECT の組み合わせで
+    ゲームがソフトリセットされる）。"""
+    import open_v2
+    io.press('A', 2.0, 'A', 1.5, 'A', 2.0, 'A', 1.5, 'A', 1.5, gap=0.1)
+    io.press('DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
+    io.press('A', 3.0, gap=0.1)
+    if not open_v2.is_box_screen(io.shot('boot_box.png')):
+        raise RuntimeError('ボックス整理の画面が出ていない（パソコンの前に立っていない？）')
+    io.press('UP', 0.8, gap=0.1)
+    import box_ace
+    box_ace.swap_ffc9(io, 1)
+    io.press('B', 2.5, 'B', 2.0, gap=0.1)
+    io.press('DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
+    io.press('A', 2.5, gap=0.1)
+    io.press('DOWN', 'DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
+    io.press('A', 2.5, gap=0.1)
+    open_v2.simple(io, open_v2.LAUNCHER_FIRST)
+    io.pad.press('MINUS', ms=60); time.sleep(1.5)
+    log('  常駐コードを入れた（launcher2）')
+
+
+def open_v2_module(io, tries=2, log=print):
+    """B+SELECT → stage1。キャッシュが効いていればそのまま開く。だめなら v2 を送る。"""
+    v2 = V2.read_bytes()
+    for i in range(tries):
+        io.pad.d.press('B', 'MINUS', ms=1700, release_ms=200, wait=True)
+        time.sleep(1.2)
+        h = Hexpad2(io)
+        try:
+            h.read()
+            log('  キャッシュから v2 が開いた')
+            return h
+        except Hexpad2Error:
+            pass
+        log(f'  v2 を送る（{len(v2)} バイト）…')
+        stream(io, struct.pack('<HHI', len(v2), 0, fnv(v2)) + v2, log=log)
+        time.sleep(1.5)
+        h = Hexpad2(io)
+        try:
+            h.read()
+            return h
+        except Hexpad2Error as e:
+            if i == tries - 1:
+                raise Hexpad2Error(f'v2 が開かない: {e}')
+            time.sleep(2.0)
+
+
+def write_card(h, addr=AREA_AB, data=None):
+    """キャッシュの札を書く（次の B+SELECT で転送なしに起動できるようにする）"""
+    data = data if data is not None else V2.read_bytes()
+    c = modules.card(addr, data)
+    h.write(CACHE, c, old=h.dump(CACHE, 16))
+    return c
+
+
+def clear_card(h):
+    cur = h.dump(CACHE, 16)
+    if bytes(cur) != bytes(16):
+        h.write(CACHE, bytes(16), old=cur)

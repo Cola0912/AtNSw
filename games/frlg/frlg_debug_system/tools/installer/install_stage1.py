@@ -15,14 +15,15 @@ SRC = ROOT / 'src' / 'ram_writer' / 'stage1.s'
 BASE = 0x0203A000          # 試験のとき RAM に置く所（セーブに入れるときは位置に依存しない）
 STAGE = 0x0203A180         # 区画 A+B: 二段目の受信バッファ兼実行領域（最大 1024）
 MAX = 1024
+CACHE = 0x0203A960         # キャッシュの札 16 バイト（窓の最後）
 BUDGET = 3600
 
 
-def build(base=BASE, stage=STAGE, maxlen=MAX, budget=BUDGET, tag='device'):
+def build(base=BASE, stage=STAGE, maxlen=MAX, budget=BUDGET, tag='device', cache=CACHE):
     p = json.load(open(ROOT / 'profiles/switch_jp_fr/profile.json', encoding='utf-8'))
     syms = {'ReadKeys': int(p['rom']['ReadKeys']['addr'], 16) | 1,
             'GMAIN': int(p['gMain']['addr'], 16),
-            'S1_STAGE': stage, 'S1_MAX': maxlen, 'S1_BUDGET': budget}
+            'S1_STAGE': stage, 'S1_MAX': maxlen, 'S1_BUDGET': budget, 'S1_CACHE': cache}
     defs = []
     for k, v in syms.items():
         defs += ['--defsym', f'{k}={v:#x}']
