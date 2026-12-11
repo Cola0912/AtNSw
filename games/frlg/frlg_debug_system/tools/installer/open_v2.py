@@ -4,7 +4,7 @@
   2. 完成版で RAM の 0x020399F4（簡易版の飛び先）を 98 0C → 18 0E、gMain.callback1 を元の値 → AD 99 03 02
 （2026-12-11 以降はこの道具の quick() を使う。ボックス 14 の名前を変えたので、入れ替えたあと SELECT 一回で v2 が開く）
 
-  3. START → 簡易版がまた出る。表示が「0000 05」（飛び台の先頭 1 バイト）なのを確かめて SELECT → 飛び台（SB2+0xE18）→ v2
+  3. START → 簡易版がまた出る。表示が「0000 70」（飛び台の先頭 1 バイト）なのを確かめて SELECT → 飛び台（SB2+0xE18）→ v2
 簡易版の表示の 2 けたは飛び先のメモリの中身（完成版 = F8、飛び台 = 05）。合わせる値ではないので、↑↓→← は押さない。
 書くのは RAM だけ（セーブには残らない）。書く前に今の値を確かめ、違えば止める。
 """
@@ -23,7 +23,7 @@ CB1 = 0x030022E0
 CB1_ORIG = bytes.fromhex('05960508')
 HOOK = bytes.fromhex('AD990302')
 TARGET = 0x020399F4
-LAUNCHER_FIRST = 0x05                                   # 飛び台（SB2+0xE18）の先頭 1 バイト
+LAUNCHER_FIRST = 0x70                                   # 飛び台（SB2+0xE18）の先頭 1 バイト
 
 
 def simple(io, want):
@@ -74,7 +74,7 @@ def is_box_screen(im):
 
 
 def quick(io, at=1, log=None):
-    """フィールドから: パソコン → ボックスを せいりする → 入れ替え → 閉じる → 「0000 05」を確かめて SELECT。
+    """フィールドから: パソコン → ボックスを せいりする → 入れ替え → 閉じる → 「0000 70」を確かめて SELECT。
     ボックス 14 の名前を `ねせ　　おお　　` にしてあるので、完成版エディタを通らずに v2 が開く（docs/quick_launch.md）。
     at = パソコンを開いたときに出るボックスの番号（前回の終わりが 1 番なので既定は 1）"""
     io.press('A', 2.0, 'A', 1.5, 'A', 2.0, 'A', 1.5, 'A', 1.5, gap=0.1)   # パソコン → マサキ → よびだした → メニュー
@@ -90,7 +90,7 @@ def quick(io, at=1, log=None):
     io.press('A', 2.5, gap=0.1)                                           # さようなら
     io.press('DOWN', 'DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
     io.press('A', 2.5, gap=0.1)                                           # スイッチをきる
-    simple(io, LAUNCHER_FIRST)                                            # 「0000 05」。違えば押さずに止める
+    simple(io, LAUNCHER_FIRST)                                            # 「0000 70」。違えば押さずに止める
     io.pad.press('MINUS', ms=60); time.sleep(1.5)
     h = hexpad2_io.Hexpad2(io, log=log)
     h.read()
