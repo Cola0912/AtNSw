@@ -208,6 +208,7 @@ class Bench:
             self.r.cont()
             hwnd = winio.main_window(self.mg.pid)
             if hwnd:
+                winio.focus(hwnd)        # 前面でないと Qt が F12 を拾わない
                 winio.tap(hwnd, 0x7B, hold_ms=150 + 50 * i)      # F12 = 画面を保存
             time.sleep(wait + 0.4 * i)
             self.r.interrupt()

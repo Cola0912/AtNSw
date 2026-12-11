@@ -205,6 +205,7 @@ function renderStatus() {
     ["マップ", esc((f.pos && f.pos[0]) || "—")],
     ["X, Y", f.pos ? `${f.pos[1]}, ${f.pos[2]}` : "—"],
     ["向き", facingCell(f)],
+    ["乱数", esc(f.rng || "—")],
     ["画面の分類", esc(f.screen || "—")],
     ["目的", esc(st.goal || "—")],
     ["次の行動", esc(st.next_action || "—")],

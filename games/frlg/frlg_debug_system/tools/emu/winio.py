@@ -46,6 +46,13 @@ def close_dialogs(pid):
     return n
 
 
+def focus(hwnd):
+    """窓を前面にする。Qt のショートカット（F12 など）は前面のときしか効かないため"""
+    u32.ShowWindow(hwnd, 9)              # SW_RESTORE
+    u32.SetForegroundWindow(hwnd)
+    return u32.GetForegroundWindow() == hwnd
+
+
 def tap(hwnd, vk, hold_ms=120):
     sc = u32.MapVirtualKeyW(vk, 0)
     down = 1 | (sc << 16)

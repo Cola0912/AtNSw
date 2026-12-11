@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT / "scripts")); sys.path.insert(0, str(ROOT / "src"))
 from autoplay import RealSource  # noqa: E402
 from controller.pad import RealPad  # noqa: E402
 from recognition.localize import to_gba  # noqa: E402
+from recognition.band import decode as band_decode  # noqa: E402
 from telemetry.client import Telemetry  # noqa: E402
 
 NAMES_JSON = ROOT / "data/research/ace/flag3_box_names.json"
@@ -71,10 +72,16 @@ class Io:
         while not self._stop.wait(0.2):
             try:
                 f = self.src.frame()
-                self.tm.image(to_gba(f))
+                g = to_gba(f)
+                self.tm.image(g)
                 if time.time() - last_state >= 1.0:
                     last_state = time.time()
-                    self.tm.frame(frame=f, force=True)
+                    extra = {}
+                    b = band_decode(g)           # 状態表示の帯が出ていれば、そこから位置と乱数を取る
+                    if b:
+                        extra = {'pos': [f"{b['map_group']}-{b['map_num']}", b['x'], b['y']],
+                                 'rng': f"{b['rng']:08X}", 'screen': '帯あり'}
+                    self.tm.frame(frame=f, force=True, **extra)
             except Exception:
                 pass
 
