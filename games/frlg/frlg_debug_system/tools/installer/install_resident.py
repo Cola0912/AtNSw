@@ -1,0 +1,86 @@
+"""resident（L+R+SELECT で v2 を呼ぶ常駐コード）を実機の RAM に入れる。
+
+  python frlg_debug_system/tools/installer/install_resident.py [--off]
+
+v2 が開いている状態で動かす。書くのは RAM だけ（セーブには残らない）。
+  1. 空いている IWRAM（BASE）に 140 バイトほどを書き、FNV-1a のハッシュで突き合わせる
+  2. 割り込みの表 gIntrTable[4]（VBlank）を BASE|1 に書き換える
+--off を付けると、割り込みの表を元の 0x0800071D に戻す（コードは残るが呼ばれなくなる）。
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+GAME = Path(__file__).resolve().parents[3]
+ROOT = GAME / 'frlg_debug_system'
+sys.path.insert(0, str(GAME / 'scripts')); sys.path.insert(0, str(GAME / 'src'))
+sys.path.insert(0, str(Path(__file__).parent)); sys.path.insert(0, str(ROOT / 'tests' / 'harness'))
+import box_ace  # noqa: E402
+import hexpad2_io  # noqa: E402
+import run_harness5  # noqa: E402
+from dump_rom import fnv  # noqa: E402
+
+BASE = 0x03004864          # 使われていない IWRAM（2026-12-11 に 2 回の読み出しと ROM の参照から選び、目印で確かめた）
+INTR_TABLE = 0x03002730
+VBLANK_SLOT = INTR_TABLE + 4 * 4
+ORIG_VBLANK = 0x0800071D
+FIELD_CB1 = 0x08059605               # フィールドの callback1（CB1_Overworld）
+
+
+def build():
+    p = json.load(open(ROOT / 'profiles/switch_jp_fr/profile.json', encoding='utf-8'))
+    syms = {'KEYINPUT': 0x04000130, 'GMAIN': int(p['gMain']['addr'], 16),
+            'SB1PTR': int(p['pointers']['gSaveBlock1Ptr']['addr'], 16), 'ORIG_VBLANK': ORIG_VBLANK, 'FIELD_CB1': FIELD_CB1}
+    return run_harness5.build_resident(syms, BASE, 'device').read_bytes()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--off', action='store_true', help='割り込みの表を元に戻す')
+    a = ap.parse_args()
+    log = open(GAME / 'logs/frlg_debug_system/hexpad_install.txt', 'a', encoding='utf-8')
+    print(time.strftime('%F %T'), 'install_resident', '--off' if a.off else '', file=log, flush=True)
+    io = box_ace.Io()
+    try:
+        h = hexpad2_io.Hexpad2(io, log=log)
+        h.read()
+        cur = h.dump(VBLANK_SLOT, 4)
+        print('いまの gIntrTable[4] =', cur.hex())
+        if a.off:
+            if int.from_bytes(cur, 'little') == ORIG_VBLANK:
+                print('もう元に戻っている'); return
+            h.write(VBLANK_SLOT, ORIG_VBLANK.to_bytes(4, 'little'), old=cur)
+            print('割り込みの表を元に戻した')
+            return
+        code = build()
+        print(f'resident {len(code)} バイト、手元のハッシュ {fnv(code):08X}')
+        old = h.dump(BASE, len(code))
+        if old != code:                       # 違う所だけ書く（1 バイト 0.5 秒かかる）
+            i = next(k for k in range(len(code)) if old[k] != code[k])
+            j = len(code) - next(k for k in range(len(code)) if old[-1 - k] != code[-1 - k])
+            print(f'{BASE + i:08X}〜{BASE + j - 1:08X} の {j - i} バイトを書く')
+            for tries in range(3):
+                try:
+                    h.write(BASE + i, code[i:j], old=old[i:j]); break
+                except hexpad2_io.Hexpad2Error as e:
+                    print('やり直し:', e); time.sleep(1); h.read()
+                    old = h.dump(BASE, len(code))
+                    if old == code: break
+                    i = next(k for k in range(len(code)) if old[k] != code[k])
+                    j = len(code) - next(k for k in range(len(code)) if old[-1 - k] != code[-1 - k])
+        got = h.hash(BASE, len(code))
+        print(f'実機のハッシュ {got:08X}', '一致' if got == fnv(code) else '不一致')
+        if got != fnv(code):
+            raise SystemExit('ハッシュが合わないので割り込みの表は書き換えない')
+        if int.from_bytes(cur, 'little') != ORIG_VBLANK:
+            raise SystemExit(f'gIntrTable[4] が {cur.hex()}（0x0800071D のはず）。書き換えない')
+        h.write(VBLANK_SLOT, (BASE | 1).to_bytes(4, 'little'), old=cur)
+        print(f'gIntrTable[4] を {BASE | 1:08X} にした。v2 を閉じてフィールドで B+SELECT を 1.5 秒押すと開く')
+    finally:
+        io.close()
+
+
+if __name__ == '__main__':
+    main()

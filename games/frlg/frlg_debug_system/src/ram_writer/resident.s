@@ -1,0 +1,101 @@
+@ resident — L+R+SELECT で hexpad v2 を呼ぶ常駐コード（Switch 版 FRLG 日本語版向け、自作）
+@
+@ 置き場所: 使われていない IWRAM（実機では 0x03004864。384 バイト空いている）。
+@ 割り込みの表 gIntrTable[4]（VBlank、0x03002740）を `resident+1` に書き換えて仕掛ける。
+@   - 毎フレーム、まず元の VBlank 処理（0x0800071D）をそのまま呼ぶ。
+@   - そのあと B+SELECT が 2 つとも 90 フレーム（1.5 秒）押されたままなら、gMain.callback1 を resident_tramp に差し替える。
+@     短い押しを数えないのは、v2 自身の入力（1 バイト = ボタンの組）や会話送りの B 連打で開かないようにするため。
+@     L と R を使わないのは、このセーブのボタンモードではどちらもヘルプ画面を開いてしまうから。
+@     callback1 が ROM（0x08......）を指しているときだけ。すでに v2 が動いている間は何もしない。
+@   - resident_tramp は本編の繰り返しの中から呼ばれる。まず callback1 を元に戻し（1 回だけ動く）、
+@     gSaveBlock1Ptr+0x3624 の先頭が push 命令（2 バイト目が 0xB5）であることを確かめてから v2 を呼ぶ。
+@
+@ 割り込みの中なので r0〜r3 だけを使う（IntrMain は System モードに切り替えてから呼ぶので、積み場所は本編と同じ）。
+@ 戻りは必ず bx。ARM7TDMI の pop {pc} は Thumb 状態のままなので、ARM の呼び元（IntrMain）に戻れずに固まる
+@ （2026-12-11 に実機で固めた）。
+@ セーブには残らない（RAM だけ）。リセットすると消える。
+@ 外部: KEYINPUT（0x04000130）, GMAIN（gMain.callback1 = 0x030022E0）, SB1PTR（gSaveBlock1Ptr = 0x03004238）,
+@       ORIG_VBLANK（元の VBlank 処理。Thumb なので奇数）
+
+    .syntax unified
+    .thumb
+    .text
+    .align 2
+    .global resident
+    .global resident_tramp
+
+    .equ V2_OFF, 0x3624               @ gSaveBlock1Ptr から v2 本体までの差
+    .equ KEYS, 0x0006                 @ B(0x002) | SELECT(0x004)。押されていると 0
+    .equ HOLD, 90                     @ 押しっぱなし 90 フレーム（1.5 秒）で開く
+
+resident:
+    push {lr}
+    ldr r3, =ORIG_VBLANK
+    bl callr3                         @ 元の VBlank 処理
+    ldr r0, =state
+    ldr r1, [r0]
+    cmp r1, #0
+    bne 9f                            @ v2 が動いている間は何もしない
+    ldr r0, =KEYINPUT
+    ldrh r0, [r0]
+    ldr r1, =KEYS
+    tst r0, r1
+    ldr r0, =held
+    bne 8f                            @ 3 つとも押されてはいない → 数え直し
+    ldr r1, [r0]
+    adds r1, #1
+    str r1, [r0]
+    cmp r1, #HOLD
+    bne 9f                            @ HOLD フレーム続いたときだけ（v2 の入力は 1 回 5 フレームほど）
+    ldr r1, =GMAIN
+    ldr r0, [r1]
+    ldr r2, =FIELD_CB1
+    cmp r0, r2
+    bne 9f                            @ フィールド（CB1_Overworld）以外では開かない
+    ldr r2, =saved
+    str r0, [r2]
+    ldr r0, =resident_tramp + 1
+    str r0, [r1]                      @ 次のフレームから tramp が呼ばれる
+    b 9f
+8:  movs r1, #0
+    str r1, [r0]
+9:  pop {r3}
+    bx r3                             @ 呼び元（IntrMain）は ARM。ARM7TDMI の pop {pc} は Thumb のままなので使えない
+
+callr3:
+    bx r3
+
+    .align 2
+resident_tramp:                       @ gMain.callback1 として呼ばれる
+    push {lr}
+    ldr r0, =saved
+    ldr r0, [r0]
+    ldr r1, =GMAIN
+    str r0, [r1]                      @ 元の callback1 に戻す（仕掛けは 1 回で外れる）
+    ldr r0, =state
+    movs r1, #1
+    str r1, [r0]                      @ 動作中の印
+    ldr r0, =SB1PTR
+    ldr r0, [r0]
+    ldr r1, =V2_OFF
+    adds r0, r0, r1
+    ldrb r1, [r0, #1]
+    cmp r1, #0xB5                     @ v2 の先頭が push 命令か
+    bne 1f
+    adds r0, #1
+    movs r3, r0
+    bl callr3                         @ v2（閉じるまで戻らない）
+1:  ldr r0, =state
+    movs r1, #0
+    str r1, [r0]
+    pop {r3}
+    bx r3
+
+    .align 2
+    .pool
+saved:
+    .word 0                           @ 差し替える前の callback1
+state:
+    .word 0                           @ 0 = 待ち、1 = v2 が動いている
+held:
+    .word 0                           @ 3 つとも押されたまま何フレーム経ったか
