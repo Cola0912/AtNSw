@@ -80,6 +80,17 @@ def ensure_resident(io, log=print):
     log('  常駐コードを入れた（launcher2）')
 
 
+def cancel_stage1(io, log=print):
+    """走っている stage1 をすぐ終わらせる（長さ 0 のヘッダーを送る）。
+
+    8 バイトぜんぶ 0 ＝ 上キーと START だけなので、stage1 が走っていなくても
+    （メニューが開くくらいで）害はない。60 秒の時間切れを待たずに済む。
+    """
+    stream(io, bytes(8), log=lambda *a: None)
+    time.sleep(1.0)
+    log('  stage1 を止めた（長さ 0）')
+
+
 def open_v2_module(io, log=print, with_ace=True):
     """v2 を開く。手順は必ずこの順番で:
 
@@ -102,8 +113,8 @@ def open_v2_module(io, log=print, with_ace=True):
         return h
     except Hexpad2Error:
         pass
-    log('  キャッシュは効かない。stage1 の時間切れを待って ACE から入れ直す…')
-    time.sleep(62)                      # さっきの B+SELECT で起きた stage1 を終わらせる
+    log('  キャッシュは効かない。stage1 を止めて ACE から入れ直す…')
+    cancel_stage1(io, log=log)
     to_field(io)
     if with_ace:
         ensure_resident(io, log=log)

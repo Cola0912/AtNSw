@@ -71,6 +71,7 @@ def main():
     ap.add_argument('--order', default='vh', choices=('vh', 'hv'), help='縦横どちらから歩くか')
     ap.add_argument('--clear', action='store_true', help='RamScript を消して元に戻す')
     ap.add_argument('--no-text', action='store_true', help='文章を出さず callasm だけ')
+    ap.add_argument('--launch', action='store_true', help='飛び台からセーブの stage1 を呼ぶ版にする')
     a = ap.parse_args()
 
     io = box_ace.Io(note='独自 NPC')
@@ -92,7 +93,7 @@ def main():
             print('RamScript の見出しと検査値を消した（話しかけても元の NPC に戻る）', flush=True)
             h.exit(); return 0
 
-        mod = NPC.build(launch=False, tag='dev')
+        mod = NPC.build(launch=a.launch, tag='dev_l' if a.launch else 'dev')
         fastio.ensure(h)
         fastio.send(io, h, NPC.BASE, mod)
         got = h.hash(NPC.BASE, len(mod))
