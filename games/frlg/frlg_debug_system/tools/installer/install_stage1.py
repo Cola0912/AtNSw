@@ -13,8 +13,8 @@ import run_harness as rh  # noqa: E402
 
 SRC = ROOT / 'src' / 'ram_writer' / 'stage1.s'
 BASE = 0x0203A000          # 試験のとき RAM に置く所（セーブに入れるときは位置に依存しない）
-STAGE = 0x0203A180         # 区画 A: 二段目の受信バッファ兼実行領域
-MAX = 512
+STAGE = 0x0203A180         # 区画 A+B: 二段目の受信バッファ兼実行領域（最大 1024）
+MAX = 1024
 BUDGET = 3600
 
 
