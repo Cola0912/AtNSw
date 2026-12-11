@@ -93,8 +93,17 @@ resident_tramp:                       @ gMain.callback1 として呼ばれる
     ldr r0, =state
     movs r1, #1
     str r1, [r0]                      @ 動作中の印
+.ifdef TARGETW
+    ldr r0, =target                   @ 呼び先の差し替え（0 なら今までどおり v2 を探す）
+    ldr r3, [r0]
+    cmp r3, #0
+    beq 2f
+    bl callr3
+    b 1f
+2:
+.endif
 .ifdef CALL_ADDR
-    ldr r3, =CALL_ADDR                @ 呼び先を組み立て時に固定（v2 を使わない構成の試験用）
+    ldr r3, =CALL_ADDR                @ 呼び先を組み立て時に固定
     bl callr3
 .else
     ldr r0, =SB1PTR
@@ -122,6 +131,10 @@ state:
     .word 0                           @ 0 = 待ち、1 = v2 が動いている
 held:
     .word 0                           @ 2 つとも押されたまま何フレーム経ったか
+.ifdef TARGETW
+target:
+    .word 0                           @ 0 以外なら、v2 の代わりにこの番地を呼ぶ（Thumb ビット込み）
+.endif
 .ifdef TRACE
 trace_ptr:
     .word 0                           @ 次に書く場所。0 なら記録しない（v2 から書いて始める）

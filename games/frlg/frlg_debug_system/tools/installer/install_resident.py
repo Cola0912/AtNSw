@@ -33,13 +33,28 @@ TRACE_BASE = 0x0203A180              # 種の記録の輪っか（目印で空�
 TRACE_END = 0x0203A980               # 2048 バイト = 512 フレームぶん（約 8.5 秒）
 
 
-def build(trace=False):
+def build(trace=False, targetw=False):
     p = json.load(open(ROOT / 'profiles/switch_jp_fr/profile.json', encoding='utf-8'))
     syms = {'KEYINPUT': 0x04000130, 'GMAIN': int(p['gMain']['addr'], 16),
             'SB1PTR': int(p['pointers']['gSaveBlock1Ptr']['addr'], 16), 'ORIG_VBLANK': ORIG_VBLANK, 'FIELD_CB1': FIELD_CB1}
     if trace:
         syms |= {'TRACE': 1, 'RNG_ADDR': RNG_ADDR, 'TRACE_BASE': TRACE_BASE, 'TRACE_END': TRACE_END}
-    return run_harness5.build_resident(syms, BASE, 'device_trace' if trace else 'device').read_bytes()
+    if targetw:
+        syms |= {'TARGETW': 1}
+    tag = 'device_target' if targetw else ('device_trace' if trace else 'device')
+    return run_harness5.build_resident(syms, BASE, tag).read_bytes()
+
+
+def sym(name, trace=False, targetw=False):
+    """組み立てた常駐コードの中の名札の番地"""
+    build(trace, targetw)
+    tag = 'device_target' if targetw else ('device_trace' if trace else 'device')
+    elf = run_harness.B / f'resident_{tag}.elf'
+    for line in run_harness.tool('nm', elf).splitlines():
+        a, _, n = line.split()
+        if n == name:
+            return int(a, 16)
+    raise KeyError(name)
 
 
 def state_addrs():
