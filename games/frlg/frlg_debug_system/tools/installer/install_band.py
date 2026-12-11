@@ -41,7 +41,8 @@ def state_of(slot, installed=None):
         code = ir.build(trace)
         tag = 'device_trace' if trace else 'device'
         sy = {n: int(a, 16) for a, _, n in (l.split() for l in rh.tool('nm', rh.B / f'resident_{tag}.elf').splitlines())}
-        if slot in (sy['resident'], sy['resident'] | 1) and installed[:len(code)] == code:
+        ncode = sy['saved'] - sy['resident']        # saved 以降は実行時データなので比べない
+        if slot in (sy['resident'], sy['resident'] | 1) and installed[:ncode] == code[:ncode]:
             return sy['state']
     return 0
 
