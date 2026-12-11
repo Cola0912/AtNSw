@@ -65,6 +65,7 @@ def main():
     ap.add_argument('--name', default='', help='ニックネーム（日本語）')
     ap.add_argument('--ot', default='レッド')
     ap.add_argument('--write', action='store_true', help='実際に書く（既定は作って見せるだけ）')
+    ap.add_argument('--dex', action='store_true', help='図鑑の「見た・捕まえた」も立てる')
     a = ap.parse_args()
 
     import gametext as T
@@ -90,6 +91,9 @@ def main():
         if not slot:
             raise SystemExit(f'箱 {a.box} に空きが見つからない')
         ok = put(io, h, raw, a.box, slot)
+        if ok and a.dex:
+            import dex as D
+            D.register(h, a.species)
         h.exit()
         return 0 if ok else 1
     finally:

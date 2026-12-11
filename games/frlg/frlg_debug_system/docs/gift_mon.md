@@ -42,9 +42,23 @@ python frlg_debug_system/tools/installer/give_mon.py --species 151 --level 5 --s
 - エミュレーター `tests/emu/run_emu_gift.py` … 合格（箱 5 の 1 番目に色違いミュウ、検査値も一致）
 - 実機 `tests/device/run_device_gift.py --obj 4 --box 5` … `--undo` で入れた 1 匹を消せる
 
+## 図鑑の旗（2026-12-12、本物のセーブから割り出し）
+
+| 置き場所 | 中身 |
+|---|---|
+| SaveBlock2+0x18 | 図鑑の構造体（+2 が全国図鑑の合図 0xDA） |
+| SaveBlock2+0x28 | 捕まえた（52 バイト、種族番号-1 のビット） |
+| SaveBlock2+0x5C | 見た |
+| SaveBlock1+0x05F8 | 見た（控え 1） |
+| SaveBlock1+0x3A18 | 見た（控え 2） |
+
+「見た」は 3 か所が同じでないといけない。`tools/installer/dex.py` の `register()` が 4 か所まとめて
+立てる（`give_mon.py --dex`）。本物のセーブで、捕まえた ⊆ 見た、控え 2 つが一致、ヒトカゲは
+捕まえた・フシギダネは見ただけ…と筋が通っていることを確認（`tests/test_dex.py`）。
+
 ## これから
 
 - ゲーム本来の givemon（スクリプト命令 **0x79**、引数は 種族 u16・レベル u8・道具 u16 ＋ 予備 9 バイト）
   を使う形。手持ちが満杯のときの扱いや「おや」の扱いを game 任せにできるが、PID は選べない。
   giveegg は 0x7A（0x080A4CA0 を呼ぶ）。
-- 図鑑への登録（いまの書き方では登録されない）
+- NPC のスクリプトから図鑑の旗も立てる（いまは PC 側から立てる）
