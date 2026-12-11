@@ -93,6 +93,10 @@ resident_tramp:                       @ gMain.callback1 として呼ばれる
     ldr r0, =state
     movs r1, #1
     str r1, [r0]                      @ 動作中の印
+.ifdef CALL_ADDR
+    ldr r3, =CALL_ADDR                @ 呼び先を組み立て時に固定（v2 を使わない構成の試験用）
+    bl callr3
+.else
     ldr r0, =SB1PTR
     ldr r0, [r0]
     ldr r1, =V2_OFF
@@ -103,6 +107,7 @@ resident_tramp:                       @ gMain.callback1 として呼ばれる
     adds r0, #1
     movs r3, r0
     bl callr3                         @ v2（閉じるまで戻らない）
+.endif
 1:  ldr r0, =state
     movs r1, #0
     str r1, [r0]

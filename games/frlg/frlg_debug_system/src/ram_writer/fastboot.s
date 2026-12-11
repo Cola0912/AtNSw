@@ -31,6 +31,19 @@
     .section .text
     .align 2
 
+@ ---------------------------------------------------------------- 引数なしの入口（常駐コード／RamScript 用）
+@ 先頭が push（バイト 1 = 0xB5）なので、常駐コードの「先頭が push か」の検査を通る。
+@ 既定値は組み立て時に渡す（AUTO_STAGE・AUTO_SIZE・AUTO_BUDGET）。
+    .global fastboot_auto
+fastboot_auto:
+    push {r4-r7, lr}
+    ldr r0, =AUTO_STAGE
+    ldr r1, =AUTO_SIZE
+    ldr r2, =AUTO_BUDGET
+    movs r3, #0
+    bl fastboot
+    pop {r4-r7, pc}
+
 @ ---------------------------------------------------------------- 生で受け取るだけ
     .global fastin
 fastin:

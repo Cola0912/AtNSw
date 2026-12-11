@@ -18,10 +18,11 @@ SRC = ROOT / 'src/ram_writer/fastboot.s'
 BASE = 0x0203A600        # 空きを目印で確かめた EWRAM（帯 0x0203A400+336 の後ろ、旧トレース領域）
 
 
-def build(base=BASE, tag='device'):
+def build(base=BASE, tag='device', auto_stage=0x0203A200, auto_size=512, auto_budget=1800):
     p = json.load(open(ROOT / 'profiles/switch_jp_fr/profile.json', encoding='utf-8'))
     syms = {'ReadKeys': int(p['rom']['ReadKeys']['addr'], 16) | 1,
-            'GMAIN': int(p['gMain']['addr'], 16)}
+            'GMAIN': int(p['gMain']['addr'], 16),
+            'AUTO_STAGE': auto_stage, 'AUTO_SIZE': auto_size, 'AUTO_BUDGET': auto_budget}
     defs = []
     for k, v in syms.items():
         defs += ['--defsym', f'{k}={v:#x}']
