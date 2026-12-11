@@ -18,12 +18,11 @@ GAME = SYS.parent
 sys.path[:0] = [str(SYS / 'tools' / 'installer'), str(GAME / 'scripts'), str(GAME / 'src')]
 import boot  # noqa: E402
 import box_ace  # noqa: E402
+import device_walk as DW  # noqa: E402
 import fastio  # noqa: E402
 import install_npc as NPC  # noqa: E402
-import modules  # noqa: E402
 import objects as OBJ  # noqa: E402
 import ramscript as RS  # noqa: E402
-import walk as W  # noqa: E402
 from dump_rom import fnv  # noqa: E402
 
 MARK = NPC.MARK
@@ -35,33 +34,6 @@ def shot(io, name):
     p = GAME / 'logs' / 'npc'
     p.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(p / f'{name}.png'), io.src.frame())
-
-
-DIRS = {'LEFT': (-1, 0), 'RIGHT': (1, 0), 'UP': (0, -1), 'DOWN': (0, 1)}
-
-
-def step(io, key, n=1):
-    for _ in range(n):
-        io.pad.d.press(key, ms=110, wait=True)
-        time.sleep(0.28)
-
-
-def walk_to(io, px, py, nx, ny, order='vh', log=print):
-    """NPC のとなりまで歩いて、その NPC の方を向く。
-
-    v2 を閉じている間は位置を読めないので、何もない床を通る前提で押し切る（開ループ）。
-    うまくいったかは写真と印で確かめる。order で縦横の順番を変えられる。
-    """
-    tx, ty, face = W.side(px, py, nx, ny)
-    log(f'  ({px},{py}) → ({tx},{ty}) に立って {face} を向く')
-    moves = [('DOWN' if ty > py else 'UP', abs(ty - py)), ('RIGHT' if tx > px else 'LEFT', abs(tx - px))]
-    if order == 'hv':
-        moves.reverse()
-    for key, n in moves:
-        step(io, key, n)
-    io.pad.d.press(face, ms=90, wait=True)
-    time.sleep(0.5)
-    shot(io, 'before_talk')
 
 
 def main():
@@ -114,30 +86,10 @@ def main():
             if tgt is None or me is None:
                 print('歩けない（NPC か主人公が見つからない）', flush=True)
             else:
-                tx, ty, face = W.side(me['x'], me['y'], tgt['x'], tgt['y'])
-                print(f'  ({me["x"]},{me["y"]}) → ({tx},{ty}) に立って {face} を向く', flush=True)
-                px, py = me['x'], me['y']
-                for i in range(4):
-                    if (px, py) == (tx, ty):
-                        break
-                    moves = [('DOWN' if ty > py else 'UP', abs(ty - py)),
-                             ('RIGHT' if tx > px else 'LEFT', abs(tx - px))]
-                    if a.order == 'hv':
-                        moves.reverse()
-                    for key, n in moves:
-                        if n:
-                            step(io, key, n + (1 if i == 0 else 0))   # 1 回目は向き直りで 1 歩損する
-                    h = boot.open_v2_module(io)                        # 位置を読み直す
-                    p = OBJ.player(OBJ.read_all(h))
-                    h.exit(); time.sleep(0.8)
-                    boot.to_field(io, n=4)
-                    px, py = p['x'], p['y']
-                    print(f'  いま ({px},{py})', flush=True)
-                io.pad.d.press(face, ms=90, wait=True)
-                time.sleep(0.5)
+                here, pos = DW.approach(io, me, tgt, order=a.order)
                 shot(io, 'before_talk')
-                if (px, py) != (tx, ty):
-                    print('  立ち位置が合っていないが、そのまま話しかけてみる', flush=True)
+                if not here:
+                    print(f'  立ち位置 {pos} が合っていないが、そのまま話しかけてみる', flush=True)
         io.pad.d.press('A', ms=120, wait=True); time.sleep(1.8)
         shot(io, 'talk1')
         for _ in range(3):

@@ -17,6 +17,7 @@ GAME = SYS.parent
 sys.path[:0] = [str(SYS / 'tools' / 'installer'), str(GAME / 'scripts'), str(GAME / 'src')]
 import boot  # noqa: E402
 import box_ace  # noqa: E402
+import device_walk as DW  # noqa: E402
 import fastio  # noqa: E402
 import gametext as T  # noqa: E402
 import install_gift as G  # noqa: E402
@@ -44,6 +45,8 @@ def main():
     ap.add_argument('--level', type=int, default=5)
     ap.add_argument('--nature', type=int, default=11)
     ap.add_argument('--text', default='うけとって\nくれるかい')
+    ap.add_argument('--walk', action='store_true', help='その NPC のとなりまで歩く')
+    ap.add_argument('--order', default='vh', choices=('vh', 'hv'))
     ap.add_argument('--undo', action='store_true', help='入れた 1 匹を消して RamScript も戻す')
     a = ap.parse_args()
     if a.box in KEEP_OUT:
@@ -57,6 +60,10 @@ def main():
         h = boot.open_v2_module(io)
         storage = int.from_bytes(bytes(h.dump(G.STORAGE_PTR, 4)), 'little')
         print(f'ボックス置き場 {storage:08X}', flush=True)
+        objs = OBJ.read_all(h)
+        OBJ.show(objs)
+        me = OBJ.player(objs)
+        tgt = next((o for o in OBJ.npcs(objs) if o['id'] == a.obj), None)
         if a.undo:
             slot = int.from_bytes(bytes(h.dump(G.MARK, 4)), 'little')
             if 1 <= slot <= 30:
@@ -86,6 +93,14 @@ def main():
         h.exit(); time.sleep(1.0)
         boot.to_field(io, n=4)
 
+        if a.walk:
+            if me is None or tgt is None:
+                print('歩けない（NPC か主人公が見つからない）', flush=True)
+            else:
+                here, pos = DW.approach(io, me, tgt, order=a.order)
+                shot(io, 'gift0')
+                if not here:
+                    print(f'  立ち位置 {pos} が合っていないが、そのまま話しかけてみる', flush=True)
         io.pad.d.press('A', ms=120, wait=True); time.sleep(1.8)
         shot(io, 'gift1')
         for _ in range(3):
