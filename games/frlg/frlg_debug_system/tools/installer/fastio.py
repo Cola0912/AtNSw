@@ -61,11 +61,21 @@ def ensure(h, log=print):
     return IF.BASE
 
 
+SLOTS = (33, 50, 67)          # だめなときは 1 バイトあたりの間隔を広げて送り直す
+
+
 def send(io, h, addr, data, slot_ms=SLOT_MS, tries=3, log=print):
-    """addr へ data を流し込む。戻り値 True。合わなければ指定回数まで送り直す"""
+    """addr へ data を流し込む。戻り値 True。
+
+    失敗したら 1 バイトあたりの時間を 33 → 50 → 67 ms と広げて送り直す
+    （実機で取りこぼすのは速すぎるときなので、遅くすれば通る）。
+    """
     data = bytes(data)
     n = len(data)
     for attempt in range(tries):
+        if attempt:
+            slot_ms = next((s for s in SLOTS if s > slot_ms), SLOTS[-1])
+            log(f'  間隔を {slot_ms} ms に広げる')
         h.goto(IF.BASE)
         budget = int(n * slot_ms * FPS / 1000) + 180
         args = (addr.to_bytes(4, 'little') + n.to_bytes(4, 'little')
@@ -141,3 +151,43 @@ def boot(io, h, data, dest=0, copy=False, call=False, slot_ms=SLOT_MS, log=print
         raise Hexpad2Error('fastboot が戻らない')
     log(f'  {len(msg)} バイトを {dt:.1f} 秒で送った（{len(msg) / dt:.1f} B/s）戻り値 {r["value"]:08X}')
     return r['value']
+
+
+def segments(data, old, gap=24, least=1):
+    """data と old の違う所を、近い物どうしまとめて返す（[(始まり, 終わり), …]）"""
+    data, old = bytes(data), bytes(old)
+    runs, start = [], None
+    for i in range(len(data)):
+        if data[i] != old[i]:
+            if start is None:
+                start = i
+            last = i
+        elif start is not None and i - last >= gap:
+            runs.append((start, last + 1)); start = None
+    if start is not None:
+        runs.append((start, last + 1))
+    return [r for r in runs if r[1] - r[0] >= least]
+
+
+def send_sparse(io, h, addr, data, old, slot_ms=SLOT_MS, small=48, log=print):
+    """違う所だけ送る。old は「いま RAM にある中身」。
+
+    小さい切れ端は hexpad の書き込み（コマンド 06、確認しながら 8 バイトずつ）、
+    大きい切れ端は fastin。全部同じなら何もしない。
+    """
+    data, old = bytes(data), bytes(old)
+    if data == old:
+        log('  同じなので送らない')
+        return True
+    runs = segments(data, old)
+    total = sum(b - a for a, b in runs)
+    log(f'  違うのは {len(runs)} か所 {total} バイト（全体 {len(data)} バイト）')
+    if any(b - a > small for a, b in runs):
+        ensure(h, log=log)
+    for a, b in runs:
+        if b - a <= small:
+            if not h.write(addr + a, data[a:b], old[a:b]):
+                raise Hexpad2Error(f'{addr + a:08X} に書けない')
+        else:
+            send(io, h, addr + a, data[a:b], slot_ms=slot_ms, log=log)
+    return h.hash(addr, len(data)) == fnv(data)

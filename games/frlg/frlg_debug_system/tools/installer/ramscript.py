@@ -108,17 +108,27 @@ def read_location(h):
     return sb1, b[0], b[1]
 
 
-def install(io, h, script, object_id, send=None, log=print):
-    """いまのマップの NPC <object_id> に script を結びつける（RAM のみ。レポートで残る）"""
+def install(io, h, script, object_id, log=print):
+    """いまのマップの NPC <object_id> に script を結びつける（RAM のみ。レポートで残る）
+
+    1004 バイトのほとんどは 0 のままなので、違う所だけ書く（33 秒 → 数秒）。
+    """
     import fastio
     from dump_rom import fnv
-    send = send or (lambda addr, data: fastio.send(io, h, addr, data))
     sb1, mg, mn = read_location(h)
     blk = build(script, mg, mn, object_id)
-    log(f'SB1 {sb1:08X}／マップ {mg}-{mn}／NPC {object_id}／{len(blk)} バイト書く')
-    fastio.ensure(h)
-    send(sb1 + OFF_SUM, blk)
-    got = h.hash(sb1 + OFF_SUM, len(blk))
-    ok = got == fnv(blk)
-    log('  ハッシュ:' + ('一致' if ok else f'不一致 {got:08X}'))
+    head = 8 + len(script)
+    log(f'SB1 {sb1:08X}／マップ {mg}-{mn}／NPC {object_id}')
+    tail_n = len(blk) - head
+    tail_zero = h.hash(sb1 + OFF_SUM + head, tail_n) == fnv(bytes(tail_n))
+    if tail_zero:
+        old = bytes(h.dump(sb1 + OFF_SUM, head))
+        ok = fastio.send_sparse(io, h, sb1 + OFF_SUM, blk[:head], old, log=log)
+        ok = ok and h.hash(sb1 + OFF_SUM, len(blk)) == fnv(blk)
+    else:
+        log('  うしろが 0 ではないので全部書く')
+        fastio.ensure(h)
+        fastio.send(io, h, sb1 + OFF_SUM, blk, log=log)
+        ok = h.hash(sb1 + OFF_SUM, len(blk)) == fnv(blk)
+    log('  ハッシュ:' + ('一致' if ok else '不一致'))
     return ok, blk
