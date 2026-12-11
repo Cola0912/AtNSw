@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent)); sys.path.insert(0, str(ROOT / 't
 import run_harness as rh  # noqa: E402
 
 SRC = ROOT / 'src/ram_writer/fastin.s'
-BASE = 0x03004A00        # 空いている IWRAM（resident 0x03004864＋216 の後ろ）
+BASE = 0x03004940        # 空いている IWRAM（resident＋TRACE 版の後ろ 0x0300493C〜、0x03004A6C には実機で 0 でない値がある）
 
 
 def build(base=BASE, tag='device'):
