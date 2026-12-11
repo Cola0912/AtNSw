@@ -6,6 +6,8 @@
 @   - そのあと B+SELECT が 2 つとも 90 フレーム（1.5 秒）押されたままなら、gMain.callback1 を resident_tramp に差し替える。
 @     短い押しを数えないのは、v2 自身の入力（1 バイト = ボタンの組）や会話送りの B 連打で開かないようにするため。
 @     L と R を使わないのは、このセーブのボタンモードではどちらもヘルプ画面を開いてしまうから。
+@   - TRACE を定義して組み立てると、v2 が動いていない毎フレーム、RNG_ADDR の 4 バイトを
+@     TRACE_BASE〜TRACE_END の輪っかに書く（trace_ptr が 0 のときは書かない）。乱数の消費を測るため。
 @     callback1 が ROM（0x08......）を指しているときだけ。すでに v2 が動いている間は何もしない。
 @   - resident_tramp は本編の繰り返しの中から呼ばれる。まず callback1 を元に戻し（1 回だけ動く）、
 @     gSaveBlock1Ptr+0x3624 の先頭が push 命令（2 バイト目が 0xB5）であることを確かめてから v2 を呼ぶ。
@@ -36,6 +38,22 @@ resident:
     ldr r1, [r0]
     cmp r1, #0
     bne 9f                            @ v2 が動いている間は何もしない
+.ifdef TRACE
+    @ --- 種の記録（輪っか）。trace_ptr が 0 の間は記録しない ---
+    ldr r0, =trace_ptr
+    ldr r1, [r0]
+    cmp r1, #0
+    beq 6f
+    ldr r2, =RNG_ADDR
+    ldr r2, [r2]
+    stmia r1!, {r2}
+    ldr r2, =TRACE_END
+    cmp r1, r2
+    bne 5f
+    ldr r1, =TRACE_BASE
+5:  str r1, [r0]
+6:
+.endif
     ldr r0, =KEYINPUT
     ldrh r0, [r0]
     ldr r1, =KEYS
@@ -98,4 +116,8 @@ saved:
 state:
     .word 0                           @ 0 = 待ち、1 = v2 が動いている
 held:
-    .word 0                           @ 3 つとも押されたまま何フレーム経ったか
+    .word 0                           @ 2 つとも押されたまま何フレーム経ったか
+.ifdef TRACE
+trace_ptr:
+    .word 0                           @ 次に書く場所。0 なら記録しない（v2 から書いて始める）
+.endif

@@ -15,7 +15,7 @@ sys.path.insert(0, str(GAME / 'frlg_debug_system/tools/installer'))
 import box_ace  # noqa: E402
 import hexpad2_io  # noqa: E402
 
-WINDOWS = [0x03004864, 0x03004924, 0x0203A180, 0x0203A300, 0x02037B60]
+WINDOWS = [0x0203A400, 0x0203A600, 0x0203A800, 0x0203A978]
 OFFSETS = (0, 0x60, 0xB8)
 
 

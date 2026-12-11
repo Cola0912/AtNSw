@@ -1,6 +1,6 @@
 """resident（L+R+SELECT で v2 を呼ぶ常駐コード）を実機の RAM に入れる。
 
-  python frlg_debug_system/tools/installer/install_resident.py [--off]
+  python frlg_debug_system/tools/installer/install_resident.py [--off] [--trace]
 
 v2 が開いている状態で動かす。書くのは RAM だけ（セーブには残らない）。
   1. 空いている IWRAM（BASE）に 140 バイトほどを書き、FNV-1a のハッシュで突き合わせる
@@ -19,6 +19,7 @@ sys.path.insert(0, str(GAME / 'scripts')); sys.path.insert(0, str(GAME / 'src'))
 sys.path.insert(0, str(Path(__file__).parent)); sys.path.insert(0, str(ROOT / 'tests' / 'harness'))
 import box_ace  # noqa: E402
 import hexpad2_io  # noqa: E402
+import run_harness  # noqa: E402
 import run_harness5  # noqa: E402
 from dump_rom import fnv  # noqa: E402
 
@@ -27,18 +28,36 @@ INTR_TABLE = 0x03002730
 VBLANK_SLOT = INTR_TABLE + 4 * 4
 ORIG_VBLANK = 0x0800071D
 FIELD_CB1 = 0x08059605               # フィールドの callback1（CB1_Overworld）
+RNG_ADDR = 0x03004230                # gRngValue（ROM 0x08047C90 の Random() が参照）
+TRACE_BASE = 0x0203A180              # 種の記録の輪っか（目印で空きを確認した EWRAM）
+TRACE_END = 0x0203A980               # 2048 バイト = 512 フレームぶん（約 8.5 秒）
 
 
-def build():
+def build(trace=False):
     p = json.load(open(ROOT / 'profiles/switch_jp_fr/profile.json', encoding='utf-8'))
     syms = {'KEYINPUT': 0x04000130, 'GMAIN': int(p['gMain']['addr'], 16),
             'SB1PTR': int(p['pointers']['gSaveBlock1Ptr']['addr'], 16), 'ORIG_VBLANK': ORIG_VBLANK, 'FIELD_CB1': FIELD_CB1}
-    return run_harness5.build_resident(syms, BASE, 'device').read_bytes()
+    if trace:
+        syms |= {'TRACE': 1, 'RNG_ADDR': RNG_ADDR, 'TRACE_BASE': TRACE_BASE, 'TRACE_END': TRACE_END}
+    return run_harness5.build_resident(syms, BASE, 'device_trace' if trace else 'device').read_bytes()
+
+
+def state_addrs():
+    """いま置いてあるかもしれない版それぞれの state の番地（踏み台から v2 を呼んでいるかの判定に使う）"""
+    out = set()
+    for trace in (False, True):
+        build(trace)
+        elf = run_harness.B / f'resident_{"device_trace" if trace else "device"}.elf'
+        for line in run_harness.tool('nm', elf).splitlines():
+            a, _, n = line.split()
+            if n == 'state': out.add(int(a, 16))
+    return sorted(out)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--off', action='store_true', help='割り込みの表を元に戻す')
+    ap.add_argument('--trace', action='store_true', help='種の記録つきで入れる（乱数の消費を測るとき）')
     a = ap.parse_args()
     log = open(GAME / 'logs/frlg_debug_system/hexpad_install.txt', 'a', encoding='utf-8')
     print(time.strftime('%F %T'), 'install_resident', '--off' if a.off else '', file=log, flush=True)
@@ -54,7 +73,18 @@ def main():
             h.write(VBLANK_SLOT, ORIG_VBLANK.to_bytes(4, 'little'), old=cur)
             print('割り込みの表を元に戻した')
             return
-        code = build()
+        code = build(a.trace)
+        for sa in state_addrs():
+            if int.from_bytes(h.dump(sa, 4), 'little') == 1:
+                raise SystemExit(
+                    f'state（{sa:08X}）が 1。いまの v2 は常駐の踏み台から呼ばれている。'
+                    ' この状態で常駐を書き換えると、v2 を閉じたときの戻り先が変わって固まる。'
+                    ' いったん v2 を閉じ、パソコン経由（open_v2.quick）で開き直してから実行すること。')
+        if int.from_bytes(cur, 'little') != ORIG_VBLANK:
+            # 動いているコードを書き換えると落ちるので、いったん元の処理に戻してから書く
+            h.write(VBLANK_SLOT, ORIG_VBLANK.to_bytes(4, 'little'), old=cur)
+            cur = ORIG_VBLANK.to_bytes(4, 'little')
+            print('いったん常駐を切った')
         print(f'resident {len(code)} バイト、手元のハッシュ {fnv(code):08X}')
         old = h.dump(BASE, len(code))
         if old != code:                       # 違う所だけ書く（1 バイト 0.5 秒かかる）
