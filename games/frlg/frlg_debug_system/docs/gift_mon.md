@@ -30,7 +30,21 @@ python frlg_debug_system/tools/installer/give_mon.py --species 151 --level 5 --s
 箱 1・3・12・13・14 は編集環境（0xFFC9・ピカチュウ・完成版エディタ）なので、道具の側で拒否する。
 空（80 バイトぜんぶ 0）の枠にしか書かない。
 
+## NPC が配る（最小形）
+
+`src/ram_writer/gift_mon.s`（92 バイト、位置に依存しない）は、用意しておいた 80 バイトを
+指定した箱の**空き枠**に写し、入れた枠の番号を印に書く。RamScript から
+
+    文章（msgbox）→ callasm(gift_mon) → 終わり
+
+と並べれば、**NPC に話しかけるとポケモンをもらえる**。
+
+- エミュレーター `tests/emu/run_emu_gift.py` … 合格（箱 5 の 1 番目に色違いミュウ、検査値も一致）
+- 実機 `tests/device/run_device_gift.py --obj 4 --box 5` … `--undo` で入れた 1 匹を消せる
+
 ## これから
 
-- NPC のスクリプトから呼べる「もらう」版（callasm で箱に入れて、文章を出す）
-- ゲーム本来の `GiveMonToPlayer` を使う形（手持ちが満杯のときの扱いや図鑑登録を任せられる）
+- ゲーム本来の givemon（スクリプト命令 **0x79**、引数は 種族 u16・レベル u8・道具 u16 ＋ 予備 9 バイト）
+  を使う形。手持ちが満杯のときの扱いや「おや」の扱いを game 任せにできるが、PID は選べない。
+  giveegg は 0x7A（0x080A4CA0 を呼ぶ）。
+- 図鑑への登録（いまの書き方では登録されない）
