@@ -17,7 +17,7 @@ sys.path[:0] = [str(HERE), str(ROOT / 'tests' / 'harness')]
 import run_harness as rh  # noqa: E402
 
 SRC = ROOT / 'src' / 'ram_writer' / 'band.s'
-BASE = 0x0203A400              # 空いている EWRAM（目印で確かめた窓）
+BASE = 0x0203A580              # 区画 C（docs/bootloader.md のオーバーレイ割り当て）
 MAPBASE = 0x0600F800           # BG0 のタイルマップ（0 行目）
 CHARBASE = 0x06008000 + 0x38 * 32   # 使われていないタイル 0x38 から
 TILE0 = 0x38
