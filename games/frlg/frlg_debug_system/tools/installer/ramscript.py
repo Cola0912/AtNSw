@@ -68,15 +68,16 @@ def talk(sb1, text=None, asm=None, kind=MSGBOX_DEFAULT):
     sb1  … gSaveBlock1Ptr の中身（文章の番地を決めるのに要る）
     text … 日本語の文字列（改行は 
 、ページ送りは ）
-    asm  … 呼びたいコードの番地（Thumb は +1 を付けて渡す）
+    asm  … 呼びたいコードの番地（Thumb は +1 を付けて渡す）。並びで渡せば順に呼ぶ
     """
     import gametext
-    n = (8 if text is not None else 0) + (5 if asm is not None else 0) + 1
+    asms = [] if asm is None else ([asm] if isinstance(asm, int) else list(asm))
+    n = (8 if text is not None else 0) + 5 * len(asms) + 1
     out = b''
     if text is not None:
         out += msgbox(sb1 + OFF_SCRIPT + n, kind)
-    if asm is not None:
-        out += callasm(asm)
+    for one in asms:
+        out += callasm(one)
     out += END
     assert len(out) == n, (len(out), n)
     if text is not None:

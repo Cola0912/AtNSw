@@ -18,9 +18,12 @@ sys.path[:0] = [str(SYS / 'tools' / 'installer'), str(GAME / 'scripts'), str(GAM
 import boot  # noqa: E402
 import box_ace  # noqa: E402
 import device_walk as DW  # noqa: E402
+import dex as D  # noqa: E402
 import fastio  # noqa: E402
 import gametext as T  # noqa: E402
+import install_dex as ID  # noqa: E402
 import install_gift as G  # noqa: E402
+import install_once as ON  # noqa: E402
 import objects as OBJ  # noqa: E402
 import pokemon as P  # noqa: E402
 import ramscript as RS  # noqa: E402
@@ -28,6 +31,7 @@ from dump_rom import fnv  # noqa: E402
 
 TID, SID = 36768, 59891
 KEEP_OUT = {1, 3, 12, 13, 14}
+BEFORE = Path(__file__).resolve().parents[3] / 'data' / 'research' / 'save' / 'gift_dex_before.json'
 
 
 def shot(io, name):
@@ -47,6 +51,9 @@ def main():
     ap.add_argument('--text', default='うけとって\nくれるかい')
     ap.add_argument('--walk', action='store_true', help='その NPC のとなりまで歩く')
     ap.add_argument('--order', default='vh', choices=('vh', 'hv'))
+    ap.add_argument('--dex', action='store_true', help='図鑑の旗も NPC のスクリプトから立てる')
+    ap.add_argument('--repeat', action='store_true',
+                    help='話しかけるたびに配る（既定は 1 回配ったら RamScript を消す）')
     ap.add_argument('--undo', action='store_true', help='入れた 1 匹を消して RamScript も戻す')
     a = ap.parse_args()
     if a.box in KEEP_OUT:
@@ -73,6 +80,23 @@ def main():
                 print(f'  箱 {a.box} の {slot} 番目を空に戻した', flush=True)
             fastio.send(io, h, int.from_bytes(bytes(h.dump(RS.SB1PTR, 4)), 'little') + RS.OFF_SUM, bytes(8))
             print('  RamScript も消した', flush=True)
+            if BEFORE.exists():
+                import json
+                was = json.loads(BEFORE.read_text(encoding='utf-8'))
+                sb1 = int.from_bytes(bytes(h.dump(D.SB1PTR, 4)), 'little')
+                sb2 = int.from_bytes(bytes(h.dump(D.SB2PTR, 4)), 'little')
+                off, bit = D.bit_of(was['species'])
+                spots = [('owned', sb2 + D.OWNED + off), ('seen', sb2 + D.SEEN + off),
+                         ('seen1', sb1 + D.SEEN1 + off), ('seen2', sb1 + D.SEEN2 + off)]
+                back = 0
+                for key, addr in spots:
+                    old_b = bytes(h.dump(addr, 1))
+                    want = (old_b[0] | bit) if was[key] else (old_b[0] & ~bit & 0xFF)
+                    if want != old_b[0]:
+                        h.write(addr, bytes([want]), old_b)
+                        back += 1
+                print(f'  図鑑の旗を {back} か所もとに戻した', flush=True)
+                BEFORE.unlink()
             h.exit()
             return 0
 
@@ -80,13 +104,32 @@ def main():
         fastio.send(io, h, G.BASE, mod)
         fastio.send(io, h, G.MON, mon)
         h.write(G.MARK, bytes(4), bytes(h.dump(G.MARK, 4)))
+        asms = [G.BASE | 1]
+        if a.dex:
+            import json
+            was = D.read(h, a.species)
+            was['species'] = a.species
+            BEFORE.parent.mkdir(parents=True, exist_ok=True)
+            BEFORE.write_text(json.dumps(was, ensure_ascii=False), encoding='utf-8')
+            print(f'  図鑑の前の状態 {was}（{BEFORE.name} に控えた）', flush=True)
+            dmod = ID.build(a.species)
+            fastio.send(io, h, ID.BASE, dmod)
+            h.write(ID.MARK, bytes(4), bytes(h.dump(ID.MARK, 4)))
+            if h.hash(ID.BASE, len(dmod)) != fnv(dmod):
+                print('不合格: 図鑑の飛び台が合わない'); h.exit(); return 1
+            asms.append(ID.BASE | 1)
+        if not a.repeat:
+            omod = ON.build()
+            fastio.send(io, h, ON.BASE, omod)
+            if h.hash(ON.BASE, len(omod)) != fnv(omod):
+                print('不合格: 1 回きりの飛び台が合わない'); h.exit(); return 1
+            asms.append(ON.BASE | 1)        # 配り終わったら RamScript を消す
         ok = (h.hash(G.BASE, len(mod)) == fnv(mod)) and (h.hash(G.MON, 80) == fnv(mon))
         print(f'飛び台 {len(mod)} バイトとポケモン 80 バイト: {"一致" if ok else "不一致"}', flush=True)
         if not ok:
             h.exit(); return 1
-        script = RS.talk(0, text=None, asm=None)      # 下で組み直す
         sb1 = int.from_bytes(bytes(h.dump(RS.SB1PTR, 4)), 'little')
-        script = RS.talk(sb1, text=a.text, asm=G.BASE | 1)
+        script = RS.talk(sb1, text=a.text, asm=asms)
         ok, _ = RS.install(io, h, script, a.obj)
         if not ok:
             h.exit(); return 1
@@ -110,6 +153,9 @@ def main():
         h = boot.open_v2_module(io)
         slot = int.from_bytes(bytes(h.dump(G.MARK, 4)), 'little')
         print(f'入れた枠 {slot}', flush=True)
+        if a.dex:
+            n = int.from_bytes(bytes(h.dump(ID.MARK, 4)), 'little')
+            print(f'図鑑: 旗を {n} か所立てた → {D.read(h, a.species)}', flush=True)
         if 1 <= slot <= 30:
             got = bytes(h.dump(storage + 4 + ((a.box - 1) * 30 + slot - 1) * 80, 80))
             d = P.decode(got)
