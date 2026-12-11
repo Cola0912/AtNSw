@@ -43,11 +43,18 @@ def to_field(io, n=6, log=None):
 
 
 def from_title(io, log=print):
-    """タイトル画面から つづきから → フィールドまで（あらすじも閉じる）"""
+    """タイトル画面から つづきから → フィールドまで。
+
+    「これまでの あらすじ」は B では閉じないことがある。A を押しながら、画面の上の帯
+    （あらすじの見出し）が消えるまで待つ。"""
     io.pad.d.press('PLUS', ms=100, wait=True); time.sleep(3.0)
     io.pad.d.press('A', ms=100, wait=True); time.sleep(5.0)
-    to_field(io, n=8)
-    log('  タイトルからフィールドへ戻した')
+    for i in range(12):
+        io.pad.d.press('A', ms=90, wait=True); time.sleep(1.4)
+        if i >= 2 and io.gba()[:12, :, :].mean() < 40:
+            log(f'  あらすじを {i + 1} 回で閉じた')
+            break
+    to_field(io, n=2)
 
 
 def ensure_resident(io, log=print):
@@ -73,30 +80,41 @@ def ensure_resident(io, log=print):
     log('  常駐コードを入れた（launcher2）')
 
 
-def open_v2_module(io, tries=2, log=print):
-    """B+SELECT → stage1。キャッシュが効いていればそのまま開く。だめなら v2 を送る。"""
+def open_v2_module(io, log=print, with_ace=True):
+    """v2 を開く。手順は必ずこの順番で:
+
+      1. 会話・メニューを閉じる
+      2. B+SELECT → キャッシュの札が正しければ 3 秒で開く
+      3. 開かなければ **ボックス名 ACE を通して常駐コードを入れ直してから** 送る
+
+    3 の ACE を省くと、常駐コードが入っていないまま転送してしまうことがある。その場合
+    データのキー組み合わせ（A+B+START+SELECT）がゲームに届いてソフトリセットや
+    「エラーが発生したので、ソフトが終了しました」になる。だから省かない。
+    """
     v2 = V2.read_bytes()
-    for i in range(tries):
-        io.pad.d.press('B', 'MINUS', ms=1700, release_ms=200, wait=True)
-        time.sleep(1.2)
-        h = Hexpad2(io)
-        try:
-            h.read()
-            log('  キャッシュから v2 が開いた')
-            return h
-        except Hexpad2Error:
-            pass
-        log(f'  v2 を送る（{len(v2)} バイト）…')
-        stream(io, struct.pack('<HHI', len(v2), 0, fnv(v2)) + v2, log=log)
-        time.sleep(1.5)
-        h = Hexpad2(io)
-        try:
-            h.read()
-            return h
-        except Hexpad2Error as e:
-            if i == tries - 1:
-                raise Hexpad2Error(f'v2 が開かない: {e}')
-            time.sleep(2.0)
+    to_field(io)
+    io.pad.d.press('B', 'MINUS', ms=1700, release_ms=200, wait=True)
+    time.sleep(1.5)
+    h = Hexpad2(io)
+    try:
+        h.read()
+        log('  キャッシュから v2 が開いた')
+        return h
+    except Hexpad2Error:
+        pass
+    log('  キャッシュは効かない。stage1 の時間切れを待って ACE から入れ直す…')
+    time.sleep(62)                      # さっきの B+SELECT で起きた stage1 を終わらせる
+    to_field(io)
+    if with_ace:
+        ensure_resident(io, log=log)
+    io.pad.d.press('B', 'MINUS', ms=1700, release_ms=200, wait=True)
+    time.sleep(0.8)
+    log(f'  v2 を送る（{len(v2)} バイト）…')
+    stream(io, struct.pack('<HHI', len(v2), 0, fnv(v2)) + v2, log=log)
+    time.sleep(1.5)
+    h = Hexpad2(io)
+    h.read()
+    return h
 
 
 def write_card(h, addr=AREA_AB, data=None):

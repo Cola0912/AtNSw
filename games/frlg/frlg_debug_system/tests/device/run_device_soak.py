@@ -17,11 +17,11 @@ sys.path[:0] = [str(ROOT / 'tools' / 'installer'), str(GAME / 'scripts'), str(GA
 import box_ace  # noqa: E402
 import fastio  # noqa: E402
 import modules  # noqa: E402
-import open_v2  # noqa: E402
+import boot  # noqa: E402
 from dump_rom import fnv  # noqa: E402
-from hexpad2_io import Hexpad2, Hexpad2Error  # noqa: E402
+from hexpad2_io import Hexpad2Error  # noqa: E402
 
-BUF = modules.AREAS['B'][0]
+BUF = modules.AREAS['D'][0]      # v2 は区画 A+B に載っているので、作業は区画 D（608 バイト）で
 
 
 def main():
@@ -35,12 +35,8 @@ def main():
     sent = rounds = retries = fails = 0
     t0 = time.time()
     try:
-        io.pad.d.press('B', 'MINUS', ms=1700, release_ms=200, wait=True); time.sleep(2.0)
-        h = Hexpad2(io)
-        try:
-            h.read()
-        except Hexpad2Error:
-            h = open_v2.quick(io, at=1)
+        boot.to_field(io)
+        h = boot.open_v2_module(io)
         fastio.ensure(h)
         print(f'{BUF:08X} へ {a.chunk} バイトずつ、合計 {a.total} バイト送る', flush=True)
         while sent < a.total:
