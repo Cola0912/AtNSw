@@ -19,9 +19,16 @@ WINDOW = (0x0203A180, 0x0203A980)
 AREAS = {
     'A': (0x0203A180, 512),      # Stage 2 の実行領域（stage1 の受信バッファ）
     'B': (0x0203A380, 512),      # 受信バッファ（仮置き場）
+    'AB': (0x0203A180, 1024),    # A+B をまとめて使う（hexpad v2 の 992 バイトなど）
     'C': (0x0203A580, 336),      # 帯
     'D': (0x0203A6D0, 688),      # module の実行領域
 }
+
+
+def overlaps(area, other):
+    a1, n1 = AREAS[area]
+    a2, n2 = AREAS[other]
+    return a1 < a2 + n2 and a2 < a1 + n1
 
 
 class Conflict(Exception):
@@ -82,6 +89,10 @@ class Registry:
             raise Conflict(f'{mod.id} は区画 {mod.area}（{AREAS[mod.area][1]} バイト）に入らない')
         if area_of(mod.addr, mod.size) != mod.area:
             raise Conflict(f'{mod.id} の置き場が区画の外にはみ出す')
+        for k in list(self.loaded):
+            if k != mod.area and overlaps(mod.area, k):
+                other = self.loaded[k][0]
+                return False, f'区画 {mod.area} は {k} の {other.id} と重なる（先に外す）'
         cur = self.occupant(mod.area)
         if cur is not None and cur.id != mod.id:
             return False, f'区画 {mod.area} には {cur.id} が載っている（入れ替える）'
@@ -111,9 +122,27 @@ class Registry:
 
     def table(self):
         rows = []
-        for k in sorted(AREAS):
+        for k in ('A', 'B', 'AB', 'C', 'D'):
             a, n = AREAS[k]
             m = self.occupant(k)
             rows.append((k, a, n, m.id if m else '—', f'v{m.version}' if m else '',
                          m.size if m else 0))
         return rows
+
+
+def catalog(build_v2=True):
+    """今あるモジュールの一覧（置き場つき）"""
+    import install_fastboot as FB
+    import install_stage1 as S1          # noqa: F401  （stage1 はセーブ側なので台帳には入れない）
+    out = {}
+    out['fastboot'] = Module('fastboot', 1,
+                             FB.build(base=AREAS['A'][0], auto_stage=AREAS['B'][0],
+                                      auto_size=AREAS['B'][1], tag='cat'), 'A',
+                             note='二段目。module を受け取って検証して写して呼ぶ')
+    if build_v2:
+        v2 = (ROOT / 'build' / 'hexpad2_switch_jp_fr.bin').read_bytes()
+        out['hexpad2'] = Module('hexpad2', 2, v2, 'AB', note='画面つきのメモリエディタ（992）')
+    dense = ROOT / 'build' / 'dense_switch_jp_fr.bin'
+    if dense.exists():
+        out['dense'] = Module('dense', 1, dense.read_bytes(), 'B', note='簡易エディタ（368）')
+    return out
