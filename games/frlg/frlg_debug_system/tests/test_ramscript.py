@@ -1,8 +1,10 @@
-import re, sys
+import re
+import sys
 from pathlib import Path
+
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / 'tools' / 'payload_builder'))
-import ramscript as rs
+sys.path.insert(0, str(HERE.parent / 'tools' / 'installer'))
+import ramscript as rs  # noqa: E402
 
 POKEFIRERED = HERE.parents[1] / 'sources' / 'pokefirered'
 
@@ -12,26 +14,27 @@ def test_table_matches_pokefirered():
     body = src[src.index('gCrc16Table[] ='):]
     body = body[:body.index('};')]
     vals = [int(x, 16) for x in re.findall(r'0x([0-9A-Fa-f]{4})', body)]
-    assert vals == rs.CRC_TABLE
+    assert vals == rs.table()
 
 
-def test_gist_example_checksum_shape():
-    # Theocatic の gist の先頭 2 語（英語版）: checksum 0x1EBB, magic 0x33 / mapGroup 0x11 / mapNum 0x00 / objectId 0x01
-    # 中身（script）が全部分からないので CRC の値までは照合できない。形だけ確かめる
-    blob = rs.build(b'\x23\xf0\x06\x03\x02\x05\x38\x9a\x03\x02\x02', 0x11, 0x00, 0x01)
-    p = rs.parse(blob)
-    assert p['magic_ok'] and p['checksum_ok'] and p['mapGroup'] == 0x11 and p['objectId'] == 1
+def test_block_shape():
+    blk = rs.build(rs.callasm(0x0203A701) + rs.END, 3, 7, 1)
+    assert len(blk) == 1004
+    assert blk[4:8] == bytes([0x33, 3, 7, 1])
+    assert blk[8:14] == bytes([0x23, 0x01, 0xA7, 0x03, 0x02, 0x02])
 
 
-def test_corrupt_detected():
-    blob = bytearray(rs.build(rs.end(), 1, 2, 3))
-    blob[10] ^= 1
-    assert not rs.parse(bytes(blob))['checksum_ok']
+def test_checksum_covers_1000_bytes():
+    """ROM（0x0806CD58）は 0xFA<<2 = 1000 バイトを数える。
+    pokefirered の sizeof(struct RamScriptData) = 999 とは 1 バイト違う。"""
+    blk = rs.build(rs.END, 1, 2, 3)
+    assert int.from_bytes(blk[:4], 'little') == rs.crc16(blk[4:1004])
+    assert rs.crc16(blk[4:1004]) != rs.crc16(blk[4:1003])
 
 
 def test_too_long():
     try:
-        rs.build(bytes(996), 0, 0, 0)
+        rs.build(bytes(996), 1, 2, 3)
     except ValueError:
         return
-    raise AssertionError
+    raise AssertionError('長すぎるスクリプトが通った')

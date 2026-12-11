@@ -51,6 +51,38 @@ def crc16(data):
     return (~crc) & 0xFFFF
 
 
+LOADWORD, CALLSTD = 0x0F, 0x09
+MSGBOX_NPC, MSGBOX_SIGN, MSGBOX_DEFAULT, MSGBOX_YESNO = 2, 3, 4, 5
+STD_SCRIPTS = 0x08166D34          # 標準スクリプト表（10 個）
+
+
+def msgbox(text_addr, kind=MSGBOX_DEFAULT):
+    """loadword 0, text ＋ callstd（文章を出して、ボタン待ち）"""
+    return bytes([LOADWORD, 0]) + struct.pack('<I', text_addr) + bytes([CALLSTD, kind])
+
+
+def talk(sb1, text=None, asm=None, kind=MSGBOX_DEFAULT):
+    """話しかけたときのスクリプトを組む。文章は本体のうしろに置く。
+
+    sb1  … gSaveBlock1Ptr の中身（文章の番地を決めるのに要る）
+    text … 日本語の文字列（改行は 
+、ページ送りは ）
+    asm  … 呼びたいコードの番地（Thumb は +1 を付けて渡す）
+    """
+    import gametext
+    n = (8 if text is not None else 0) + (5 if asm is not None else 0) + 1
+    out = b''
+    if text is not None:
+        out += msgbox(sb1 + OFF_SCRIPT + n, kind)
+    if asm is not None:
+        out += callasm(asm)
+    out += END
+    assert len(out) == n, (len(out), n)
+    if text is not None:
+        out += gametext.encode(text)
+    return out
+
+
 def callasm(addr):
     """callasm 命令（Thumb の番地には +1 を付けて渡すこと）"""
     return bytes([0x23]) + struct.pack('<I', addr)
