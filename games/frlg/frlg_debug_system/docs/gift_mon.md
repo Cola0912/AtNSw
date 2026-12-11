@@ -1,0 +1,36 @@
+# 配布ポケモン（優先順位 8 の下ごしらえ）
+
+第 3 世代のポケモン 1 匹は 80 バイト（手持ちは後ろに 20 バイト足して 100 バイト）。
+本体 48 バイトは **PID ^ おやの ID** で XOR してあり、12 バイトずつ 4 つの塊を PID % 24 の順に
+並べてある。検査値はほどいた 48 バイトを 16 ビットずつ足した物。
+
+- `tools/installer/pokemon.py` … 読み書き（decode / encode）と、配布用に 1 匹作る `make()`。
+  性格 = PID % 25、色違い = TID^SID^PID上^PID下 < 8、経験値は 6 種類の曲線に対応。
+- `tools/analysis/savefile.py` … セーブファイル（128 KiB）を区画に分け、新しい方の組から
+  SaveBlock1・SaveBlock2・ボックスを取り出す。
+- `tools/installer/give_mon.py` … 作った 80 バイトを**空いている箱の枠**に書く（v2 経由）。
+
+## 確かめたこと（PC 上、2026-12-12）
+
+本物のセーブ（switch_jp_fr_74-20.sav）に入っている 36 匹すべてで
+**検査値が合い、読んで書き直すと 1 バイトも違わない**（`tests/test_pokemon.py`）。
+手持ちは SaveBlock1+0x34 が数、+0x38 から 100 バイトずつ。
+ボックスは gPokemonStoragePtr(0x03004240) の先 +4 から 80 バイト × 30 × 14 箱。
+
+## 使い方
+
+```powershell
+python frlg_debug_system/tools/installer/give_mon.py --species 151 --level 5 --shiny --nature 11
+```
+
+既定では作って見せるだけ。`--write` を付けると実機の空き枠に書く（RAM のみ。残すならレポート）。
+
+## 触らない所
+
+箱 1・3・12・13・14 は編集環境（0xFFC9・ピカチュウ・完成版エディタ）なので、道具の側で拒否する。
+空（80 バイトぜんぶ 0）の枠にしか書かない。
+
+## これから
+
+- NPC のスクリプトから呼べる「もらう」版（callasm で箱に入れて、文章を出す）
+- ゲーム本来の `GiveMonToPlayer` を使う形（手持ちが満杯のときの扱いや図鑑登録を任せられる）
