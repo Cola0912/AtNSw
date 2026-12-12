@@ -131,8 +131,8 @@ def open_v2_module(io, log=print, with_ace=True):
 def write_card(h, addr=AREA_AB, data=None):
     """キャッシュの札を書く（次の B+SELECT で転送なしに起動できるようにする）"""
     data = data if data is not None else V2.read_bytes()
-    c = modules.card(addr, data)
-    h.write(CACHE, c, old=h.dump(CACHE, 16))
+    c = modules.card(addr, data)          # 札は 20 バイト（16 ではない）
+    h.write(CACHE, c, old=bytes(h.dump(CACHE, len(c))))
     return c
 
 
