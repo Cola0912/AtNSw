@@ -57,6 +57,26 @@ def from_title(io, log=print):
     to_field(io, n=2)
 
 
+BOX1_HEADER = GAME / 'data' / 'research' / 'ace' / 'box1_header.png'   # ボックス 1「アラぜしは300」の見出し（pc_box1.png から）
+
+
+def goto_box1(io, log=print):
+    """見出しにカーソルがある状態で、ボックス 1 が出るまで左へ送る。
+    パソコンは最後に見たボックスから開く。swap_ffc9(io, 1) はボックス 1 から始める前提なので、違う箱だと
+    別の箱で入れ替えの操作をしてしまう（2026-12-12・12-13 に箱 9 から開いて 2 回起きた）。"""
+    import cv2
+    import numpy as np
+    t = cv2.imread(str(BOX1_HEADER)).astype(np.float32)
+    for i in range(15):
+        im = io.shot('box_header.png')[62:106, 360:610].astype(np.float32)
+        if float(np.abs(im - t).mean()) < 8:
+            if i:
+                log(f'  ボックス 1 に合わせた（左へ {i} 回）')
+            return
+        io.press('LEFT', 1.6, gap=0.1)
+    raise RuntimeError('ボックス 1 の見出しが見つからない（入れ替えはしていない）')
+
+
 def ensure_resident(io, log=print):
     """ボックス名 ACE → 簡易版エディタ「0000 70」→ SELECT → launcher2 が常駐コードを入れる。
     立ち上げ直したあとは必ずこれを通す（常駐が無いまま転送すると、A+B+START+SELECT の組み合わせで
@@ -68,6 +88,7 @@ def ensure_resident(io, log=print):
     if not open_v2.is_box_screen(io.shot('boot_box.png')):
         raise RuntimeError('ボックス整理の画面が出ていない（パソコンの前に立っていない？）')
     io.press('UP', 0.8, gap=0.1)
+    goto_box1(io, log=log)
     import box_ace
     box_ace.swap_ffc9(io, 1)
     io.press('B', 2.5, 'B', 2.0, gap=0.1)

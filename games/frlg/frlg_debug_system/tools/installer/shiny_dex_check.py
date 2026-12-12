@@ -42,7 +42,8 @@ def check_one(raw, pl, tid, sid, ot_name):
     ok(d['ivs'] == want_iv, f"個体値 {d['ivs']}（6V、遅い種は素早さ 0 を期待）")
     ok(d['pid'] % 25 == SD.pick_nature(pl['species'], base['stats']), '性格が決まりと違う')
     if pl['species'] == 'SPECIES_UNOWN':
-        ok(SD.unown_letter(d['pid']) == 0 and pl['sec'] == 'MAPSEC_MONEAN_CHAMBER', 'アンノーンの字と部屋が合わない')
+        ok(SD.unown_letter(d['pid']) == pl['letter'] and pl['sec'] == f"MAPSEC_{SD.unown_chamber(pl['letter'])}_CHAMBER",
+           'アンノーンの字と部屋が合わない')
     ball = (d['origins'] >> 11) & 0xF
     ok(ball != SD.SAFARI_BALL or 'SAFARI_ZONE' in (pl.get('map') or ''), 'サファリの外でサファリボール')
     ok(not ('SAFARI_ZONE' in (pl.get('map') or '')) or ball == SD.SAFARI_BALL, 'サファリで捕まえたのにサファリボールでない')
@@ -68,7 +69,11 @@ def check_one(raw, pl, tid, sid, ot_name):
     abil = base.get('abilities')
     if abil:
         ok(d['ability'] == 0 or abil[1], '2 つ目の特性が無いのに 1 になっている')
-    ok(not d['ribbons'] >> 31, '運命的な出会いの印が立っている')
+    want_fate = pl['species'] in SD.EVENT_FR          # チケットの島の伝説だけ（CreateEventMon）
+    ok(bool(d['ribbons'] >> 31) == want_fate, '運命的な出会いの印が決まりと違う')
+    ok(not want_fate or (pl['met_location'] == SD.mapsec_ids()[pl['sec']] and pl['met_location'] != SD.FATEFUL_LOC),
+       'チケットの島の伝説なのに出会った場所が島でない')
+    ok(pl['species'] not in SD.ROAMER_SEC or (lv == 50 and met_lv == 50), '徘徊のレベルが 50 でない')
     ok(sp != 151, 'ミュウは入れない')
     ok(d['ribbons'] & 0x7FFFFFFF == 0, 'リボンがある')
     if pl['chain'] and pl['chain'][0][2] in ('SPECIES_HITMONLEE', 'SPECIES_HITMONCHAN'):
@@ -81,18 +86,20 @@ def check_one(raw, pl, tid, sid, ot_name):
 def main():
     import gametext as T
     tid, sid, ot = 36768, 59891, T.encode('レッド', end=False)
-    mons = SD.build_all(tid, sid, ot)
+    batch = sys.argv[1] if len(sys.argv) > 1 else 'dex'
+    mons = SD.build_all(tid, sid, ot, batch=batch)
     bad = 0
     seen = set()
     for raw, pl in mons:
         e = check_one(raw, pl, tid, sid, ot)
-        seen.add(pl['species_id'])
         if e:
             bad += 1
             print(f"× No.{pl['species_id']} {SD.jp_name(pl['species'])}: " + ' / '.join(e))
-    want = {SD.species_ids()[t] for t in SD.targets()}
-    ok_all = seen == want and len(mons) == len(want)
-    print(f"{len(want)} 種そろっている: {'はい' if ok_all else 'いいえ'}／問題のある個体: {bad}")
+    want = SD.BATCHES[batch]()
+    got = [pl['species'] + (f"#{pl['letter']}" if 'letter' in pl and pl['letter'] else '') for _, pl in mons]
+    ok_all = got == want and len({r for r, _ in mons}) == len(mons)
+    seen = got
+    print(f"{len(want)} 匹そろっている: {'はい' if ok_all else 'いいえ'}／問題のある個体: {bad}")
     return 0 if ok_all and not bad else 1
 
 

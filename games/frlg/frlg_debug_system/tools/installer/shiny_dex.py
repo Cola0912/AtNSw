@@ -53,6 +53,23 @@ BABY = {'SPECIES_PIKACHU': 'SPECIES_PICHU', 'SPECIES_CLEFAIRY': 'SPECIES_CLEFFA'
         'SPECIES_ELECTABUZZ': 'SPECIES_ELEKID', 'SPECIES_MAGMAR': 'SPECIES_MAGBY'}
 LEGEND = {'SPECIES_ARTICUNO': ('MAP_SEAFOAM_ISLANDS_B4F', 50), 'SPECIES_ZAPDOS': ('MAP_POWER_PLANT', 50),
           'SPECIES_MOLTRES': ('MAP_MT_EMBER_SUMMIT', 50), 'SPECIES_MEWTWO': ('MAP_CERULEAN_CAVE_B1F', 70)}
+# チケットのイベント（ふしぎなおくりもの）で行ける島の伝説。pokefirered の seteventmon → CreateEventMon で
+# 運命的な出会いの印が立つ。出会った場所はその島（0xFF ではない）
+EVENT_FR = {'SPECIES_LUGIA': ('MAP_NAVEL_ROCK_BASE', 70), 'SPECIES_HO_OH': ('MAP_NAVEL_ROCK_SUMMIT', 70),
+            'SPECIES_DEOXYS': ('MAP_BIRTH_ISLAND_EXTERIOR', 30)}
+# 徘徊（pokefirered roamer.c: 御三家で決まる。ヒトカゲ→スイクン、フシギダネ→エンテイ、ゼニガメ→ライコウ）
+ROAMER_SEC = {'SPECIES_SUICUNE': 'MAPSEC_ROUTE_8', 'SPECIES_ENTEI': 'MAPSEC_ROUTE_6', 'SPECIES_RAIKOU': 'MAPSEC_ROUTE_7'}
+# イレスのせきしつの部屋ごとの字（pokefirered wild_encounter.c sUnownLetterSlots、部屋の並びは map_groups.json）
+CHAMBERS = ['MONEAN', 'LIPTOO', 'WEEPTH', 'DILFORD', 'SCUFIB', 'RIXY', 'VIAPOIS']
+CHAMBER_LETTERS = [{0, 27}, {2, 3, 7, 20, 14}, {13, 18, 8, 4}, {15, 11, 9, 17, 16}, {24, 19, 6, 5, 10},
+                   {21, 22, 23, 12, 1}, {25, 26}]
+UNOWN_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ!?'
+
+
+def unown_chamber(letter):
+    return next(c for c, ls in zip(CHAMBERS, CHAMBER_LETTERS) if letter in ls)
+
+
 PRIZE_FR = {'SPECIES_ABRA': 9, 'SPECIES_CLEFAIRY': 8, 'SPECIES_DRATINI': 18,
             'SPECIES_SCYTHER': 25, 'SPECIES_PORYGON': 26}          # タマムシのスロットの景品（ファイアレッド）
 NO_WILD_METHODS = ()            # 釣り・いわくだきも正規の出会い方なので除かない
@@ -233,19 +250,25 @@ def family_base(s):
     return s
 
 
-def plan_one(target):
+def plan_one(target, letter=0):
     """どう手に入れた体にするか: dict(how, met_species, met_map/sec, met_level, ball, level, chain)"""
     if target == 'SPECIES_MEW':
         return dict(how='配布（色違いは本来ありえない）', met_species=target, sec=None, met_level=10,
                     ball=POKE_BALL, level=10, chain=[], fateful=True)
-    if target == 'SPECIES_SUICUNE':
-        # ヒトカゲを選んだので徘徊はスイクン（Lv50）。カントーの道路で捕まえた体
-        return dict(how='徘徊', met_species=target, sec='MAPSEC_ROUTE_8', map=None, met_level=50,
+    if target in ROAMER_SEC:
+        # この記録はヒトカゲを選んだので徘徊はスイクン。エンテイ・ライコウは別の御三家を選んだ場合（2026-12-13 ユーザー
+        # 「エンテイとライコウとか…イベント入手のポケモンも全部」）。Lv50、カントーの道路で捕まえた体
+        return dict(how='徘徊', met_species=target, sec=ROAMER_SEC[target], map=None, met_level=50,
                     ball=PREMIER_BALL, level=50, chain=[])
+    if target in EVENT_FR:
+        mp, lv = EVENT_FR[target]
+        return dict(how='固定シンボル', met_species=target, sec=map_sec(mp), map=mp, met_level=lv,
+                    ball=PREMIER_BALL, level=lv, chain=[], fateful_bit=True)
     if target == 'SPECIES_UNOWN':
-        # A はイレスのせきしつ（MONEAN）だけで出る（pokefirered wild_encounter.c sUnownLetterSlots）
-        return dict(how='野生（land）', met_species=target, sec='MAPSEC_MONEAN_CHAMBER',
-                    map='MAP_SEVEN_ISLAND_TANOBY_RUINS_MONEAN_CHAMBER', met_level=25, level=25, chain=[])
+        # 字ごとに出る部屋が決まっている（pokefirered wild_encounter.c sUnownLetterSlots）。どの部屋も Lv25
+        ch = unown_chamber(letter)
+        return dict(how='野生（land）', met_species=target, sec=f'MAPSEC_{ch}_CHAMBER',
+                    map=f'MAP_SEVEN_ISLAND_TANOBY_RUINS_{ch}_CHAMBER', met_level=25, level=25, chain=[], letter=letter)
     if target in ('SPECIES_TOGEPI', 'SPECIES_TOGETIC'):
         src = dict(how='もらったタマゴ（5の島 みずのめいろ）', met_species='SPECIES_TOGEPI', sec=HATCH_SEC, map=None,
                    met_level=0, ball=POKE_BALL, hatched=True)
@@ -344,7 +367,9 @@ def unown_letter(pid):
 
 
 def build(target, tid, sid, ot_name, rnd):
-    pl = plan_one(target)
+    target, _, letter = target.partition('#')          # アンノーンは 'SPECIES_UNOWN#字の番号'
+    letter = int(letter or 0)
+    pl = plan_one(target, letter)
     sp = species_ids()[target]
     base = SP.base(sp)
     stats = base['stats']
@@ -354,7 +379,7 @@ def build(target, tid, sid, ot_name, rnd):
     nature = pick_nature(target, stats)
     accept = lambda pid: True       # noqa: E731
     if target == 'SPECIES_UNOWN':
-        accept = lambda pid: unown_letter(pid) == 0      # noqa: E731  イレスのせきしつ（A だけ）
+        accept = lambda pid: unown_letter(pid) == letter      # noqa: E731  字は PID で決まる
     pid = shiny_pid(tid, sid, nature, rnd, accept)
     if target in ('SPECIES_HITMONLEE', 'SPECIES_HITMONCHAN', 'SPECIES_HITMONTOP'):
         tb = SP.base(species_ids()['SPECIES_TYROGUE'])['stats']
@@ -373,7 +398,7 @@ def build(target, tid, sid, ot_name, rnd):
     ability = (pid & 1) if base['abilities'][1] else 0
     raw = P.make(sp, pl['level'], tid, sid, pid=pid, ivs=ivs, ability=ability, moves=mv, pp=pp, curve=base['curve'],
                  friendship=friendship, ot_name=ot_name, nickname=name_bytes(target),
-                 met_location=sec_id, origins=origins, fateful=bool(pl.get('fateful')))
+                 met_location=sec_id, origins=origins, fateful=bool(pl.get('fateful') or pl.get('fateful_bit')))
     d = P.decode(raw)
     assert d['ok'] and d['species'] == sp and P.is_shiny(d['pid'], tid, sid)
     pl.update(species=target, species_id=sp, pid=pid, ivs=ivs, nature=P.NATURES[pid % 25],
@@ -391,10 +416,22 @@ def targets():
     return kanto + sorted(JOHTO_FR, key=lambda k: ids[k])
 
 
-def build_all(tid, sid, ot_name, seed=0x20261212):
+def extra_targets():
+    """2 回目に足す分（2026-12-13 ユーザー「エンテイとライコウとか、ホウオウ、ルギアとかイベント入手のポケモンも全部」
+    「アンノーンも全部の種類作って」）: アンノーン B〜?（A は 1 回目に入れた）、エンテイ・ライコウ、ルギア・ホウオウ・デオキシス"""
+    ids = species_ids()
+    legends = sorted(['SPECIES_RAIKOU', 'SPECIES_ENTEI', 'SPECIES_LUGIA', 'SPECIES_HO_OH', 'SPECIES_DEOXYS'],
+                     key=lambda k: ids[k])
+    return [f'SPECIES_UNOWN#{n}' for n in range(1, 28)] + legends
+
+
+BATCHES = {'dex': targets, 'extra': extra_targets}
+
+
+def build_all(tid, sid, ot_name, seed=0x20261212, batch='dex'):
     import random
-    rnd = random.Random(seed)
-    return [build(t, tid, sid, ot_name, rnd) for t in targets()]
+    rnd = random.Random(seed if batch == 'dex' else seed ^ 0x2)
+    return [build(t, tid, sid, ot_name, rnd) for t in BATCHES[batch]()]
 
 
 def main():

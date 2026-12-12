@@ -46,6 +46,9 @@ def runs_of(items, addr_of):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--batch', default='dex', help='dex / extra / dist1 / dist2 をカンマでつないでよい')
+    ap.add_argument('--clear-old', action='store_true',
+                    help='前に入れて残っている自分の個体（記録とハッシュが一致する物だけ）を 0 にする（2026-12-13 ユーザー「上書きして良い」）')
     ap.add_argument('--redo', default='', help='上書きしてよい枠（箱:番号 をカンマ区切り。ユーザーが許した所だけ）')
     a = ap.parse_args()
     assert not set(BOXES) & G.KEEP_OUT
@@ -72,13 +75,20 @@ def main():
         ot_name, otid = head[0:7], int.from_bytes(head[0x0A:0x0E], 'little')
         tid, sid = otid & 0xFFFF, otid >> 16
         print(f'主人公: 名前 {ot_name.hex()} ID {tid:05d}（裏 {sid:05d}）', flush=True)
-        mons = SD.build_all(tid, sid, ot_name)
+        import dist3
+        mons = []
+        for bt in a.batch.split(','):
+            if bt in SD.BATCHES:
+                mons += SD.build_all(tid, sid, ot_name, batch=bt)
+            else:
+                mons += dist3.build_batch(bt, tid, sid, ot_name)
         print(f'{len(mons)} 匹を組み立てた', flush=True)
         by_hash = {fnv(raw): i for i, (raw, _) in enumerate(mons)}
         storage = int.from_bytes(h.dump(G.STORAGE_PTR, 4), 'little')
         addr = lambda bs: G.slot_addr(storage, *bs)                 # noqa: E731
         log = json.loads(OUT.read_text(encoding='utf-8')) if OUT.exists() else []
         mine = {(e['box'], e['slot']): int(e['hash'], 16) for e in log}
+        known = {int(e['hash'], 16) for e in log}      # 記録にある自分の個体（ユーザーが別の枠へ動かした物も）
         redo = {tuple(int(x) for x in t.split(':')) for t in a.redo.split(',') if t}
         assert not {b for b, _ in redo} & G.KEEP_OUT
 
@@ -112,8 +122,10 @@ def main():
                 v = h.hash(addr((b, s)), G.SLOT)
                 if v in by_hash:
                     done.add(by_hash[v])
-                elif v == ZERO or mine.get((b, s)) == v or (b, s) in redo:
+                elif v == ZERO or mine.get((b, s)) == v or (b, s) in redo or (a.clear_old and v in known):
                     free.append((b, s))
+                    if v != ZERO and mine.get((b, s)) != v:
+                        mine[(b, s)] = v                 # 動かされた自分の個体。この枠の今の中身として覚える
                 else:
                     raw = bytes(h.dump(addr((b, s)), G.SLOT))
                     d = SD.P.decode(raw)
@@ -125,6 +137,12 @@ def main():
         if len(free) < len(todo):
             raise SystemExit('空きが足りないので、何も書かない')
         plan = list(zip(free, todo))
+        if a.clear_old:
+            used = {bs for bs, _ in plan}
+            for bs in free:
+                if bs not in used and bs in mine and h.hash(addr(bs), G.SLOT) == mine[bs]:
+                    clear.append((bs, bytes(G.SLOT)))
+            print(f'前の残り（自分の記録と一致）を 0 にする枠 {sum(1 for bs, _ in clear if bs[0] in BOXES)}', flush=True)
         wruns = runs_of([(bs, mons[i][0]) for bs, i in plan], addr)
         cruns = runs_of(clear, addr)
         print(f'0 に戻す {len(cruns)} 回・書く {len(wruns)} 回（{sum(len(r[1]) for r in wruns)} バイト）', flush=True)
@@ -164,7 +182,8 @@ def main():
                     raise SystemExit(f'箱 {bs} のハッシュが合わない。ここで止める')
                 log = [e for e in log if (e['box'], e['slot']) != bs]
                 log.append(dict(box=bs[0], slot=bs[1], species=pl['species'], species_id=pl['species_id'],
-                                hash=f'{fnv(raw):08X}', raw=raw.hex()))
+                                hash=f'{fnv(raw):08X}', raw=raw.hex(), batch=a.batch, letter=pl.get('letter'),
+                                event=pl.get('comment')))
             save_log()
         print(f'入れ終わった（{time.time() - t0:.0f} 秒）。残すにはレポートを書く', flush=True)
         h.exit()
