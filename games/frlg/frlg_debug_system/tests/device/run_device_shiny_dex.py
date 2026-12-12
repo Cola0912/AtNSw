@@ -1,13 +1,14 @@
-"""実機: カントー 151 匹の色違いを、正規に手に入れた体でボックス 4〜11 の空き枠に入れる（RAM だけ。残すにはレポート）。
+"""実機: 色違い 200 種（カントー 150・ファイアレッドで手に入る 152 番以降 50）をボックス 5〜11 に入れる（RAM だけ。残すにはレポート）。
 
-  python frlg_debug_system/tests/device/run_device_shiny_dex.py --dry   # 組み立てて割り当てを見るだけ（実機は読むだけ）
+  python frlg_debug_system/tests/device/run_device_shiny_dex.py --dry   # 割り当てを見るだけ（実機は読むだけ）
   python frlg_debug_system/tests/device/run_device_shiny_dex.py
 
-- 中身の決め方は tools/installer/shiny_dex.py（出会った場所・レベル・ボール・育てた進化・技）。
-- 親の名前と ID はセーブ（SaveBlock2 の +0x00・+0x0A）から写す。
-- 書く前に env_check（読むだけ）。箱 1・3・12・13・14 には触らない（give_mon.KEEP_OUT）。
-- 80 バイトぜんぶ 0 の枠にしか書かない。同じ個体（ハッシュ一致）がもう入っていれば飛ばすので、途中で止まってもやり直せる。
-- 書いた所は logs/box_ace/shiny_dex_written.json に残す。元は空（0）なので、戻すなら同じ所を 0 で埋める。
+- 中身の決め方は tools/installer/shiny_dex.py、手元の検査は shiny_dex_check.py。
+- 親の名前と ID はセーブ（SaveBlock2 の +0x00・+0x0A）から写す。書く前に env_check（読むだけ）。
+- ボックス 4 は汎用コード用フシギダネ（3・4 番目）の箱なので入れない（2026-12-12 ユーザー）。前に自分が入れた分だけ、
+  ハッシュが記録どおりなのを確かめて 0 に戻す。3・4 番目のハッシュが前後で変わらないことも確かめる。
+- 書いてよいのは、80 バイトぜんぶ 0 の枠と、前に自分が書いた枠（ハッシュが記録どおり）だけ。
+- 書いた所と中身は logs/box_ace/shiny_dex_written.json に残す（元が 0 なので、戻すなら同じ所を 0 で埋める）。
 - 必ずフィールドで、ポケモンセンターのパソコンの真下・上向きから始める。
 """
 import argparse
@@ -24,22 +25,37 @@ import shiny_dex as SD  # noqa: E402
 from dump_rom import fnv  # noqa: E402
 
 SB2PTR = 0x0300423C
-BOXES = range(4, 12)
+BOXES = range(5, 12)
+OLD_BOX = 4
 OUT = GAME / 'logs' / 'box_ace' / 'shiny_dex_written.json'
+ZERO = fnv(bytes(G.SLOT))
+
+
+def runs_of(items, addr_of):
+    """[(key, bytes)] を、アドレスが続いている所ごとにまとめる → [(先頭アドレス, bytes, [key...])]"""
+    out = []
+    for key, data in items:
+        a = addr_of(key)
+        if out and out[-1][0] + len(out[-1][1]) == a:
+            out[-1][1].extend(data); out[-1][2].append(key)
+        else:
+            out.append([a, bytearray(data), [key]])
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry', action='store_true')
-    ap.add_argument('--redo', default='', help='上書きしてよい枠（箱:番号 をカンマ区切り。書きかけで止まった所）')
+    ap.add_argument('--redo', default='', help='上書きしてよい枠（箱:番号 をカンマ区切り。ユーザーが許した所だけ）')
     a = ap.parse_args()
     assert not set(BOXES) & G.KEEP_OUT
 
     import boot
     import box_ace
-    from hexpad2_io import Hexpad2, Hexpad2Error
     import env_check
-    io = box_ace.Io(note='色違い 151 匹')
+    import fastio
+    from hexpad2_io import Hexpad2, Hexpad2Error
+    io = box_ace.Io(note='色違い 200 種')
     try:
         try:                                   # v2 が開いたままなら、何も押さずにそのまま使う
             h = Hexpad2(io); h.read()
@@ -56,63 +72,100 @@ def main():
         ot_name, otid = head[0:7], int.from_bytes(head[0x0A:0x0E], 'little')
         tid, sid = otid & 0xFFFF, otid >> 16
         print(f'主人公: 名前 {ot_name.hex()} ID {tid:05d}（裏 {sid:05d}）', flush=True)
-        print('151 匹を組み立てる…', flush=True)
         mons = SD.build_all(tid, sid, ot_name)
+        print(f'{len(mons)} 匹を組み立てた', flush=True)
         by_hash = {fnv(raw): i for i, (raw, _) in enumerate(mons)}
-
         storage = int.from_bytes(h.dump(G.STORAGE_PTR, 4), 'little')
-        zero = fnv(bytes(G.SLOT))
+        addr = lambda bs: G.slot_addr(storage, *bs)                 # noqa: E731
         log = json.loads(OUT.read_text(encoding='utf-8')) if OUT.exists() else []
-        mine = {(e['box'], e['slot']): int(e['hash'], 16) for e in log}      # 前に自分が書いた所（作り直しで上書きしてよい）
+        mine = {(e['box'], e['slot']): int(e['hash'], 16) for e in log}
         redo = {tuple(int(x) for x in t.split(':')) for t in a.redo.split(',') if t}
+        assert not {b for b, _ in redo} & G.KEEP_OUT
+
+        # ---- ボックス 4: 前に入れた分を 0 に戻す
+        keep = {s: h.hash(addr((OLD_BOX, s)), G.SLOT) for s in (3, 4)}
+        clear = []
+        for (b, s), v in sorted(mine.items()):
+            if b != OLD_BOX:
+                continue
+            if s in (3, 4):
+                raise SystemExit('記録にボックス 4 の 3・4 番目がある。おかしいので止める')
+            cur = h.hash(addr((b, s)), G.SLOT)
+            if cur == v:
+                clear.append(((b, s), bytes(G.SLOT)))
+            elif cur != ZERO:
+                raise SystemExit(f'ボックス 4 の {s} 番目が記録と違う。触らずに止める')
+        for (b, s), v in sorted(mine.items()):
+            if b in BOXES:
+                cur = h.hash(addr((b, s)), G.SLOT)
+                if cur != v:
+                    print(f'  記録では箱 {b} の {s} 番目に自分の個体があるはずが、今は {"空" if cur == ZERO else "別の中身"}', flush=True)
+        print(f'ボックス 4: 0 に戻す枠 {len(clear)}（3・4 番目のハッシュ {keep[3]:08X} {keep[4]:08X}）', flush=True)
+
+        # ---- ボックス 5〜11: 書ける枠を探す
         free, done = [], set()
         for b in BOXES:
+            if h.hash(addr((b, 1)), G.SLOT * G.PER_BOX) == fnv(bytes(G.SLOT * G.PER_BOX)):
+                free += [(b, s) for s in range(1, G.PER_BOX + 1)]
+                continue
             for s in range(1, G.PER_BOX + 1):
-                v = h.hash(G.slot_addr(storage, b, s), G.SLOT)
+                v = h.hash(addr((b, s)), G.SLOT)
                 if v in by_hash:
                     done.add(by_hash[v])
-                elif v == zero or mine.get((b, s)) == v or (b, s) in redo:
+                elif v == ZERO or mine.get((b, s)) == v or (b, s) in redo:
                     free.append((b, s))
+                else:
+                    raw = bytes(h.dump(addr((b, s)), G.SLOT))
+                    d = SD.P.decode(raw)
+                    print(f"  箱 {b} の {s} 番目は知らない個体なので飛ばす（種族 {d['species']}・検査値 {'一致' if d['ok'] else '不一致'}"
+                          f"・親 ID {d['tid']:05d}/{d['sid']:05d}・色違い {SD.P.is_shiny(d['pid'], d['tid'], d['sid'])}"
+                          f"・ハッシュ {v:08X}）", flush=True)
         todo = [i for i in range(len(mons)) if i not in done]
-        print(f'ボックス置き場 {storage:08X}／書ける枠 {len(free)}（前に書いた所 {sum(1 for f in free if f in mine)}・'
-              f'指定 {sum(1 for f in free if f in redo)}）／入れ済み {len(done)} 匹／これから {len(todo)} 匹', flush=True)
+        print(f'ボックス置き場 {storage:08X}／書ける枠 {len(free)}／入れ済み {len(done)}／これから {len(todo)}', flush=True)
         if len(free) < len(todo):
             raise SystemExit('空きが足りないので、何も書かない')
-        plan = list(zip(todo, free))
-        # 枠が続いている所はまとめて 1 回で送る（1 匹ずつだと準備に毎回 1 分かかる）
-        runs = []
-        for i, (b, s) in plan:
-            addr = G.slot_addr(storage, b, s)
-            if runs and runs[-1][0] + len(runs[-1][1]) == addr:
-                runs[-1][1].extend(mons[i][0]); runs[-1][2].append((i, b, s))
-            else:
-                runs.append([addr, bytearray(mons[i][0]), [(i, b, s)]])
-        print(f'{len(runs)} 回に分けて送る（合わせて {sum(len(r[1]) for r in runs)} バイト）', flush=True)
+        plan = list(zip(free, todo))
+        wruns = runs_of([(bs, mons[i][0]) for bs, i in plan], addr)
+        cruns = runs_of(clear, addr)
+        print(f'0 に戻す {len(cruns)} 回・書く {len(wruns)} 回（{sum(len(r[1]) for r in wruns)} バイト）', flush=True)
+        for ad, data, keys in cruns + wruns:
+            print(f'  {ad:08X} {len(data):5d} バイト: 箱 {keys[0][0]}-{keys[0][1]} 〜 箱 {keys[-1][0]}-{keys[-1][1]}', flush=True)
         if a.dry:
-            for addr, data, items in runs:
-                print(f'  {addr:08X} {len(data)} バイト: 箱 {items[0][1]}-{items[0][2]} 〜 箱 {items[-1][1]}-{items[-1][2]}')
             h.exit()
             return 0
-        import fastio
-        t0 = time.time()
-        for n, (addr, data, items) in enumerate(runs, 1):
-            for i, b, s in items:                   # 書く直前にもう一度、書いてよい所か確かめる
-                v = h.hash(G.slot_addr(storage, b, s), G.SLOT)
-                if not (v == zero or mine.get((b, s)) == v or (b, s) in redo):
-                    raise SystemExit(f'箱 {b} の {s} 番目が変わっている。ここで止める')
-            print(f'[{n}/{len(runs)}] 箱 {items[0][1]}-{items[0][2]} 〜 箱 {items[-1][1]}-{items[-1][2]}'
-                  f'（{len(items)} 匹、{len(data)} バイト）', flush=True)
-            fastio.ensure(h)
-            fastio.send(io, h, addr, bytes(data))
-            for i, b, s in items:
-                v = h.hash(G.slot_addr(storage, b, s), G.SLOT)
-                if v != fnv(mons[i][0]):
-                    raise SystemExit(f'箱 {b} の {s} 番目のハッシュが合わない。ここで止める')
-                log = [e for e in log if (e['box'], e['slot']) != (b, s)]
-                log.append(dict(box=b, slot=s, species=mons[i][1]['species'],
-                                species_id=mons[i][1]['species_id'], hash=f'{fnv(mons[i][0]):08X}'))
-                mine[(b, s)] = fnv(mons[i][0])
+
+        def save_log():
             OUT.write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding='utf-8')
+
+        t0 = time.time()
+        for ad, data, keys in cruns:
+            fastio.ensure(h)
+            fastio.send(io, h, ad, bytes(data))
+            for bs in keys:
+                if h.hash(addr(bs), G.SLOT) != ZERO:
+                    raise SystemExit(f'箱 {bs} が 0 にならない。ここで止める')
+                log = [e for e in log if (e['box'], e['slot']) != bs]
+            save_log()
+        if {s: h.hash(addr((OLD_BOX, s)), G.SLOT) for s in (3, 4)} != keep:
+            raise SystemExit('ボックス 4 の 3・4 番目が変わった。ここで止める')
+        print('ボックス 4 を元に戻した（3・4 番目は変わっていない）', flush=True)
+        byslot = dict(plan)
+        for n, (ad, data, keys) in enumerate(wruns, 1):
+            for bs in keys:                      # 書く直前にもう一度確かめる
+                v = h.hash(addr(bs), G.SLOT)
+                if not (v == ZERO or mine.get(bs) == v or bs in redo):
+                    raise SystemExit(f'箱 {bs} が変わっている。ここで止める')
+            print(f'[{n}/{len(wruns)}] {len(keys)} 匹 {len(data)} バイトを送る…', flush=True)
+            fastio.ensure(h)
+            fastio.send(io, h, ad, bytes(data))
+            for bs in keys:
+                raw, pl = mons[byslot[bs]]
+                if h.hash(addr(bs), G.SLOT) != fnv(raw):
+                    raise SystemExit(f'箱 {bs} のハッシュが合わない。ここで止める')
+                log = [e for e in log if (e['box'], e['slot']) != bs]
+                log.append(dict(box=bs[0], slot=bs[1], species=pl['species'], species_id=pl['species_id'],
+                                hash=f'{fnv(raw):08X}', raw=raw.hex()))
+            save_log()
         print(f'入れ終わった（{time.time() - t0:.0f} 秒）。残すにはレポートを書く', flush=True)
         h.exit()
         return 0

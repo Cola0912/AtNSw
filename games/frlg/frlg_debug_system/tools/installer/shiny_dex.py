@@ -44,6 +44,7 @@ import species as SP  # noqa: E402
 
 FR, LG = 4, 5
 POKE_BALL, ULTRA_BALL = 4, 2
+GREAT_BALL, SAFARI_BALL, NET_BALL, NEST_BALL, REPEAT_BALL, TIMER_BALL, PREMIER_BALL = 3, 5, 6, 8, 9, 10, 12
 HATCH_SEC = 'MAPSEC_FOUR_ISLAND'
 FATEFUL_LOC = 0xFF
 BABY = {'SPECIES_PIKACHU': 'SPECIES_PICHU', 'SPECIES_CLEFAIRY': 'SPECIES_CLEFFA',
@@ -128,6 +129,8 @@ def wild_fr():
     order = {'land': 0, 'water': 1, 'rock_smash': 2, 'fishing': 3}
     sevii = mapsec_ids()['MAPSEC_ONE_ISLAND']
     for mp, meth, s, lo, sec in con.execute(q):
+        if 'ALTERING_CAVE' in mp and s != 'SPECIES_ZUBAT':
+            continue                    # かわりゆくどうくつのズバット以外は配信（一度も行われなかった）が要る
         key = (mapsec_ids()[sec] >= sevii, lo, order.get(meth, 9), mp)   # 本編のカントーで会える所を先に
         if s not in best or key < best[s][0]:
             best[s] = (key, (mp, meth, lo, sec))
@@ -235,10 +238,24 @@ def plan_one(target):
     if target == 'SPECIES_MEW':
         return dict(how='配布（色違いは本来ありえない）', met_species=target, sec=None, met_level=10,
                     ball=POKE_BALL, level=10, chain=[], fateful=True)
+    if target == 'SPECIES_SUICUNE':
+        # ヒトカゲを選んだので徘徊はスイクン（Lv50）。カントーの道路で捕まえた体
+        return dict(how='徘徊', met_species=target, sec='MAPSEC_ROUTE_8', map=None, met_level=50,
+                    ball=PREMIER_BALL, level=50, chain=[])
+    if target == 'SPECIES_UNOWN':
+        # A はイレスのせきしつ（MONEAN）だけで出る（pokefirered wild_encounter.c sUnownLetterSlots）
+        return dict(how='野生（land）', met_species=target, sec='MAPSEC_MONEAN_CHAMBER',
+                    map='MAP_SEVEN_ISLAND_TANOBY_RUINS_MONEAN_CHAMBER', met_level=25, level=25, chain=[])
+    if target in ('SPECIES_TOGEPI', 'SPECIES_TOGETIC'):
+        src = dict(how='もらったタマゴ（5の島 みずのめいろ）', met_species='SPECIES_TOGEPI', sec=HATCH_SEC, map=None,
+                   met_level=0, ball=POKE_BALL, hatched=True)
+        chain = chain_to(target, 'SPECIES_TOGEPI')
+        src.update(level=5 + len(chain), chain=chain)
+        return src
     if target in LEGEND:
         mp, lv = LEGEND[target]
         return dict(how='固定シンボル', met_species=target, sec=map_sec(mp), map=mp, met_level=lv,
-                    ball=ULTRA_BALL, level=lv, chain=[])
+                    ball=PREMIER_BALL, level=lv, chain=[])
     # 自分か進化前が野生（または景品）にいるか、近い順に探す
     cur, back = target, []
     while True:
@@ -272,21 +289,80 @@ def plan_one(target):
     return src
 
 
-def build(target, tid, sid, ot_name, seed):
-    import gametext as T
+SLOW = 50          # 種族値の素早さがこれ以下なら素早さの個体値を 0 にする（2026-12-12 ユーザー「すばやさの低いポケモンだけ素早さを逆6V」）
+# 性格の番号
+BRAVE, ADAMANT, IMPISH, TIMID, JOLLY, MODEST, QUIET = 2, 3, 8, 10, 13, 15, 17
+T_BUG, T_GHOST, T_STEEL, T_WATER, T_PSYCHIC, T_DRAGON, T_DARK, T_ROCK = 6, 7, 8, 11, 14, 16, 17, 5
+
+
+def pick_nature(target, stats):
+    hp, atk, de, spe, spa, spd = stats
+    if target == 'SPECIES_HITMONCHAN':
+        return IMPISH          # バルキー Lv20 で こうげき < ぼうぎょ（6V なので性格で決める）
+    if target in ('SPECIES_HITMONTOP',):
+        return JOLLY           # こうげき = ぼうぎょ（どちらにも掛からない性格）
+    phys = atk >= spa
+    if spe <= SLOW:
+        return BRAVE if phys else QUIET
+    if spe >= 90:
+        return JOLLY if phys else TIMID
+    return ADAMANT if phys else MODEST
+
+
+def pick_ball(pl, types):
+    """ボール（2026-12-12 ユーザー「オシャボとかもいい感じに」）。どれもファイアレッドで手に入る:
+    ネット・ネスト（ロケット団の倉庫など）、リピート・タイマー（2の島）、プレミア（モンスターボール 10 個で 1 個）"""
+    if pl.get('hatched') or pl['how'] in ('スロットの景品',):
+        return POKE_BALL                       # 第 3 世代のタマゴは必ずモンスターボール、景品もモンスターボール
+    if pl.get('map') and 'SAFARI_ZONE' in pl['map']:
+        return SAFARI_BALL                     # サファリゾーンで捕まえたものはサファリボールしかない
+    if pl['how'] in ('固定シンボル', '徘徊'):
+        return PREMIER_BALL
+    if T_BUG in types or T_WATER in types or 'fishing' in pl['how'] or 'water' in pl['how']:
+        return NET_BALL
+    if pl['met_level'] <= 19:
+        return NEST_BALL
+    if set(types) & {T_PSYCHIC, T_GHOST, T_DRAGON, T_DARK}:
+        return TIMER_BALL
+    if set(types) & {T_STEEL, T_ROCK}:
+        return PREMIER_BALL
+    return REPEAT_BALL
+
+
+def shiny_pid(tid, sid, nature, rnd, accept=lambda pid: True):
+    """好きな性格の色違いの PID を作る（6V なので乱数の並びには合わせない）"""
+    while True:
+        lo = rnd.getrandbits(16)
+        hi = lo ^ tid ^ sid ^ rnd.getrandbits(3)
+        pid = hi << 16 | lo
+        if pid % 25 == nature and accept(pid):
+            return pid
+
+
+def unown_letter(pid):
+    return (((pid >> 24) & 3) << 6 | ((pid >> 16) & 3) << 4 | ((pid >> 8) & 3) << 2 | (pid & 3)) % 28
+
+
+def build(target, tid, sid, ot_name, rnd):
     pl = plan_one(target)
     sp = species_ids()[target]
     base = SP.base(sp)
-    accept = lambda pid, ivs: True       # noqa: E731
-    if target in ('SPECIES_HITMONLEE', 'SPECIES_HITMONCHAN'):
-        # バルキー Lv20 で こうげき と ぼうぎょ を比べて決まる（EVO_LEVEL_ATK_GT_DEF / LT_DEF）
+    stats = base['stats']
+    ivs = [31] * 6
+    if stats[3] <= SLOW:
+        ivs[3] = 0
+    nature = pick_nature(target, stats)
+    accept = lambda pid: True       # noqa: E731
+    if target == 'SPECIES_UNOWN':
+        accept = lambda pid: unown_letter(pid) == 0      # noqa: E731  イレスのせきしつ（A だけ）
+    pid = shiny_pid(tid, sid, nature, rnd, accept)
+    if target in ('SPECIES_HITMONLEE', 'SPECIES_HITMONCHAN', 'SPECIES_HITMONTOP'):
         tb = SP.base(species_ids()['SPECIES_TYROGUE'])['stats']
-        want = 1 if target == 'SPECIES_HITMONLEE' else -1
-
-        def accept(pid, ivs):  # noqa: F811
-            st = P.stat_values(tb, 20, ivs, [0] * 6, pid)
-            return (st[1] > st[2]) - (st[1] < st[2]) == want
-    pid, ivs, seed = method1_shiny(tid, sid, seed, accept)
+        st = P.stat_values(tb, 20, ivs, [0] * 6, pid)
+        want = {'SPECIES_HITMONLEE': 1, 'SPECIES_HITMONCHAN': -1, 'SPECIES_HITMONTOP': 0}[target]
+        assert (st[1] > st[2]) - (st[1] < st[2]) == want, target
+    if pl.get('fateful') is None:
+        pl['ball'] = pick_ball(pl, base['types'])
     mv_names = (wild_moves(target, pl['level']) if not pl['chain'] and not pl.get('hatched') else
                 grow_moves(pl['met_species'], 5 if pl.get('hatched') else pl['met_level'], pl['chain'], pl['level']))
     mv, pp = _ids(mv_names)
@@ -302,16 +378,23 @@ def build(target, tid, sid, ot_name, seed):
     assert d['ok'] and d['species'] == sp and P.is_shiny(d['pid'], tid, sid)
     pl.update(species=target, species_id=sp, pid=pid, ivs=ivs, nature=P.NATURES[pid % 25],
               moves=mv_names, friendship=friendship, met_location=sec_id)
-    return raw, pl, seed
+    return raw, pl
+
+
+JOHTO_FR = json.loads((HERE / 'shiny_dex_johto.json').read_text(encoding='utf-8'))
+
+
+def targets():
+    """カントー 1〜150（ミュウは 2026-12-12 ユーザー「一旦無し」）＋ファイアレッドだけで手に入る 152 番以降"""
+    ids = species_ids()
+    kanto = [k for v, k in sorted((v, k) for k, v in ids.items() if 1 <= v <= 150)]
+    return kanto + sorted(JOHTO_FR, key=lambda k: ids[k])
 
 
 def build_all(tid, sid, ot_name, seed=0x20261212):
-    out = []
-    names = sorted(((v, k) for k, v in species_ids().items() if 1 <= v <= 151))
-    for _, target in names:
-        raw, pl, seed = build(target, tid, sid, ot_name, seed)
-        out.append((raw, pl))
-    return out
+    import random
+    rnd = random.Random(seed)
+    return [build(t, tid, sid, ot_name, rnd) for t in targets()]
 
 
 def main():

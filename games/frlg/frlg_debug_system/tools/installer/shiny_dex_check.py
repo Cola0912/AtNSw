@@ -36,7 +36,17 @@ def check_one(raw, pl, tid, sid, ot_name):
     ok(d['held_item'] == 0, '持ち物がある')
     ok(d['evs'] == [0] * 6 and d['contest'] == [0] * 6, '努力値・コンディションが 0 でない')
     ok(d['pokerus'] == 0, 'ポケルス')
-    ok(all(0 <= v <= 31 for v in d['ivs']), '個体値が範囲外')
+    want_iv = [31] * 6
+    if base['stats'][3] <= SD.SLOW:
+        want_iv[3] = 0
+    ok(d['ivs'] == want_iv, f"個体値 {d['ivs']}（6V、遅い種は素早さ 0 を期待）")
+    ok(d['pid'] % 25 == SD.pick_nature(pl['species'], base['stats']), '性格が決まりと違う')
+    if pl['species'] == 'SPECIES_UNOWN':
+        ok(SD.unown_letter(d['pid']) == 0 and pl['sec'] == 'MAPSEC_MONEAN_CHAMBER', 'アンノーンの字と部屋が合わない')
+    ball = (d['origins'] >> 11) & 0xF
+    ok(ball != SD.SAFARI_BALL or 'SAFARI_ZONE' in (pl.get('map') or ''), 'サファリの外でサファリボール')
+    ok(not ('SAFARI_ZONE' in (pl.get('map') or '')) or ball == SD.SAFARI_BALL, 'サファリで捕まえたのにサファリボールでない')
+    ok(not pl.get('hatched') or ball == SD.POKE_BALL, 'タマゴなのにモンスターボールでない')
     lo, hi = P.exp_for(lv, base['curve']), P.exp_for(lv + 1, base['curve']) if lv < 100 else None
     ok(d['exp'] >= lo and (hi is None or d['exp'] < hi), f"経験値 {d['exp']} が Lv{lv} の範囲外")
     o = d['origins']
@@ -58,7 +68,8 @@ def check_one(raw, pl, tid, sid, ot_name):
     abil = base.get('abilities')
     if abil:
         ok(d['ability'] == 0 or abil[1], '2 つ目の特性が無いのに 1 になっている')
-    ok(bool(d['ribbons'] >> 31) == (pl['species'] == 'SPECIES_MEW'), '運命的な出会いの印')
+    ok(not d['ribbons'] >> 31, '運命的な出会いの印が立っている')
+    ok(sp != 151, 'ミュウは入れない')
     ok(d['ribbons'] & 0x7FFFFFFF == 0, 'リボンがある')
     if pl['chain'] and pl['chain'][0][2] in ('SPECIES_HITMONLEE', 'SPECIES_HITMONCHAN'):
         st = P.stat_values(SP.base(SD.species_ids()['SPECIES_TYROGUE'])['stats'], 20, d['ivs'], [0] * 6, d['pid'])
@@ -79,8 +90,9 @@ def main():
         if e:
             bad += 1
             print(f"× No.{pl['species_id']} {SD.jp_name(pl['species'])}: " + ' / '.join(e))
-    ok_all = seen == set(range(1, 152)) and len(mons) == 151
-    print(f"151 匹そろっている: {'はい' if ok_all else 'いいえ'}／問題のある個体: {bad}")
+    want = {SD.species_ids()[t] for t in SD.targets()}
+    ok_all = seen == want and len(mons) == len(want)
+    print(f"{len(want)} 種そろっている: {'はい' if ok_all else 'いいえ'}／問題のある個体: {bad}")
     return 0 if ok_all and not bad else 1
 
 

@@ -18,7 +18,7 @@ from dump_rom import fnv  # noqa: E402
 
 STORAGE_PTR = 0x03004240
 SLOT, PER_BOX = 80, 30
-KEEP_OUT = {1, 3, 12, 13, 14}           # 1 から数えた箱の番号
+KEEP_OUT = {1, 3, 4, 12, 13, 14}        # 1 から数えた箱の番号（4 は汎用コード用フシギダネの箱。2026-12-12 から）
 TID, SID = 36768, 59891
 
 
