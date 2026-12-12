@@ -37,7 +37,12 @@ SB2PTR = 0x0300423C                  # gSaveBlock2Ptr
 STAGE1_OFF = 0xB20                   # 新方式で stage1 を置く SaveBlock2 の中の位置（旧 dense の所）
 
 
-def build(trace=False, targetw=False, sb2=False):
+BATTLE_MONS = 0x02023B40     # gBattleMons（1 体 88 バイト）。+0x20 が特性
+WONDER_GUARD = 25            # ふしぎなまもり（ROM の種族表で、持つのはヌケニン 303 だけ）
+SABLEYE = 322                # ヤミラミ（内部の種族番号。全国図鑑 302 とは別）
+
+
+def build(trace=False, targetw=False, sb2=False, ability=None):
     p = json.load(open(ROOT / 'profiles/switch_jp_fr/profile.json', encoding='utf-8'))
     syms = {'KEYINPUT': 0x04000130, 'GMAIN': int(p['gMain']['addr'], 16),
             'SB1PTR': int(p['pointers']['gSaveBlock1Ptr']['addr'], 16), 'ORIG_VBLANK': ORIG_VBLANK, 'FIELD_CB1': FIELD_CB1}
@@ -47,7 +52,13 @@ def build(trace=False, targetw=False, sb2=False):
         syms |= {'TARGETW': 1}
     if sb2:
         syms |= {'SB2PTR': SB2PTR, 'SB2_OFF': STAGE1_OFF}
+    if ability:
+        species, ab = ability
+        syms |= {'ABILITY': 1, 'BATTLE_MONS': BATTLE_MONS,
+                 'ABILITY_SPECIES': species, 'ABILITY_ID': ab}
     tag = ('device_sb2' if sb2 else 'device_target') if (sb2 or targetw) else         ('device_trace' if trace else 'device')
+    if ability:
+        tag += f'_ab{ability[0]}_{ability[1]}'
     return run_harness5.build_resident(syms, BASE, tag).read_bytes()
 
 

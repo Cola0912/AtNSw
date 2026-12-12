@@ -106,6 +106,22 @@ def givemon(species, level, item=0):
     return struct.pack('<BHBHIIB', GIVEMON, species, level, item, 0, 0, 0)
 
 
+SETWILDBATTLE, DOWILDBATTLE = 0xB6, 0xB7
+
+
+def setwildbattle(species, level, item=0):
+    """命令 0xB6（6 バイト）。次の dowildbattle で出す野生を決める。
+
+    ROM 0x0806F324 → CreateScriptedWildMon（0x080A4D90）。引数は 種族 u16・レベル u8・道具 u16。
+    """
+    return struct.pack('<BHBH', SETWILDBATTLE, species, level, item)
+
+
+def dowildbattle():
+    """命令 0xB7（1 バイト）。決めた野生との戦闘を始める（ROM 0x0806F358 → 0x080827FC）。"""
+    return bytes([DOWILDBATTLE])
+
+
 def callasm(addr):
     """callasm 命令（Thumb の番地には +1 を付けて渡すこと）"""
     return bytes([0x23]) + struct.pack('<I', addr)

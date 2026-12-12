@@ -38,6 +38,21 @@ resident:
     ldr r1, [r0]
     cmp r1, #0
     bne 9f                            @ v2 が動いている間は何もしない
+.ifdef ABILITY
+    @ --- 戦闘中、こちらの場のポケモンが ABILITY_SPECIES なら特性を ABILITY_ID にする ---
+    @ Gen 3 は特性をポケモンのデータに持たず、ROM の種族表から引く（gBaseStats+0x16）。
+    @ ROM は書けないので、戦闘用の作業領域 gBattleMons[0].ability（+0x20）を毎フレーム上書きする。
+    @ 種族が一致したときだけ触るので、戦闘外や他のポケモンのときは何もしない。
+    ldr r0, =BATTLE_MONS
+    ldrh r1, [r0]
+    ldr r2, =ABILITY_SPECIES
+    cmp r1, r2
+    bne 4f
+    adds r0, #0x20                    @ Thumb の strb は +31 までなので先に足す
+    movs r1, #ABILITY_ID
+    strb r1, [r0]
+4:
+.endif
 .ifdef TRACE
     @ --- 種の記録（輪っか）。trace_ptr が 0 の間は記録しない ---
     ldr r0, =trace_ptr

@@ -155,7 +155,7 @@ def find_pid(nature, tid, sid, shiny=False, ability=None, start=0, limit=1 << 22
 
 def make(species, level, tid, sid, nature=None, shiny=False, ivs=None, moves=None, pp=None,
          ot_name=None, nickname=None, curve='MEDIUM_FAST', ability=None, friendship=70,
-         met_location=0, origins=None, held_item=0, pid=None):
+         met_location=0, origins=None, held_item=0, pid=None, evs=None):
     """配布用の 1 匹を組み立てて 80 バイトで返す。
 
     origins を省くと「Lv.<level>・ファイアレッド・モンスターボール」になる。
@@ -167,7 +167,7 @@ def make(species, level, tid, sid, nature=None, shiny=False, ivs=None, moves=Non
         'pid': pid, 'otid': (sid << 16) | tid,
         'species': species, 'held_item': held_item, 'exp': exp_for(level, curve),
         'friendship': friendship, 'moves': list(moves or [0, 0, 0, 0]), 'pp': list(pp or [0, 0, 0, 0]),
-        'evs': [0] * 6, 'contest': [0] * 6, 'ivs': list(ivs or [31] * 6),
+        'evs': list(evs or [0] * 6), 'contest': [0] * 6, 'ivs': list(ivs or [31] * 6),
         'met_location': met_location, 'origins': origins,
         'ability': (pid & 1) if ability is None else ability,
         'nickname': nickname if nickname is not None else bytes(10),
@@ -175,3 +175,44 @@ def make(species, level, tid, sid, nature=None, shiny=False, ivs=None, moves=Non
         'language': 1, 'flags': 2,
     }
     return encode(d)
+
+
+# ---------------------------------------------------------------- 手持ちの 100 バイト
+NATURES = ('がんばりや', 'さみしがり', 'ゆうかん', 'いじっぱり', 'やんちゃ',
+           'ずぶとい', 'すなお', 'のんき', 'わんぱく', 'のうてんき',
+           'おくびょう', 'せっかち', 'まじめ', 'ようき', 'むじゃき',
+           'ひかえめ', 'おっとり', 'れいせい', 'てれや', 'うっかりや',
+           'おだやか', 'おとなしい', 'なまいき', 'しんちょう', 'きまぐれ')
+# 性格の補正: (上がる, 下がる) は 攻撃1 防御2 素早さ3 特攻4 特防5
+_UP = lambda n: 1 + n // 5
+_DOWN = lambda n: 1 + n % 5
+
+
+def stat_values(base_stats, level, ivs, evs, pid):
+    """第 3 世代の実数値。base_stats は [HP, 攻撃, 防御, 素早さ, 特攻, 特防]。"""
+    n = pid % 25
+    up, down = _UP(n), _DOWN(n)
+    out = []
+    for i in range(6):
+        b, iv, ev = base_stats[i], ivs[i], evs[i]
+        if i == 0:
+            v = (2 * b + iv + ev // 4) * level // 100 + level + 10
+        else:
+            v = (2 * b + iv + ev // 4) * level // 100 + 5
+            if up != down:
+                if i == up:
+                    v = v * 110 // 100
+                elif i == down:
+                    v = v * 90 // 100
+        out.append(v)
+    return out
+
+
+def party(mon80, base_stats, level, hp=None, status=0):
+    """80 バイトの 1 匹を、手持ちの 100 バイトにする（残り 20 バイトの実数値も入れる）。"""
+    d = decode(mon80)
+    v = stat_values(base_stats, level, d['ivs'], d['evs'], d['pid'])
+    hp = v[0] if hp is None else hp
+    tail = struct.pack('<IBBHHHHHHH', status, level, 0, hp, v[0], v[1], v[2], v[3], v[4], v[5])
+    assert len(tail) == 20, len(tail)
+    return bytes(mon80[:SIZE_BOX]) + tail
