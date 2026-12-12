@@ -118,6 +118,8 @@ def open_v2_module(io, log=print, with_ace=True):
     to_field(io)
     if with_ace:
         ensure_resident(io, log=log)
+    # B+SELECT を押すと、SELECT のヘルプ（オーキドの ことば）が開き始めた画面のまま stage1 に切り替わる。
+    # だから「窓が出ている」は失敗の印にならない（2026-12-12、それで判定して誤って止めた）。
     io.pad.d.press('B', 'MINUS', ms=1700, release_ms=200, wait=True)
     time.sleep(0.8)
     log(f'  v2 を送る（{len(v2)} バイト）…')
