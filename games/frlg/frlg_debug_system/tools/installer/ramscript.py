@@ -72,17 +72,38 @@ def talk(sb1, text=None, asm=None, kind=MSGBOX_DEFAULT):
     """
     import gametext
     asms = [] if asm is None else ([asm] if isinstance(asm, int) else list(asm))
-    n = (8 if text is not None else 0) + 5 * len(asms) + 1
+    # 数なら callasm の相手、bytes ならそのままの命令として並べる
+    parts = [callasm(x) if isinstance(x, int) else bytes(x) for x in asms]
+    n = (8 if text is not None else 0) + sum(len(x) for x in parts) + 1
     out = b''
     if text is not None:
         out += msgbox(sb1 + OFF_SCRIPT + n, kind)
-    for one in asms:
-        out += callasm(one)
+    for one in parts:
+        out += one
     out += END
     assert len(out) == n, (len(out), n)
     if text is not None:
         out += gametext.encode(text)
     return out
+
+
+GIVEMON, GIVEEGG = 0x79, 0x7A
+SPECIAL_VAR_RESULT = 0x02037000      # givemon の結果（0 手持ち / 1 ボックス / 2 入らない）
+PARTY = 0x020241E0                   # gPlayerParty（1 匹 100 バイト × 6）。いま遊んでいる手持ち
+PARTY_COUNT = 0x02023F85             # gPlayerPartyCount（u8）
+SB1_PARTY_COUNT = 0x34               # SaveBlock1 の控え。レポートを書いたときにしか更新されない
+
+
+def givemon(species, level, item=0):
+    """ゲーム本来の givemon 命令（15 バイト）。
+
+    引数は 種族 u16・レベル u8・道具 u16・予備 u32・予備 u32・予備 u8（ROM 0x0806EF7C で確認）。
+    中で ScriptGiveMon（0x080A4C10）を呼ぶので、手持ちが空いていれば手持ちへ、満杯なら
+    「いま開いているボックス」へ入り、**図鑑の「見た」「捕まえた」も自動で立つ**。
+    そのかわり性格値はゲームが決めるので、色違いや性格は選べない。
+    結果は gSpecialVar_Result（0x02037000）に u16 で入る（0 手持ち / 1 ボックス / 2 入らない）。
+    """
+    return struct.pack('<BHBHIIB', GIVEMON, species, level, item, 0, 0, 0)
 
 
 def callasm(addr):
