@@ -2,6 +2,7 @@
 
   python frlg_debug_system/tools/device/restart_game.py          # 全部やる
   python frlg_debug_system/tools/device/restart_game.py shot     # いまの画面だけ撮る
+  python frlg_debug_system/tools/device/restart_game.py from_home  # ホーム（ソフトは終わっている）から
 
 「さいしょから はじめる」は絶対に選ばない: タイトルのメニューでは必ず画面を保存し、
 一番上（つづきから はじめる）が選ばれている状態で A を 1 回だけ押す。
@@ -44,9 +45,11 @@ def main():
     io = box_ace.Io(note='ゲームを立ち上げ直す')
     d = io.pad.d
     try:
-        d.press('HOME', ms=100, wait=True); time.sleep(2.2); save(io, 's1_home')
-        d.press('X', ms=100, wait=True); time.sleep(1.6)
-        d.press('A', ms=100, wait=True); time.sleep(4.0); save(io, 's2_closed')
+        if not (len(sys.argv) > 1 and sys.argv[1] == 'from_home'):
+            # from_home: ソフトがエラーで終わり、OK を押してホームにいるとき（ファイアレッドが選ばれている）
+            d.press('HOME', ms=100, wait=True); time.sleep(2.2); save(io, 's1_home')
+            d.press('X', ms=100, wait=True); time.sleep(1.6)
+            d.press('A', ms=100, wait=True); time.sleep(4.0); save(io, 's2_closed')
         d.press('A', ms=100, wait=True); time.sleep(3.0)          # ソフトを起動
         d.press('A', ms=100, wait=True); time.sleep(14.0)         # ユーザー cola → 起動
         save(io, 's3_boot')

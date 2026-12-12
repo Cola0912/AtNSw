@@ -2763,6 +2763,26 @@ class Runner:
         finally:
             self.pos, self.temp_hidden, self.facing = keep[0], keep[1], keep[2]
 
+    def _outdoor_for_fly(self, goal, gs, allow_coord=()):
+        """建物の中で歩く経路が無いとき（2026-12-13 シオンのポケモンセンターから 15ばんどうろ へ、いあいぎり の木で経路なし）、
+        歩いて行ける とぶ の着地点（外）まで出る。そこで goto の続きが そらをとぶ を考える。出たら True"""
+        from navigation import fly
+        if not self.fly_ok or self.surfing or self.pos is None:
+            return False
+        if fly.FLY_BADGE not in getattr(gs, "flags", set()) or not self.knows("MOVE_FLY"):
+            return False
+        if fly.can_fly_from(self.w.maps[self.pos[0]].header):
+            return False
+        best = None
+        for sec, land in fly.destinations(getattr(gs, "flags", set())):
+            r = self.plan(land, gs)
+            if r.get("found") and (best is None or r["cost"] < best[0]):
+                best = (r["cost"], sec, land)
+        if best is None:
+            return False
+        self.log(f"  建物の中から歩く経路が無い。外の {best[1]} まで出てから そらをとぶ を考える")
+        return self.goto(best[2], gs)
+
     def maybe_fly(self, goal, gs, allow_coord=()):
         """歩くより とぶ ほうが速ければ、いちばん速くなる町へとぶ。とんだら True"""
         from navigation import fly
@@ -2930,6 +2950,8 @@ class Runner:
                     self.fly_ok = False
             self._auto_flash()
             r = self.plan(goal, gs, allow_coord)
+            if not r.get("found") and not flew and not stop_on_ui and self._outdoor_for_fly(goal, gs, allow_coord):
+                continue
             if not r.get("found"):
                 raise Stop(f"経路なし {self.pos} → {goal}: {r.get('reason')} {r.get('blocking_npc_candidates', '')}")
             moves = [s for s in r["steps"] if s["dir"]]
@@ -3360,6 +3382,10 @@ class Runner:
     def heal_on_the_way(self, gs):
         """移動の途中（戦闘のあと）の回復。回復できる所へ行けなくても、HP が 3 割以上あれば進む
         （ロケット団アジトの奥はエレベーターでしか出入りできない。2026-12-08 B1F で止まった）"""
+        if self.pos and self.pos[0].startswith("MAP_SAFARI_ZONE"):
+            # サファリゾーンの野生戦はボールを投げるだけで、手持ちは戦わない（2026-12-13 EAST で回復の所が無く止まった）
+            self.log("  サファリゾーンの中なので回復しないで進む")
+            return
         try:
             self.heal(gs)
         except Stop as e:

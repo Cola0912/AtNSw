@@ -57,14 +57,25 @@ def tm_rows(gba):
     for yc in ROW_Y[:5]:
         t, s = menus.read_dark_line(gba, TM_X[0], TM_X[1], yc)
         t = _n(t)
-        out.append((t.lstrip("▶"), t.startswith("▶")) if s >= 0.75 else ("", False))
+        hm_badge = gba[yc - 6:yc + 6, 92:104].astype(int).mean() < 110     # 濃い「ひでん」の札（明るさ 82 前後。字の行は 150 以上）
+        if s >= 0.75 and not hm_badge:
+            out.append((t.lstrip("▶"), t.startswith("▶")))
+            continue
+        # ひでんマシンの行は字の前に濃い「ひでん」の札があって読めない（2026-12-13 ケースの上に ひでん が並んでいた）。
+        # 札の右（x=106〜）から読み、▶ は札の左（x=80〜84）の濃い画素で見る
+        t2, s2 = menus.read_dark_line(gba, 106, TM_X[1], yc)
+        if s2 >= 0.8 and hm_badge:
+            arrow = (gba[yc - 6:yc + 4, 80:85].astype(int).sum(axis=2) < 300).sum() >= 6
+            out.append(("HM" + _n(t2), bool(arrow)))
+        else:
+            out.append(("", False))
     return out
 
 
 def tm_case_open(gba):
     rows = tm_rows(gba)
     return any(r[0] for r in rows) and (any(r[1] for r in rows) or any("しまう" in r[0] for r in rows)) \
-        and any(("×" in r[0] or "メ" in r[0] or "しまう" in r[0]) for r in rows)
+        and any(("×" in r[0] or "メ" in r[0] or "しまう" in r[0] or r[0].startswith("HM")) for r in rows)
 
 
 def case_menu(gba):
@@ -103,8 +114,8 @@ class TeachTool(BagTool):
     def list_tms(self):
         """わざマシンケースの中身 [字]（上から）。いちばん下の しまう まで送って読む"""
         seen = []
-        for _ in range(12):
-            self.press("UP", settle=0.15)
+        for _ in range(45):       # 前に選んだ所を覚えている。わざマシンが増えて 12 回では上まで戻らない（2026-12-13）
+            self.press("UP", settle=0.12)
         for _ in range(70):
             rows = tm_rows(self.crisp())
             cur = next((r[0] for r in rows if r[1]), None)
@@ -120,8 +131,8 @@ class TeachTool(BagTool):
         jp = jp_of_move(move)
         if not jp:
             raise Stop(f"{move} の日本語名が分からない")
-        for _ in range(12):
-            self.press("UP", settle=0.15)
+        for _ in range(45):       # 前に選んだ所を覚えている。わざマシンが増えて 12 回では上まで戻らない（2026-12-13）
+            self.press("UP", settle=0.12)
         for _ in range(70):
             rows = tm_rows(self.crisp())
             cur = next((r[0] for r in rows if r[1]), None)
@@ -170,15 +181,19 @@ class TeachTool(BagTool):
                 asked = True
                 time.sleep(0.6)
                 self.press("A", settle=2.0)
+                # はい のあと「どの わざを わすれさせたい?」が出て、A を押してから技の画面になる
+                # （2026-12-13 実機。ここで押した DOWN が抜け、1 番目の技を忘れた）
+                if "わすれさせたい" in (msg_text(self.crisp()) or ""):
+                    self.press("A", settle=2.5)
                 for _ in range(forget_idx):
-                    self.press("DOWN", settle=0.3)
+                    self.press("DOWN", settle=0.5)
                 time.sleep(0.4)
                 self.press("A", settle=1.5)
                 continue
             if t and "あきらめ" in t:
                 raise Stop(f"「あきらめますか?」が出た（忘れる技を選べなかった）: {t}")
             t_ = (t or "").replace(" ", "")
-            if re.search(r"おぼえた[!！]?$", t_) and "おぼえたい" not in t_ and (jp in t_ or jp[-3:] + "を" in t_):
+            if re.search(r"おぼえた[!！]?$", t_) and "おぼえたい" not in t_ and (jp in t_ or jp[-3:] + "を" in t_ or jp[-2:] + "をおぼえた" in t_):
                 # 文の頭が欠けて読めることがある（2026-12-09 実機:「いぎりを おぼえた!」）。技の名前の終わりの 3 字でも認める
                 learned = True
             self.press("A", settle=0.9)

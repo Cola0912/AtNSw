@@ -21,6 +21,7 @@ sys.path[:0] = [str(SYS / 'tools' / 'installer'), str(GAME / 'scripts'), str(GAM
 SB1PTR = 0x03004238
 PARTY_COUNT, PARTY = 0x34, 0x38
 PARTY_JSON = GAME / 'data' / 'story_replay' / 'party.json'
+KEYS = ('HP', 'Attack', 'Defense', 'Speed', 'SpAttack', 'SpDefense')   # battle/calc.py の並び（ゲームの並びと同じ）
 
 
 def item_names():
@@ -52,7 +53,8 @@ def decode_party(raw600, count):
                         moves=[mv_names[m] for m in d['moves'] if m], pp=[p for m, p in zip(d['moves'], d['pp']) if m],
                         hp_seen=dict(cur=hp, max=maxhp, level=level, t=time.strftime('%Y-%m-%d %H:%M:%S')),
                         hp_frac_seen=(hp / maxhp if maxhp else 0), item=items.get(d['held_item']) if d['held_item'] else None,
-                        nature=P.NATURES[d['pid'] % 25], ivs=d['ivs'], evs=d['evs'], stats=[maxhp] + stats,
+                        nature=P.NATURES[d['pid'] % 25], ivs=dict(zip(KEYS, d['ivs'])), evs=dict(zip(KEYS, d['evs'])),
+                        stats_ram=[maxhp] + stats,
                         shiny=P.is_shiny(d['pid'], d['tid'], d['sid']), gender=gender, status=int.from_bytes(r[80:84], 'little'),
                         ram_synced_at=time.strftime('%Y-%m-%dT%H:%M:%S')))
     return out
