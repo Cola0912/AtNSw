@@ -155,8 +155,11 @@ def find_pid(nature, tid, sid, shiny=False, ability=None, start=0, limit=1 << 22
 
 def make(species, level, tid, sid, nature=None, shiny=False, ivs=None, moves=None, pp=None,
          ot_name=None, nickname=None, curve='MEDIUM_FAST', ability=None, friendship=70,
-         met_location=0, origins=None, held_item=0, pid=None, evs=None):
+         met_location=0, origins=None, held_item=0, pid=None, evs=None, fateful=False):
     """配布用の 1 匹を組み立てて 80 バイトで返す。
+
+    fateful=True で リボンの語の最上位（modernFatefulEncounter）を立てる。ミュウとデオキシスは
+    これが無いと戦闘で言うことを聞かない（pokefirered の IsBattlerModernFatefulEncounter）。
 
     origins を省くと「Lv.<level>・ファイアレッド・モンスターボール」になる。
     """
@@ -173,6 +176,7 @@ def make(species, level, tid, sid, nature=None, shiny=False, ivs=None, moves=Non
         'nickname': nickname if nickname is not None else bytes(10),
         'ot_name': ot_name if ot_name is not None else bytes(7),
         'language': 1, 'flags': 2,
+        'ribbons': (1 << 31) if fateful else 0,
     }
     return encode(d)
 
