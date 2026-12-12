@@ -1,0 +1,339 @@
+"""カントー 151 匹の色違いを「正規に手に入れた体」で組み立てる（手元の計算だけ。実機には触らない）。
+
+  python frlg_debug_system/tools/installer/shiny_dex.py            # 一覧を出す
+  python frlg_debug_system/tools/installer/shiny_dex.py --json out.json
+
+決まり（2026-12-12 ユーザー「正規で手に入る個体と同じ。出会った場所・レベル・親名の辻褄を合わせる。
+進化でしか手に入らないものは育てて進化させた体で」）:
+
+1. ファイアレッドの野生にいる → そこで捕まえた体。出会った場所はそのマップの区画、出会ったレベルは
+   そのマップで出る最低レベル（いちばん早く出会える所＝最低レベルがいちばん低い所を選ぶ）。モンスターボール。
+2. 野生にいないが、進化前が野生にいる → 進化前を捕まえて育て、進化させた体。
+   レベルは進化に要るレベル（石・通信交換で進化するものは捕まえたときのレベル以上でよいので、そのまま）。
+3. スロットの景品（タマムシ、ファイアレッドの値）は何匹でも買えるので 1 と同じ扱い。
+4. 伝説（フリーザー・サンダー・ファイヤー・ミュウツー）は 1 匹しかいない固定シンボルを捕まえた体。ハイパーボール。
+5. それ以外（御三家・イーブイ一族・ラプラス・カビゴン・化石・エビワラー/サワムラー・交換でしか来ない
+   カモネギ/ベロリンガ/バリヤード/ルージュラ・リーフグリーン限定）は、親を預けて
+   **ナナシマの 4 の島の育て屋で生まれたタマゴからかえした体**。かえったレベル 5、出会ったレベル 0、
+   出会った場所は 4 の島、なつき度 120（pokefirered daycare.c の CreatedHatchedMon / AddHatchedMonToParty）。
+   ベイビー（ピチュー・ピィ・ププリン・バルキー・ムチュール・エレキッド・ブビィ）がいる種は、その子から進化させる。
+   一度しかもらえない物（御三家・イーブイ・ラプラス・化石・格闘家の 1 匹）をボックスに使うと、本編で受け取る分と
+   数が合わなくなるので使わない（タマゴで代える）。
+6. ミュウは正規の入手手段が配布しかなく、第 3 世代の配布ミュウは色違いになれない。ここだけは辻褄が合わない
+   （運命的な出会いの印を立て、出会った場所は「うんめいてきな であい」0xFF、Lv10）。
+
+親はすべて主人公（名前と ID はセーブから写す）、ファイアレッドで出会った体（origins の game = 4）。
+PID と個体値は野生の作り方（Method 1: 乱数 4 回で PID 下・上、個体値 2 語）で、色違いになる種を探す。
+技はその種の覚える技のうち、いまのレベル以下で最後の 4 つ（野生や進化で自然に残る並び）。
+"""
+import argparse
+import json
+import re
+import sqlite3
+import struct
+import sys
+from functools import lru_cache
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+GAME = HERE.parents[2]
+PFR = GAME / 'sources' / 'pokefirered'
+sys.path[:0] = [str(HERE), str(GAME / 'scripts'), str(GAME / 'src')]
+import pokemon as P  # noqa: E402
+import species as SP  # noqa: E402
+
+FR, LG = 4, 5
+POKE_BALL, ULTRA_BALL = 4, 2
+HATCH_SEC = 'MAPSEC_FOUR_ISLAND'
+FATEFUL_LOC = 0xFF
+BABY = {'SPECIES_PIKACHU': 'SPECIES_PICHU', 'SPECIES_CLEFAIRY': 'SPECIES_CLEFFA',
+        'SPECIES_JIGGLYPUFF': 'SPECIES_IGGLYBUFF', 'SPECIES_HITMONLEE': 'SPECIES_TYROGUE',
+        'SPECIES_HITMONCHAN': 'SPECIES_TYROGUE', 'SPECIES_JYNX': 'SPECIES_SMOOCHUM',
+        'SPECIES_ELECTABUZZ': 'SPECIES_ELEKID', 'SPECIES_MAGMAR': 'SPECIES_MAGBY'}
+LEGEND = {'SPECIES_ARTICUNO': ('MAP_SEAFOAM_ISLANDS_B4F', 50), 'SPECIES_ZAPDOS': ('MAP_POWER_PLANT', 50),
+          'SPECIES_MOLTRES': ('MAP_MT_EMBER_SUMMIT', 50), 'SPECIES_MEWTWO': ('MAP_CERULEAN_CAVE_B1F', 70)}
+PRIZE_FR = {'SPECIES_ABRA': 9, 'SPECIES_CLEFAIRY': 8, 'SPECIES_DRATINI': 18,
+            'SPECIES_SCYTHER': 25, 'SPECIES_PORYGON': 26}          # タマムシのスロットの景品（ファイアレッド）
+NO_WILD_METHODS = ()            # 釣り・いわくだきも正規の出会い方なので除かない
+
+
+# ---------------------------------------------------------------- pokefirered から読む
+@lru_cache(None)
+def species_ids():
+    txt = (PFR / 'include/constants/species.h').read_text(encoding='utf-8')
+    return {k: int(v) for k, v in re.findall(r'#define (SPECIES_\w+)\s+(\d+)\b', txt)}
+
+
+@lru_cache(None)
+def move_ids():
+    txt = (PFR / 'include/constants/moves.h').read_text(encoding='utf-8')
+    return {k: int(v) for k, v in re.findall(r'#define (MOVE_\w+)\s+(\d+)\b', txt)}
+
+
+@lru_cache(None)
+def move_pp():
+    txt = (PFR / 'src/data/battle_moves.h').read_text(encoding='utf-8')
+    return {m: int(pp) for m, pp in re.findall(r'\[(MOVE_\w+)\]\s*=\s*\{[^}]*?\.pp\s*=\s*(\d+)', txt, re.S)}
+
+
+@lru_cache(None)
+def evolutions():
+    """{進化前: [(方法, 値, 進化後), ...]}  分岐進化は行をまたぐので、行ごとに読む"""
+    out, cur = {}, None
+    for line in (PFR / 'src/data/pokemon/evolution.h').read_text(encoding='utf-8').splitlines():
+        m = re.match(r'\s*\[(SPECIES_\w+)\]\s*=', line)
+        if m:
+            cur = m.group(1)
+        if cur:
+            for e in re.findall(r'\{(EVO_\w+),\s*(\w+),\s*(SPECIES_\w+)\}', line):
+                out.setdefault(cur, []).append(e)
+        if line.rstrip().endswith('}},'):
+            cur = None
+    return out
+
+
+@lru_cache(None)
+def pre_evo():
+    out = {}
+    for src, lst in evolutions().items():
+        for m, v, d in lst:
+            out.setdefault(d, (src, m, v))
+    return out
+
+
+@lru_cache(None)
+def learnsets():
+    txt = (PFR / 'src/data/pokemon/level_up_learnsets.h').read_text(encoding='utf-8')
+    sets = {}
+    for name, body in re.findall(r'static const u16 (s\w+LevelUpLearnset)\[\]\s*=\s*\{(.*?)\};', txt, re.S):
+        sets[name] = [(int(l), m) for l, m in re.findall(r'LEVEL_UP_MOVE\(\s*(\d+),\s*(MOVE_\w+)\)', body)]
+    ptr = (PFR / 'src/data/pokemon/level_up_learnset_pointers.h').read_text(encoding='utf-8')
+    return {s: sets[n] for s, n in re.findall(r'\[(SPECIES_\w+)\]\s*=\s*(s\w+LevelUpLearnset)', ptr)}
+
+
+@lru_cache(None)
+def mapsec_ids():
+    d = json.loads((PFR / 'src/data/region_map/region_map_sections.json').read_text(encoding='utf-8'))
+    return {x['id']: i for i, x in enumerate(d['map_sections'])}
+
+
+@lru_cache(None)
+def wild_fr():
+    """{種族: (マップ, 出会い方, 最低レベル, 区画)}  いちばん低いレベルで出会える所"""
+    from common.paths import DB_PATH
+    con = sqlite3.connect(DB_PATH)
+    best = {}
+    q = ("select w.map_id, w.method, w.species, w.min_level, m.region_map_section "
+         "from wild_encounters w join maps m using(map_id) where w.version='FIRERED'")
+    order = {'land': 0, 'water': 1, 'rock_smash': 2, 'fishing': 3}
+    sevii = mapsec_ids()['MAPSEC_ONE_ISLAND']
+    for mp, meth, s, lo, sec in con.execute(q):
+        key = (mapsec_ids()[sec] >= sevii, lo, order.get(meth, 9), mp)   # 本編のカントーで会える所を先に
+        if s not in best or key < best[s][0]:
+            best[s] = (key, (mp, meth, lo, sec))
+    return {s: v[1] for s, v in best.items()}
+
+
+@lru_cache(None)
+def map_sec(map_id):
+    from common.paths import DB_PATH
+    con = sqlite3.connect(DB_PATH)
+    return con.execute('select region_map_section from maps where map_id=?', (map_id,)).fetchone()[0]
+
+
+# ---------------------------------------------------------------- 乱数（Method 1）
+def _lcg(s):
+    return (s * 0x41C64E6D + 0x6073) & 0xFFFFFFFF
+
+
+def method1_shiny(tid, sid, seed, accept=lambda pid, ivs: True):
+    """seed から順に、色違いになる PID と個体値を探す。返り値 (pid, ivs[HP,Atk,Def,Spe,SpA,SpD], 次の seed)"""
+    s = seed
+    for _ in range(1 << 24):
+        s1 = _lcg(s); s2 = _lcg(s1); s3 = _lcg(s2); s4 = _lcg(s3)
+        pid = (s2 >> 16) << 16 | (s1 >> 16)
+        if P.is_shiny(pid, tid, sid):
+            a, b = s3 >> 16, s4 >> 16
+            ivs = [a & 31, (a >> 5) & 31, (a >> 10) & 31, b & 31, (b >> 5) & 31, (b >> 10) & 31]
+            if accept(pid, ivs):
+                return pid, ivs, s4
+        s = s1
+    raise RuntimeError('色違いが見つからない')
+
+
+# ---------------------------------------------------------------- 組み立て
+SPECIES_NAMES = 0x081FD5C0        # 実機 ROM の種族名（日本語 5 文字＋終わり、6 バイトずつ）。フシギダネを探して確かめた
+
+
+def name_bytes(sid_name):
+    rom = (GAME / 'data' / 'research' / 'rom' / 'switch_jp_fr.gba').read_bytes()
+    off = (SPECIES_NAMES & 0x1FFFFFF) + 6 * species_ids()[sid_name]
+    return rom[off:off + 6].split(bytes([0xFF]))[0]
+
+
+def jp_name(sid_name):
+    import gametext as T
+    inv = {v: k for k, v in T.inv().items()}
+    return ''.join(inv.get(b, '?') for b in name_bytes(sid_name))
+
+
+def _ids(mv):
+    return [move_ids()[m] for m in mv] + [0] * (4 - len(mv)), [move_pp()[m] for m in mv] + [0] * (4 - len(mv))
+
+
+def wild_moves(species, level):
+    """野生・タマゴ: 覚える技のうち level 以下で最後の 4 つ"""
+    got = []
+    for lv, m in learnsets()[species]:
+        if lv <= level and m not in got:
+            got.append(m)
+    return got[-4:]
+
+
+def grow_moves(start, met_level, chain, level):
+    """start を met_level で手に入れ、1 ずつ育てて chain どおりに進化させたときの技（覚える技は全部覚え、
+    4 つを超えたらいちばん古いのを忘れる）。レベルで進化するものはその Lv で進化し、進化先のその Lv の技も覚える。
+    石・通信交換・なつき度で進化するものは、最後の Lv に着いてから進化させる（進化しても技は増えない）"""
+    mv = wild_moves(start, met_level)
+    sp, todo = start, list(chain)
+
+    def learn(species, lv):
+        for l, m in learnsets()[species]:
+            if l == lv and m not in mv:
+                mv.append(m)
+                if len(mv) > 4:
+                    mv.pop(0)
+    for lv in range(met_level + 1, level + 1):
+        learn(sp, lv)
+        while todo and todo[0][0].startswith('EVO_LEVEL') and int(todo[0][1]) <= lv:
+            sp = todo.pop(0)[2]
+            learn(sp, lv)
+    for _m, _v, d in todo:
+        sp = d
+    return mv
+
+
+def chain_to(target, start):
+    """start から target までの進化（[(方法, 値, 進化後), ...]）。届かなければ None"""
+    if start == target:
+        return []
+    for m, v, d in evolutions().get(start, []):
+        rest = chain_to(target, d)
+        if rest is not None:
+            return [(m, v, d)] + rest
+    return None
+
+
+def family_base(s):
+    while s in pre_evo():
+        s = pre_evo()[s][0]
+    return s
+
+
+def plan_one(target):
+    """どう手に入れた体にするか: dict(how, met_species, met_map/sec, met_level, ball, level, chain)"""
+    if target == 'SPECIES_MEW':
+        return dict(how='配布（色違いは本来ありえない）', met_species=target, sec=None, met_level=10,
+                    ball=POKE_BALL, level=10, chain=[], fateful=True)
+    if target in LEGEND:
+        mp, lv = LEGEND[target]
+        return dict(how='固定シンボル', met_species=target, sec=map_sec(mp), map=mp, met_level=lv,
+                    ball=ULTRA_BALL, level=lv, chain=[])
+    # 自分か進化前が野生（または景品）にいるか、近い順に探す
+    cur, back = target, []
+    while True:
+        if cur in wild_fr():
+            mp, meth, lo, sec = wild_fr()[cur]
+            src = dict(how=f'野生（{meth}）', met_species=cur, sec=sec, map=mp, met_level=lo, ball=POKE_BALL)
+            break
+        if cur in PRIZE_FR:
+            src = dict(how='スロットの景品', met_species=cur, sec='MAPSEC_CELADON_CITY', map='MAP_CELADON_CITY_GAME_CORNER_PRIZE_ROOM',
+                       met_level=PRIZE_FR[cur], ball=POKE_BALL)
+            break
+        if cur not in pre_evo():
+            src = None
+            break
+        cur = pre_evo()[cur][0]
+    if src is None or target in BABY and BABY[target] and src['met_species'] == target and False:
+        pass
+    if src is None:
+        egg = BABY.get(target, family_base(target))
+        src = dict(how='タマゴ（4の島の育て屋）', met_species=egg, sec=HATCH_SEC, map=None, met_level=0,
+                   ball=POKE_BALL, hatched=True)
+    start = src['met_species']
+    chain = chain_to(target, start) or []
+    level = 5 if src.get('hatched') else src['met_level']
+    for m, v, d in chain:
+        if m.startswith('EVO_LEVEL'):
+            level = max(level, int(v))
+        elif m.startswith('EVO_FRIENDSHIP'):
+            level = max(level, level + 1)       # なつき度で進化するときもレベルが 1 上がる
+    src.update(level=level, chain=chain)
+    return src
+
+
+def build(target, tid, sid, ot_name, seed):
+    import gametext as T
+    pl = plan_one(target)
+    sp = species_ids()[target]
+    base = SP.base(sp)
+    accept = lambda pid, ivs: True       # noqa: E731
+    if target in ('SPECIES_HITMONLEE', 'SPECIES_HITMONCHAN'):
+        # バルキー Lv20 で こうげき と ぼうぎょ を比べて決まる（EVO_LEVEL_ATK_GT_DEF / LT_DEF）
+        tb = SP.base(species_ids()['SPECIES_TYROGUE'])['stats']
+        want = 1 if target == 'SPECIES_HITMONLEE' else -1
+
+        def accept(pid, ivs):  # noqa: F811
+            st = P.stat_values(tb, 20, ivs, [0] * 6, pid)
+            return (st[1] > st[2]) - (st[1] < st[2]) == want
+    pid, ivs, seed = method1_shiny(tid, sid, seed, accept)
+    mv_names = (wild_moves(target, pl['level']) if not pl['chain'] and not pl.get('hatched') else
+                grow_moves(pl['met_species'], 5 if pl.get('hatched') else pl['met_level'], pl['chain'], pl['level']))
+    mv, pp = _ids(mv_names)
+    friendship = 120 if pl.get('hatched') else base['friendship']
+    sec_id = FATEFUL_LOC if pl.get('fateful') else mapsec_ids()[pl['sec']]
+    origins = (pl['met_level'] & 0x7F) | (FR << 7) | (pl['ball'] << 11)
+    # 特性が 1 つしかない種は番号を立てない（pokefirered CreateBoxMon: abilities[1] があるときだけ personality & 1）
+    ability = (pid & 1) if base['abilities'][1] else 0
+    raw = P.make(sp, pl['level'], tid, sid, pid=pid, ivs=ivs, ability=ability, moves=mv, pp=pp, curve=base['curve'],
+                 friendship=friendship, ot_name=ot_name, nickname=name_bytes(target),
+                 met_location=sec_id, origins=origins, fateful=bool(pl.get('fateful')))
+    d = P.decode(raw)
+    assert d['ok'] and d['species'] == sp and P.is_shiny(d['pid'], tid, sid)
+    pl.update(species=target, species_id=sp, pid=pid, ivs=ivs, nature=P.NATURES[pid % 25],
+              moves=mv_names, friendship=friendship, met_location=sec_id)
+    return raw, pl, seed
+
+
+def build_all(tid, sid, ot_name, seed=0x20261212):
+    out = []
+    names = sorted(((v, k) for k, v in species_ids().items() if 1 <= v <= 151))
+    for _, target in names:
+        raw, pl, seed = build(target, tid, sid, ot_name, seed)
+        out.append((raw, pl))
+    return out
+
+
+def main():
+    import gametext as T
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--json')
+    a = ap.parse_args()
+    res = build_all(36768, 59891, T.encode('レッド', end=False))
+    rows = []
+    for raw, pl in res:
+        chain = ' → '.join(jp_name(d) for _, _, d in pl['chain'])
+        where = pl.get('map') or pl.get('sec') or 'うんめいてきな であい'
+        print(f"{pl['species_id']:3d} {jp_name(pl['species']):6s} Lv{pl['level']:3d}  {pl['how']}  "
+              f"{jp_name(pl['met_species'])} を {where} で Lv{pl['met_level']}"
+              + (f"  → {chain}" if chain else '') + f"  {pl['nature']}  {'/'.join(pl['moves'])}")
+        rows.append({k: v for k, v in pl.items() if k != 'chain'} | {'chain': [d for _, _, d in pl['chain']],
+                                                                     'raw': raw.hex()})
+    if a.json:
+        Path(a.json).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding='utf-8')
+    from collections import Counter
+    print(Counter(pl['how'] for _, pl in res))
+
+
+if __name__ == '__main__':
+    main()
