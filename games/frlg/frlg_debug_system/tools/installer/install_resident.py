@@ -86,10 +86,84 @@ def state_addrs():
     return sorted(out)
 
 
+
+def vblank_stub(at, species, ability, orig=ORIG_VBLANK):
+    """VBlank の入口に挟む 32 バイト（Thumb、手で組んだ）。
+
+      if *(u16*)BATTLE_MONS == species: *(u8*)(BATTLE_MONS+0x20) = ability
+      そのまま元の VBlank 処理へ（lr はさわらないので、戻りは今までどおり）
+
+    常駐コードの中の「元の VBlank 処理の番地」という 4 バイトの定数だけを
+    この at|1 に差し替えて使う。常駐のコードの並びは 1 バイトも動かないので、
+    v2 が常駐の踏み台から呼ばれている最中でも安全に入れ替えられる。
+    at は 4 の倍数であること。
+    """
+    import struct
+    if at % 4:
+        raise ValueError('4 の倍数の番地に置くこと')
+    if not 0 <= ability <= 255:
+        raise ValueError('特性は 0〜255')
+    code = struct.pack('<10H',
+                       0x4804,   # ldr r0, [pc, #16]   = BATTLE_MONS
+                       0x8801,   # ldrh r1, [r0]
+                       0x4A04,   # ldr r2, [pc, #16]   = species
+                       0x4291,   # cmp r1, r2
+                       0xD102,   # bne +2（一致しなければ飛ばす）
+                       0x3020,   # adds r0, #0x20
+                       0x2100 | ability,   # movs r1, #ability
+                       0x7001,   # strb r1, [r0]
+                       0x4B02,   # ldr r3, [pc, #8]    = 元の VBlank 処理
+                       0x4718)   # bx r3
+    return code + struct.pack('<3I', BATTLE_MONS, species, orig)
+
+
+def on_trampoline(h):
+    """いまの v2 が常駐の踏み台（B+SELECT）から呼ばれているか。
+    この状態で常駐を書き換えると、v2 を閉じたときの戻り先が変わって固まる。"""
+    return any(int.from_bytes(h.dump(sa, 4), 'little') == 1 for sa in state_addrs())
+
+
+def put(h, code, log=print):
+    """常駐コードを安全に入れ替える（切る → 書く → 突き合わせ → つなぐ）。
+
+    動いているコードをそのまま書き換えると落ちるので、必ず割り込みの表を元に戻してから書く。
+    """
+    import hexpad2_io
+    cur = bytes(h.dump(VBLANK_SLOT, 4))
+    for sa in state_addrs():
+        if int.from_bytes(h.dump(sa, 4), 'little') == 1:
+            raise SystemExit(f'state（{sa:08X}）が 1。常駐の踏み台から v2 を呼んでいるので書き換えない')
+    if int.from_bytes(cur, 'little') != ORIG_VBLANK:
+        h.write(VBLANK_SLOT, ORIG_VBLANK.to_bytes(4, 'little'), old=cur)
+        log('  いったん常駐を切った')
+    old = bytes(h.dump(BASE, len(code)))
+    if old != code:
+        i = next(k for k in range(len(code)) if old[k] != code[k])
+        j = len(code) - next(k for k in range(len(code)) if old[-1 - k] != code[-1 - k])
+        log(f'  {BASE + i:08X}〜{BASE + j - 1:08X} の {j - i} バイトを書く')
+        for _ in range(3):
+            try:
+                h.write(BASE + i, code[i:j], old=old[i:j]); break
+            except hexpad2_io.Hexpad2Error as e:
+                log(f'  やり直し: {e}'); time.sleep(1); h.read()
+                old = bytes(h.dump(BASE, len(code)))
+                if old == code: break
+                i = next(k for k in range(len(code)) if old[k] != code[k])
+                j = len(code) - next(k for k in range(len(code)) if old[-1 - k] != code[-1 - k])
+    got = h.hash(BASE, len(code))
+    if got != fnv(code):
+        raise SystemExit(f'ハッシュが合わない（実機 {got:08X} / 手元 {fnv(code):08X}）ので割り込みの表は書き換えない')
+    log(f'  ハッシュ一致 {got:08X}')
+    h.write(VBLANK_SLOT, (BASE | 1).to_bytes(4, 'little'), old=ORIG_VBLANK.to_bytes(4, 'little'))
+    log(f'  gIntrTable[4] を {BASE | 1:08X} にした')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--off', action='store_true', help='割り込みの表を元に戻す')
     ap.add_argument('--trace', action='store_true', help='種の記録つきで入れる（乱数の消費を測るとき）')
+    ap.add_argument('--ability', nargs=2, type=int, metavar=('種族', '特性'),
+                    help='戦闘中、場のポケモンがこの種族なら特性をこれにする（例: --ability 322 25）')
     a = ap.parse_args()
     log = open(GAME / 'logs/frlg_debug_system/hexpad_install.txt', 'a', encoding='utf-8')
     print(time.strftime('%F %T'), 'install_resident', '--off' if a.off else '', file=log, flush=True)
@@ -105,7 +179,7 @@ def main():
             h.write(VBLANK_SLOT, ORIG_VBLANK.to_bytes(4, 'little'), old=cur)
             print('割り込みの表を元に戻した')
             return
-        code = build(a.trace)
+        code = build(a.trace, ability=tuple(a.ability) if a.ability else None)
         for sa in state_addrs():
             if int.from_bytes(h.dump(sa, 4), 'little') == 1:
                 raise SystemExit(
