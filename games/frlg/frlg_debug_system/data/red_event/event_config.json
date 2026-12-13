@@ -8,5 +8,7 @@
   "classic_gfx": false,
   "classic_audio": false,
   "title": "モノクロ",
-  "title_from": "しゅじんこう"
+  "title_from": "しゅじんこう",
+  "battle_bgm": 299,
+  "_説明_battle_bgm": "戦闘の曲の番号。299 = MUS_VS_CHAMPION（FRLG のチャンピオン戦。初代の最後のライバル戦の編曲）"
 }

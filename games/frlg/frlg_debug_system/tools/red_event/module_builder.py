@@ -35,7 +35,7 @@ NOP, END, SPECIAL, SPECIALVAR, WAITSTATE = 0x00, 0x02, 0x25, 0x26, 0x27
 COMPARE_LOCAL_TO_VALUE, COMPARE_VAR_TO_VALUE = 0x1C, 0x21
 FACEPLAYER, WAITMESSAGE, CLOSEMESSAGE, LOCK, RELEASE, WAITBUTTONPRESS = 0x5A, 0x66, 0x68, 0x6A, 0x6C, 0x6D
 SETVADDRESS, VGOTO_IF, VMESSAGE, CALLASM = 0xB8, 0xBB, 0xBD, 0x23
-GOTO, DELAY, SETFLAG, FADEDEFAULTBGM, FADEOUTBGM = 0x05, 0x28, 0x29, 0x35, 0x37
+GOTO, DELAY, SETFLAG, FADEOUTBGM, FADEINBGM = 0x05, 0x28, 0x29, 0x37, 0x38
 APPLYMOVEMENT, WAITMOVEMENT, LOCKALL, RELEASEALL, YESNOBOX = 0x4F, 0x51, 0x69, 0x6B, 0x6E
 FADESCREENSPEED, TEXTCOLOR = 0x98, 0xC7
 FADE_FROM_WHITE, FADE_TO_WHITE = 2, 3
@@ -298,7 +298,7 @@ def build(cfg=None, dlg=None, ev=None, classic=None, local_id=None):
     s.put(CALLASM, struct.pack('<I', CALL_VIA_R2), ARM_FILL)
     entry = s.here()
     # コードは長さが決まってから置く（番地の差を --defsym で渡すため、一度仮に組んで長さを知る）
-    hdefs = {'HOOK_BASE': HOOK_BASE}
+    hdefs = {'HOOK_BASE': HOOK_BASE, 'BGM_SONG': ev.get('battle_bgm', 299)}   # 299 = MUS_VS_CHAMPION
     probe = assemble({'HDR_OFF': 0x1001, 'PARTY_OFF': 0x1002, 'PARTY_LEN': 0x1003, 'RESUME_OFF': 0x1004,
                       **hdefs})  # 小さい値は movs に縮み、同じ値は1つにまとまるので、別々の大きな値で
     code_len = (len(probe) + 3) & ~3
@@ -370,7 +370,9 @@ def build(cfg=None, dlg=None, ev=None, classic=None, local_id=None):
     flash(1)
     say('gone', dlg['after_win_gone'], v1)
     s.put(CLOSEMESSAGE)
-    s.put(FADEOUTBGM, 2, DELAY, struct.pack('<H', 150), FADEDEFAULTBGM)   # 数秒の無音 → 元の曲
+    # 数秒の無音 → 元の曲。fadeoutbgm は曲を一時停止にするだけなので、fadeinbgm で戻す
+    # （fadedefaultbgm は「マップの曲と違うときだけ流し直す」ので、同じ曲のまま止まって無音が続いた）
+    s.put(FADEOUTBGM, 2, DELAY, struct.pack('<H', 150), FADEINBGM, 2)
     s.put(RELEASE, END)
     for key in [k for k in lines if k.startswith(('lose', 'win', 'gone')) and k not in TEXT_PLACE]:
         s.label(key)

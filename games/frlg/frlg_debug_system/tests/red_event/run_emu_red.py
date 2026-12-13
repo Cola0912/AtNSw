@@ -522,6 +522,34 @@ def main():
                     fight_turn(b, a.lose)
                 if n == 3:
                     shot(b, 'red_04_battle', log)
+                    song = b.u16(0x030010C0)             # sCurrentMapMusic（PlayNewMapMusic 0x08074A30 の literal）
+                    want_song = MB.load_all()[2].get('battle_bgm', 299)
+                    say(f'戦闘の曲 {song}（{want_song} のはず）')
+                    if song != want_song:
+                        errs.append('戦闘の曲が差し替わっていない')
+                    if not a.no_flash:                   # 敵の HP の枠・バーが灰色のパレットを使っているか
+                        sp = bytes(b.read(SPRITES, 0x44 * 64))
+                        found = []
+                        for i in range(64):
+                            e = sp[i * 0x44:(i + 1) * 0x44]
+                            if not e[0x3E] & 1:
+                                continue
+                            tmpl = struct.unpack_from('<I', e, 0x14)[0]
+                            if tmpl in (0x08216624, 0x0821668C):
+                                pn = struct.unpack_from('<H', e, 4)[0] >> 12
+                                cols = struct.unpack('<16H', bytes(b.read(0x02037528 + 0x200 + pn * 32, 32)))
+                                gray = all((c & 31) == ((c >> 5) & 31) == ((c >> 10) & 31) for c in cols)
+                                found.append((hex(tmpl), pn, gray))
+                        say(f'敵の枠・バーのスプライト（型, パレット, 灰色）: {found}')
+                        if not found or not all(g for _, _, g in found):
+                            errs.append('敵の HP の枠・バーが灰色になっていない')
+                        if any(pn < 4 for _, pn, _ in found):
+                            errs.append('灰色の枠がポケモン用に予約されたパレット（0〜3）を使っている')
+                        mine_pal = struct.unpack('<16H', bytes(b.read(0x02037528 + 0x200, 32)))   # 自分のポケモン（OBJ 0 番）
+                        n_col = sum(not ((c & 31) == ((c >> 5) & 31) == ((c >> 10) & 31)) for c in mine_pal[1:])
+                        say(f'自分のポケモンのパレット（OBJ 0 番）の色のある色: {n_col} / 15')
+                        if n_col < 3:
+                            errs.append('自分のポケモンのパレットまで灰色になった')
                 if n in (6, 9):
                     shot(b, f'red_04_battle_{n}', log)
                 if n == 7 and os.environ.get('RED_QUAKE_SHOTS'):   # じしんの揺れの最中を細かく撮る（調べもの用）
@@ -593,6 +621,13 @@ def main():
             if here(b) == p0:
                 errs.append('戦闘のあと動けない（台本が終わっていない）')
             shot(b, 'red_06_end', log)
+            # 曲が鳴っているか（gMPlayTable[0].info = BGM の MusicPlayerInfo。+4 status: 下位 16 ビット = 鳴っている
+            # トラック、最上位 = 一時停止）。台本の最後の無音のあと、元の曲に戻っているはず
+            bgm = b.u32(0x084617C8)
+            st = b.u32(bgm + 4)
+            say(f'台本のあとの曲: 番号 {b.u16(0x030010C0)}、status {st:08X}（一時停止でなく、鳴っているトラックがあるはず）')
+            if st & 0x80000000 or not st & 0xFFFF:
+                errs.append('台本のあと曲が鳴っていない')
             if a.field and not a.lose:               # 勝ったあと: レッドが消え、ファミコンの台本が差し替わる
                 f = {**MB.FIELD_DEFAULT, **MB.load_all()[2].get('field', {})}
                 red, raw = find_obj(b, f['local_id'])

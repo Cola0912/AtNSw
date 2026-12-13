@@ -28,6 +28,7 @@
     .equ INTR_VBLANK,     0x03002740   @ gIntrTable の VBlank の口
     .equ READ_FLASH,      0x081C6071   @ ReadFlash(区画, 位置, 写し先, 長さ)
     .equ MAGIC,           0x01444552   @ 'RED' 版 1
+    .equ PLAY_CHOSEN_BGM, 0x08046EDD   @ PlayMapChosenOrBattleBGM(曲)。e-Reader 型は 0（普通のトレーナー戦の曲）で呼ばれる
     .equ PLTT_UNFADED,    0x02037128   @ gPlttBufferUnfaded（続く 0x400 バイトが gPlttBufferFaded）
 
     .text
@@ -96,6 +97,9 @@ thumb_start:
     subs    r1, #1
     bne     3b
     ldr     r2, =START_SPECIAL
+    bl      call_r2
+    ldr     r0, =BGM_SONG               @ 曲を差し替える（同じフレームなので、元の曲は鳴らない）
+    ldr     r2, =PLAY_CHOSEN_BGM
     bl      call_r2
 
     @ 相手の手持ちを、SB2 に置いた 6 匹に差し替える（暗号・検査値つきの 100 バイトそのまま）

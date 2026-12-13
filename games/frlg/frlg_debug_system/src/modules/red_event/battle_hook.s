@@ -16,6 +16,10 @@
 @   1. title_fix: 戦闘の文章の「しゅじんこう」を「モノクロ」に置き換える（文章は callback1 で作られ、
 @      callback2 の RunTextPrinters で描かれるので、元の肩書きは画面に出ない）
 @   2. gfx_fix: 敵の絵（gMonSpritesGfxPtr->sprites[1] の 1 コマ目）を初代の絵に描き直す
+@   3. box_fix: 敵の HP の枠・HP のバー・手持ちのボールの列を灰色（4 階調）にする
+@      - 枠とバーのパレットは自分の物と共有なので、空きのパレットを 2 枚もらって灰色の写しを置き、
+@        敵の枠・バーのスプライト（型で見分ける）の paletteNum をそこへ向ける
+@      - ボールの列のパレットは敵だけの物なので、その場で灰色にする
 @      - 戦闘で最初に呼ばれたとき、区画 30・31（8192 バイト）を sprites[3] に読む（シングル戦では使われない）
 @      - 毎フレーム、sprites[1] の 1 コマ目の 32 ビット和（指紋）を取り、区画の表にあれば初代の絵に展開し直す
 @      - そのあと、敵のスプライト（gBattlerSpriteIds[1]）が sprites[1] を使っていれば、VRAM のタイルと
@@ -35,6 +39,17 @@
     .equ READ_FLASH,   0x081C6071   @ ReadFlash(区画, 位置, 写し先, 長さ)
     .equ OBJ_VRAM,     0x06010000
     .equ MAGIC,        0x01444552   @ 'RED' 版 1
+    .equ PAL_FADE,     0x020379E8   @ gPaletteFade（+7 の 7 ビット目が active）
+    .equ PAL_TAGS,     0x03000DE8   @ sSpritePaletteTags（u16 × 16。空きは 0xFFFF。IndexOfSpritePaletteTag 0x0800BEE0 の literal）
+    .equ PAL_RESERVED, 0x03003084   @ sReservedSpritePaletteCount（u8。戦闘では 0〜3 番がポケモン用に予約され、表には書かれない）
+    .equ T_HBOX_OPP,   0x08216624   @ sHealthboxOpponentSpriteTemplates[0]（敵の HP の枠。左右 2 つのスプライトが同じ型）
+    .equ T_HBAR_OPP,   0x0821668C   @ sHealthbarSpriteTemplates[1]（敵の HP のバー）
+    .equ TAG_HBOX_PAL, 55039        @ TAG_HEALTHBOX_PAL（自分の枠と共有）
+    .equ TAG_HBAR_PAL, 55044        @ TAG_HEALTHBAR_PAL（自分のバーと共有）
+    .equ TAG_SUM_BAR,  55057        @ TAG_PARTY_SUMMARY_BAR_OPPONENT_PAL（敵だけ）
+    .equ TAG_SUM_BALL, 55059        @ TAG_PARTY_SUMMARY_BALL_OPPONENT_PAL（敵だけ）
+    .equ TAG_GRAY_A,   0x5245       @ 自前: 灰色の枠
+    .equ TAG_GRAY_B,   0x5246       @ 自前: 灰色のバー
     .equ STR_MAX,      300
     .equ GIVE_UP,      1200
 
@@ -92,6 +107,7 @@ battle_cb1:
     bl      call_r0
     bl      title_fix
     bl      gfx_fix
+    bl      box_fix
     pop     {r4-r7}
     pop     {r0}
     bx      r0
@@ -262,6 +278,161 @@ gfx_fix:
     movs    r0, #0
     str     r0, [r1]
 39: pop     {r4-r7}
+    pop     {r0}
+    bx      r0
+
+@ ---------------------------------------------------------------- 敵の枠を灰色に
+box_fix:
+    push    {r4-r7, lr}
+    ldr     r0, =TAG_GRAY_A
+    bl      get_slot
+    adds    r6, r0, #0                  @ r6 = 灰色の枠の番号（無ければ 0xFF）
+    ldr     r0, =TAG_GRAY_B
+    bl      get_slot
+    adds    r7, r0, #0                  @ r7 = 灰色のバーの番号
+    @ 写し: 元の枠・バーの色を灰色にして、もらった番号へ
+    ldr     r0, =TAG_HBOX_PAL
+    bl      find_tag
+    adds    r1, r6, #0
+    bl      gray_pal
+    ldr     r0, =TAG_HBAR_PAL
+    bl      find_tag
+    adds    r1, r7, #0
+    bl      gray_pal
+    @ 敵だけの物はその場で
+    ldr     r0, =TAG_SUM_BAR
+    bl      find_tag
+    adds    r1, r0, #0
+    bl      gray_pal
+    ldr     r0, =TAG_SUM_BALL
+    bl      find_tag
+    adds    r1, r0, #0
+    bl      gray_pal
+    @ 敵の枠・バーのスプライトを灰色の番号へ向ける
+    ldr     r4, =SPRITES
+    movs    r5, #64
+50: adds    r0, r4, #0
+    adds    r0, #0x3E
+    ldrb    r0, [r0]
+    lsls    r0, r0, #31                 @ inUse
+    beq     53f
+    ldr     r0, [r4, #0x14]             @ template
+    ldr     r1, =T_HBOX_OPP
+    adds    r2, r6, #0
+    cmp     r0, r1
+    beq     51f
+    ldr     r1, =T_HBAR_OPP
+    adds    r2, r7, #0
+    cmp     r0, r1
+    bne     53f
+51: cmp     r2, #16
+    bhs     53f
+    ldrh    r0, [r4, #4]
+    lsls    r0, r0, #20
+    lsrs    r0, r0, #20
+    lsls    r2, r2, #12
+    orrs    r0, r2
+    strh    r0, [r4, #4]
+53: adds    r4, #0x44
+    subs    r5, #1
+    bne     50b
+    pop     {r4-r7}
+    pop     {r0}
+    bx      r0
+
+@ r0 = 見出し → その見出しのパレットの番号（無ければ 0xFF）
+find_tag:
+    ldr     r1, =PAL_TAGS
+    movs    r2, #0
+54: ldrh    r3, [r1]
+    cmp     r3, r0
+    beq     55f
+    adds    r1, #2
+    adds    r2, #1
+    cmp     r2, #16
+    blo     54b
+    movs    r2, #0xFF
+55: adds    r0, r2, #0
+    bx      lr
+
+@ r0 = 自前の見出し → 番号。無ければ、予約の後ろ（AllocSpritePalette と同じ）から空き（0xFFFF）をもらって見出しを書く。
+@ 空きも無ければ 0xFF
+get_slot:
+    push    {r4, lr}
+    adds    r4, r0, #0
+    bl      find_tag
+    cmp     r0, #16
+    blo     57f
+    ldr     r1, =PAL_RESERVED
+    ldrb    r2, [r1]
+    ldr     r1, =PAL_TAGS
+    ldr     r3, =0xFFFF
+52: cmp     r2, #16
+    bhs     56f
+    lsls    r0, r2, #1
+    ldrh    r0, [r1, r0]
+    cmp     r0, r3
+    beq     53f
+    adds    r2, #1
+    b       52b
+53: lsls    r0, r2, #1
+    strh    r4, [r1, r0]
+    adds    r0, r2, #0
+    b       57f
+56: movs    r0, #0xFF
+57: pop     {r4}
+    pop     {r1}
+    bx      r1
+
+@ r0 = 元の番号、r1 = 写し先の番号（OBJ の 0〜15）。どちらかが無ければ何もしない。
+@ unfaded は毎回、faded は暗転・明転の途中でないときだけ（途中はゲームが unfaded から作る）
+gray_pal:
+    push    {r4-r7, lr}
+    cmp     r0, #16
+    bhs     59f
+    cmp     r1, #16
+    bhs     59f
+    lsls    r0, r0, #5
+    lsls    r1, r1, #5
+    ldr     r2, =PLTT_UNFADED + 0x200
+    adds    r4, r2, r0                  @ r4 = 元
+    adds    r5, r2, r1                  @ r5 = 写し先（unfaded）
+    ldr     r2, =PAL_FADE
+    ldrb    r2, [r2, #7]
+    lsrs    r2, r2, #7
+    mov     r12, r2                     @ 1 = 途中
+    movs    r6, #16
+58: ldrh    r2, [r4]
+    movs    r7, #31
+    adds    r3, r2, #0
+    ands    r3, r7
+    lsrs    r0, r2, #5
+    ands    r0, r7
+    adds    r3, r3, r0
+    adds    r3, r3, r0
+    lsrs    r0, r2, #10
+    ands    r0, r7
+    adds    r3, r3, r0              @ 赤 + 2 緑 + 青
+    lsrs    r3, r3, #5              @ 段 0〜3
+    movs    r0, #10
+    muls    r0, r3, r0
+    lsrs    r3, r3, #1
+    adds    r0, r0, r3              @ 0・10・21・31
+    lsls    r3, r0, #5
+    orrs    r3, r0
+    lsls    r0, r0, #10
+    orrs    r3, r0
+    strh    r3, [r5]
+    mov     r0, r12
+    cmp     r0, #0
+    bne     56f
+    ldr     r0, =PLTT_FADED - PLTT_UNFADED
+    strh    r3, [r5, r0]
+56: adds    r4, #2
+    adds    r5, #2
+    subs    r6, #1
+    bne     58b
+59: pop     {r4-r7}
     pop     {r0}
     bx      r0
 
