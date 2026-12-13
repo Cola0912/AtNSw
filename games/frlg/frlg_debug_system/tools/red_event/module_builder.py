@@ -193,7 +193,8 @@ def dec_off(dlg=None):
 
 def build_launch(base):
     """VBlank の入口（base に置く）。返り値: (中身, saved の番地)"""
-    blob, syms = _asm(LAUNCH_SRC, base, 'field_launch', [('FIELD_OFF', FIELD_OFF)])
+    m = {**FIELD_DEFAULT, **load_all()[2].get('field', {})}['map']
+    blob, syms = _asm(LAUNCH_SRC, base, 'field_launch', [('FIELD_OFF', FIELD_OFF), ('HOME_MAP', m[0] | m[1] << 8)])
     return blob, syms['saved']
 
 

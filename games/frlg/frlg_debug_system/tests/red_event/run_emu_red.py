@@ -264,7 +264,7 @@ def shot(b, name, log):
         log.append(f'  画面: {dst}')
 
 
-LAUNCH_EMU = 0x0203A900     # 入口の置き場（--launch で変える。実機では IWRAM の消えない所に置く）
+LAUNCH_EMU = 0x0203A900     # 入口の置き場（実機と同じ）
 INTR_VBLANK = 0x03002740
 PAL_FADE = 0x020379E8
 MAP_HEADER = 0x02036D2C     # gMapHeader（+4 events）
@@ -302,6 +302,7 @@ def field_setup(b, near, say, errs, log):
     launch, saved_at = MB.build_launch(LAUNCH_EMU)
     b.write(LAUNCH_EMU, launch)
     b.write(saved_at, struct.pack('<I', b.u32(INTR_VBLANK)))
+    b.write(0x02037020, bytes(4))                   # sStartMenuCallback の残りを消す（install_red.py と同じ）
     b.write(INTR_VBLANK, struct.pack('<I', LAUNCH_EMU | 1))
     say(f'フィールドの処理 {len(blob)} バイトを SB1+0x{MB.FIELD_OFF:X}、入口 {len(launch)} バイトを {LAUNCH_EMU:08X} に入れた')
     gx, gy = 8, 6                                 # 着く所（ファミコンの右、レッドから 2 マス）
@@ -698,6 +699,19 @@ def main():
                 say(f'戦ったあとの VBlank の口 {hook:08X}（入口 {LAUNCH_EMU | 1:08X} に戻っているはず）')
                 if hook != LAUNCH_EMU | 1:
                     errs.append('戦ったあと VBlank の口が入口に戻っていない')
+                # レポートの画面が開いたら入口が自分で外れるか（sStartMenuCallback を StartCB_Save2 にして見る。
+                # メニューが閉じている間はゲームはこの値を呼ばないので、見たら元に戻す）
+                START_CB, SAVE2 = 0x02037020, 0x08072581
+                _, saved_at = MB.build_launch(LAUNCH_EMU)
+                nxt = b.u32(saved_at)
+                keep = b.u32(START_CB)
+                b.write(START_CB, struct.pack('<I', SAVE2))
+                b.step_frames(3)
+                hook2 = b.u32(INTR_VBLANK)
+                b.write(START_CB, struct.pack('<I', keep))
+                say(f'レポートの画面で VBlank の口 {hook2:08X}（入口が外れて {nxt:08X} のはず）')
+                if hook2 != nxt:
+                    errs.append('レポートの画面が開いても入口が外れない')
             say(f'自分の手持ち（前）{[(m["species"], m["level"]) for m in mine0]}')
     say('合格' if not errs else '不合格:\n  ' + '\n  '.join(errs))
     OUT.mkdir(parents=True, exist_ok=True)
