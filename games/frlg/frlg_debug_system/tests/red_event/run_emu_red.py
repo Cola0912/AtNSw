@@ -263,11 +263,104 @@ def shot(b, name, log):
         log.append(f'  画面: {dst}')
 
 
+LAUNCH_EMU = 0x0203A900     # エミュの試験だけの入口の置き場（実機では IWRAM の消えない所に置く）
+INTR_VBLANK = 0x03002740
+PAL_FADE = 0x020379E8
+
+
+def ow_expected(frame):
+    """field_red.s の expand と同じ: 2bpp 4 タイル → 4bpp 16×32（上半分は透明）"""
+    out = bytearray(128)
+    for t in range(4):
+        for y in range(8):
+            lo, hi = frame[t * 16 + y * 2], frame[t * 16 + y * 2 + 1]
+            for p in range(4):
+                c = []
+                for x in (2 * p, 2 * p + 1):
+                    c.append(((lo >> (7 - x)) & 1) | (((hi >> (7 - x)) & 1) << 1))
+                out.append(c[0] | c[1] << 4)
+    return bytes(out)
+
+
+def find_obj(b, local_id):
+    raw = bytes(b.read(OBJ.BASE, OBJ.SIZE * 16))
+    for i in range(16):
+        o = OBJ.parse(raw, i)
+        if o.get('active') and o['id'] == local_id:
+            return o, raw[i * OBJ.SIZE:(i + 1) * OBJ.SIZE]
+    return None, None
+
+
+def field_setup(b, near, say, errs, log):
+    """フィールドの処理を入れ、近くの NPC の一時台本（warp）で自宅 2 階へ飛び、出てきたレッドを返す"""
+    blob, f = MB.build_field()
+    sb1 = b.u32(SB1PTR)
+    b.write(sb1 + MB.FIELD_OFF, blob)
+    launch, saved_at = MB.build_launch(LAUNCH_EMU)
+    b.write(LAUNCH_EMU, launch)
+    b.write(saved_at, struct.pack('<I', b.u32(INTR_VBLANK)))
+    b.write(INTR_VBLANK, struct.pack('<I', LAUNCH_EMU | 1))
+    say(f'フィールドの処理 {len(blob)} バイトを SB1+0x{MB.FIELD_OFF:X}、入口 {len(launch)} バイトを {LAUNCH_EMU:08X} に入れた')
+    gx, gy = 8, 6                                 # 着く所（ファミコンの右、レッドから 2 マス）
+    warp = bytes([0x39, f['map'][0], f['map'][1], 0xFF]) + struct.pack('<hh', gx, gy) + bytes([0x27, 0x02])
+    b.write(sb1 + RS.OFF_SUM, RS.build(warp, near['map_group'], near['map_num'], near['id']))
+    b.press(A, frames=8, after=10)
+    fades = []
+    for _ in range(40):
+        b.run(0.05)
+        fades.append(bytes(b.read(PAL_FADE, 12)).hex())
+    t0 = time.time()
+    while time.time() - t0 < 20:
+        b.run(0.5)
+        sb1 = b.u32(SB1PTR)
+        loc = bytes(b.read(sb1 + 4, 2))
+        if tuple(loc) == tuple(f['map']) and b.u32(CB1) == FIELD_CB1:
+            break
+    else:
+        errs.append('自宅 2 階に着かない'); return None
+    say(f'自宅 2 階に着いた（SB1 {sb1:08X}）')
+    say('  gPaletteFade の候補（暗転中→あと）: ' + ' / '.join(sorted(set(fades))[:6]) + ' → ' + bytes(b.read(PAL_FADE, 12)).hex())
+    red = None
+    t0 = time.time()
+    while time.time() - t0 < 5 and red is None:
+        b.run(0.2)
+        red, raw = find_obj(b, f['local_id'])
+    if red is None:
+        errs.append('レッドが出てこない'); return None
+    b.run(0.5)
+    red, raw = find_obj(b, f['local_id'])
+    say(f'レッドが出た: 番号 {red["id"]}・({red["x"]},{red["y"]})（{f["x"]},{f["y"]} のはず）・gfx {raw[5]}・向き {raw[0x18] & 15}')
+    if (red['x'], red['y']) != (f['x'], f['y']):
+        errs.append('レッドの場所が違う')
+    spr = SPRITES + raw[4] * 0x44
+    images = b.u32(spr + 0x0C)
+    want_tbl = b.u32(SB1PTR) + MB.FIELD_BUF_OFF
+    attr2 = b.u16(spr + 4)
+    vram = bytes(b.read(0x06010000 + (attr2 & 0x3FF) * 32, 256))
+    ow = (MB.DATA / 'graphics' / 'red_ow.2bpp').read_bytes()
+    face = raw[0x18] & 15
+    fi = 0 if face == 1 else 1 if face == 2 else 2
+    want = ow_expected(ow[fi * 64:fi * 64 + 64])
+    pal = (attr2 >> 12) & 15
+    cols = struct.unpack('<4H', bytes(b.read(0x02037528 + 0x200 + pal * 32, 8)))
+    say(f'  images {images:08X}（{want_tbl:08X} のはず）・VRAM のタイル {"初代と一致" if vram == want else "不一致"}・'
+        f'パレット {pal} の 1〜3 番 {[hex(c) for c in cols[1:]]}')
+    if images != want_tbl:
+        errs.append('レッドのスプライトの images が自前の表になっていない')
+    if vram != want:
+        errs.append('レッドの VRAM が初代の絵になっていない')
+    shot(b, 'red_field_01', log)
+    if not walk(b, red['x'], red['y']):              # レッドの隣まで歩いて、レッドの方を向く
+        errs.append('レッドの隣に立てない'); return None
+    return red
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--obj', type=int, default=None, help='台本を結びつける NPC の番号（省くと、近い順に歩いて隣に立てる人を選ぶ）')
     ap.add_argument('--no-flash', action='store_true', help='区画 30・31 を書かない（FRLG の絵のまま戦う）')
     ap.add_argument('--sav', default=None, help='使うセーブ（省くと bench.SAV＝いちばん新しい実機のセーブ）')
+    ap.add_argument('--field', action='store_true', help='自宅 2 階に飛び、常駐が出すレッド（初代の姿）と戦う')
     ap.add_argument('--lose', action='store_true', help='自分の手持ちを HP 1 にして「はねる」だけで戦い、負ける道を通す')
     ap.add_argument('--weak', action='store_true', help='レッドの手持ちを Lv5 にする（勝つ道の試験）')
     a = ap.parse_args()
@@ -296,6 +389,11 @@ def main():
                 break
         if tgt is None:
             print('不合格: 隣に立てる NPC が無い'); return 1
+        if a.field:
+            tgt = field_setup(b, tgt, say, errs, log)
+            if tgt is None:
+                say('不合格:\n  ' + '\n  '.join(errs)); return 1
+            sb1, sb2 = b.u32(SB1PTR), b.u32(SB2PTR)
         if not a.no_flash:                           # 区画 30・31 に常駐コードと初代の絵を書く
             img, finfo = MB.build_flash()
             stub, vars_at = FL.build_stub()
@@ -426,6 +524,21 @@ def main():
             if here(b) == p0:
                 errs.append('戦闘のあと動けない（台本が終わっていない）')
             shot(b, 'red_06_end', log)
+            if a.field:                              # 戦ったあとも、レッドが初代の姿でそこにいるか
+                f = {**MB.FIELD_DEFAULT, **MB.load_all()[2].get('field', {})}
+                red, raw = find_obj(b, f['local_id'])
+                if red is None:
+                    errs.append('戦ったあとレッドがいない')
+                else:
+                    spr = SPRITES + raw[4] * 0x44
+                    ok = b.u32(spr + 0x0C) == b.u32(SB1PTR) + MB.FIELD_BUF_OFF
+                    say(f'戦ったあとのレッド: ({red["x"]},{red["y"]})・images {"自前" if ok else "ゲームのまま"}')
+                    if not ok:
+                        errs.append('戦ったあとのレッドが初代の姿でない')
+                hook = b.u32(INTR_VBLANK)
+                say(f'戦ったあとの VBlank の口 {hook:08X}（入口 {LAUNCH_EMU | 1:08X} に戻っているはず）')
+                if hook != LAUNCH_EMU | 1:
+                    errs.append('戦ったあと VBlank の口が入口に戻っていない')
             say(f'自分の手持ち（前）{[(m["species"], m["level"]) for m in mine0]}')
     say('合格' if not errs else '不合格:\n  ' + '\n  '.join(errs))
     OUT.mkdir(parents=True, exist_ok=True)

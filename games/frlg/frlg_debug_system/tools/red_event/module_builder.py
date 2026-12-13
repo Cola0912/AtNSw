@@ -84,6 +84,60 @@ def assemble_hook(ev):
     return blob, syms['hook_vblank'] | 1, syms['saved']
 
 
+FIELD_SRC = SRC.parent / 'field_red.s'
+LAUNCH_SRC = SRC.parent / 'field_launch.s'
+FIELD_OFF = 0x3120           # SB1 の空き（ふしぎなおくりもの、824 バイト）。docs/red_event_spec.md §3.6
+FIELD_MAX = 824
+FIELD_BUF_OFF = 0x348C       # SB1 の空き（400 バイト）。表 10×8 ＋ 絵 256 = 336
+FIELD_DEFAULT = {'map': [4, 1], 'local_id': 0x30, 'x': 6, 'y': 6, 'gfx': 18, 'movement': 7}
+
+
+def _asm(src, base, name, defs=()):
+    import run_harness as rh
+    b = rh.B
+    b.mkdir(exist_ok=True)
+    o, elf, out = b / f'{name}.o', b / f'{name}.elf', b / f'{name}.bin'
+    d = []
+    for k, v in defs:
+        d += ['--defsym', f'{k}={v:#x}']
+    rh.tool('as', '-mcpu=arm7tdmi', *d, '-o', o, src)
+    rh.tool('ld', '-Ttext', f'{base:#x}', '-e', f'{base:#x}', '-o', elf, o)
+    rh.tool('objcopy', '-O', 'binary', elf, out)
+    syms = {}
+    for line in rh.tool('nm', elf).splitlines():
+        a, _, nm = line.split()
+        syms[nm] = int(a, 16)
+    return out.read_bytes(), syms
+
+
+def build_field(ev=None):
+    """自宅 2 階のレッド（SB1+FIELD_OFF に置く塊）。位置に依存しないので 0 番地で組む"""
+    import convert_gfx as CG
+    ev = ev or load_all()[2]
+    f = {**FIELD_DEFAULT, **ev.get('field', {})}
+    blob, syms = _asm(FIELD_SRC, 0, 'field_red')
+    blob = bytearray(blob)
+    cfg = blob.index(bytes([4, 1, 0x30, 0, 6, 6, 18, 7]))   # field_red.s の cfg の初期値（12 バイト）＋ colors（8）
+    struct.pack_into('<BBBBBBBBH', blob, cfg, f['map'][0], f['map'][1], f['local_id'], 0, f['x'], f['y'],
+                     f['gfx'], f['movement'], FIELD_BUF_OFF)
+    pal = CG.palette_bytes(ev.get('classic_palette') or CG.DEFAULT_PALETTE)
+    white, light, black = pal[2:4], pal[4:6], pal[8:10]
+    blob[cfg + 12:cfg + 20] = b'\x00\x00' + white + light + black
+    ow = (DATA / 'graphics' / 'red_ow.2bpp').read_bytes()
+    fr = syms['frames']
+    blob[fr:fr + 192] = ow[:192]                   # 下・上・左（歩くコマは使わない）
+    blob = bytes(blob)
+    if len(blob) > FIELD_MAX:
+        raise ValueError(f'フィールドの処理が {len(blob)} バイトで置き場（{FIELD_MAX}）に入らない')
+    return blob, f
+
+
+def build_launch(base):
+    """VBlank の入口（base に置く）。返り値: (中身, saved の番地)"""
+    blob, syms = _asm(LAUNCH_SRC, base, 'field_launch', [('FIELD_OFF', FIELD_OFF)])
+    return blob, syms['saved']
+
+
 def build_flash(ev=None):
     """区画 30・31 に入れる 8192 バイト（見出し＋常駐コード＋初代の絵）"""
     import pack_flash as PF

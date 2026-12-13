@@ -84,6 +84,45 @@ def red_pic(rom):
     raise RuntimeError('レッドの絵が見つからない')
 
 
+def overworld_table(rom):
+    """フィールドの人の絵の表（1 行 4 バイト: 番地 dw・大きさ db（12 タイル＝0xC0 か 4 タイル＝0x40）・バンク db）。
+    この形が 50 行以上続く所を探す。1 行目が SPRITE_RED（pokegreen data/sprites/sprites.asm と同じ並び）"""
+    def ok(i):
+        return 0x40 <= rom[i + 1] < 0x80 and rom[i + 2] in (0xC0, 0x40) and 0 < rom[i + 3] < 0x40
+    found = []
+    for i in range(0, len(rom) - 200):
+        if all(ok(i + 4 * k) for k in range(50)) and not ok(i - 4):
+            found.append(i)
+    if len(found) != 1:
+        raise RuntimeError(f'人の絵の表が 1 か所に決まらない（{len(found)}）')
+    return found[0]
+
+
+def red_overworld(rom):
+    """フィールドのレッド: 16×16 が 6 コマ（下・上・左・下を歩く・上を歩く・左を歩く）、2bpp 24 タイル 384 バイト。
+    表の大きさは 12 タイルだが、歩くコマの 12 タイルがすぐ後ろに続く（engine/overworld/map_sprites.asm）"""
+    t = overworld_table(rom)
+    addr, size, bank = rom[t] | rom[t + 1] << 8, rom[t + 2], rom[t + 3]
+    if size != 0xC0:
+        raise RuntimeError('1 行目が 12 タイルの人ではない')
+    off = rom_off(bank, addr)
+    return t, off, rom[off:off + 384]
+
+
+def ow_pixels(data):
+    """2bpp 24 タイル（2 タイル幅）→ 96 行 × 16 の色番号（0 白〜3 黒）"""
+    rows = []
+    for ty in range(12):
+        for y in range(8):
+            row = []
+            for tx in range(2):
+                t = (ty * 2 + tx) * 16
+                lo, hi = data[t + y * 2], data[t + y * 2 + 1]
+                row += [((lo >> (7 - x)) & 1) | (((hi >> (7 - x)) & 1) << 1) for x in range(8)]
+            rows.append(row)
+    return rows
+
+
 def center7(width, data):
     """初代の戦闘と同じく、小さい絵を 7×7 の下・中央に置く（2bpp タイル、7×7×16 バイト）"""
     if width == 7:
@@ -136,6 +175,21 @@ def main():
     if a.check:
         r = compare_png(REF / 'gfx' / 'player' / 'red.png', w, data)
         print('  pokegreen と:', r or '完全一致'); r and errs.append('red ' + r)
+    t, off, ow = red_overworld(rom)
+    (OUT / 'red_ow.2bpp').write_bytes(ow)
+    from PIL import Image
+    img = Image.new('L', (16, 96))
+    img.putdata([(3 - v) * 85 for row in ow_pixels(ow) for v in row])
+    img.save(OUT / 'red_ow.png')
+    index['red_ow'] = {'table': t, 'rom_offset': off, 'bytes': len(ow)}
+    print(f'フィールドのレッド: 表 ROM 0x{t:05X} → ROM 0x{off:05X}（384 バイト、16×16 が 6 コマ）')
+    if a.check:
+        ref = Image.open(REF / 'gfx' / 'sprites' / 'red.png').convert('L')
+        want = [min(range(4), key=lambda k: abs(k * 85 - v)) * 85 for v in ref.getdata()]
+        got = [(3 - v) * 85 for row in ow_pixels(ow) for v in row]
+        diff = sum(1 for x, y in zip(got, want) if x != y)
+        print('  pokegreen と:', '完全一致' if diff == 0 else f'{diff} ドット違う')
+        diff and errs.append(f'red_ow {diff} ドット違う')
     tbl = base_stats_table(rom)
     print(f'種族データの表: ROM 0x{tbl:05X}')
     for key, (dex, internal, name) in MONS.items():
