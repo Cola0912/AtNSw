@@ -212,11 +212,14 @@ def best_move_id(b):
     return best
 
 
-def fight_turn(b):
+SPLASH = 150
+
+
+def fight_turn(b, lose=False):
     """試験だけの工夫: 場に出ている自分のポケモン（gBattleMons[0]）の技 4 つを、いま相手にいちばん効く技で
     そろえ、PP も足しておく。こうすればカーソルの位置や画面の開くタイミングに関係なく、A だけで必ずその技が出る。
     相手が替わったら選び直す。変えるのはエミュレーターの戦闘中の自分側のメモリだけ"""
-    best = best_move_id(b)
+    best = SPLASH if lose else best_move_id(b)
     raw = bytes(b.read(BATTLE_MONS, 0x2C))
     moves = struct.unpack_from('<4H', raw, 0x0C)
     if moves != (best,) * 4 or raw[0x24] < 5:
@@ -265,6 +268,7 @@ def main():
     ap.add_argument('--obj', type=int, default=None, help='台本を結びつける NPC の番号（省くと、近い順に歩いて隣に立てる人を選ぶ）')
     ap.add_argument('--no-flash', action='store_true', help='区画 30・31 を書かない（FRLG の絵のまま戦う）')
     ap.add_argument('--sav', default=None, help='使うセーブ（省くと bench.SAV＝いちばん新しい実機のセーブ）')
+    ap.add_argument('--lose', action='store_true', help='自分の手持ちを HP 1 にして「はねる」だけで戦い、負ける道を通す')
     ap.add_argument('--weak', action='store_true', help='レッドの手持ちを Lv5 にする（勝つ道の試験）')
     a = ap.parse_args()
     cfg = TB.load()
@@ -305,6 +309,11 @@ def main():
         b.write(sb1 + RS.OFF_SUM, RS.build(script, tgt['map_group'], tgt['map_num'], tgt['id']))
         say(f'SB1 {sb1:08X} SB2 {sb2:08X}／NPC {tgt["id"]}（{tgt["x"]},{tgt["y"]}）に結びつけた')
         mine0 = party_summary(bytes(b.read(PLAYER_PARTY, 600)))
+        if a.lose:                                   # 負ける道: 先頭を HP 1、ほかを HP 0 にする（エミュの RAM だけ）
+            for i in range(6):                       # 1 匹倒れたら負けなので、手持ちの画面の操作を通らない
+                if any(b.read(PLAYER_PARTY + i * 100, 4)):
+                    b.write(PLAYER_PARTY + i * 100 + 86, struct.pack('<H', 1 if i == 0 else 0))
+
         b.press(A, frames=8, after=60)
         shot(b, 'red_01_before', log)
         started = False
@@ -361,7 +370,7 @@ def main():
                 if b.u32(GMAIN_CB2) != battle_cb2:
                     switch_in(b)                 # 倒れて手持ちの画面が出た
                 else:
-                    fight_turn(b)
+                    fight_turn(b, a.lose)
                 if n == 3:
                     shot(b, 'red_04_battle', log)
                 if not a.no_flash and b.u32(CB1) != FIELD_CB1:
@@ -384,6 +393,8 @@ def main():
             sb1b = b.u32(SB1PTR)
             if not a.no_flash and out == 1 and len(seen_foe) < 6:
                 errs.append(f'初代の絵になった敵が {len(seen_foe)} 匹だけ（6 匹のはず）')
+            if out != (2 if a.lose else 1):
+                errs.append(f'結果が {"負け" if a.lose else "勝ち"} になっていない（{out}）')
             say(f'戦闘の結果 {out}（1 勝ち 2 負け）／SB1 {sb1:08X} → {sb1b:08X}（ずれ {sb1b - sb1:+d}）')
             shot(b, 'red_05_after', log)
             # せりふは B で送る（A だと台本が終わったあとにもう一度話しかけて、2 回目の戦闘が始まってしまう）
@@ -418,7 +429,7 @@ def main():
             say(f'自分の手持ち（前）{[(m["species"], m["level"]) for m in mine0]}')
     say('合格' if not errs else '不合格:\n  ' + '\n  '.join(errs))
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / f'run_emu_red{"_weak" if a.weak else ""}.txt').write_text('\n'.join(log), encoding='utf-8')
+    (OUT / f'run_emu_red{"_weak" if a.weak else ""}{"_lose" if a.lose else ""}.txt').write_text('\n'.join(log), encoding='utf-8')
     return 1 if errs else 0
 
 
