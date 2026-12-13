@@ -20,6 +20,8 @@ import struct
 SONGS = {
     # 最後のライバル戦（初代のチャンピオン戦）: ch1 の頭の並び（tempo 112・volume 7,7・duty 3・vibrato 6,3,4・…）
     'final_battle': bytes.fromhex('ED0070F077EC03EA0634E8DCB2E560506070'),
+    # ジムリーダーに勝った（初代では最後のライバルに勝ったときもこれ）: tempo 112・volume 7,7・duty 3・vibrato 18,3,1・…
+    'defeated_gym_leader': bytes.fromhex('ED0070F077EC03EA1231E8ED0070DCA6E425'),
 }
 WAVE0 = bytes.fromhex('02468ACEFFFEEDDCCBA9876544332211')   # 波形の表の 1 つ目（wave0）
 
@@ -332,15 +334,25 @@ class Emit:
         self.b += b'\0\0\0\0'
 
 
-def build(rom, base=0, name='final_battle', priority=0):
-    """base（GBA の番地）に置く m4a の曲を作る。戻り値: (bytes, 情報)。見出しは base + 0。
-    base = 0 で作り、置いた番地を info['reloc_off'] の表の位置に足せば、どこに置いても鳴る。
+def build(rom, name='final_battle', priority=0):
+    """m4a の曲を作る。戻り値: (bytes, 情報)。
+
+    形: u16 数 n ＋ u16 位置 × n（番地を書いた所）＋ 4 の倍数までのすき間 ＋ 曲（見出しは info['hdr_off']）。
+    番地は bytes の頭からの位置で書いてあるので、置いた番地を表の各位置（4 バイト）に足せば、どこに置いても鳴る。
+    常駐コードは、表のすぐあと（4 の倍数にそろえた所）を見出しとして MPlayStart に渡す。
 
     1 tick は「速さ 3」（速さ 12 の 16 分音符 = 4 tick）にする。長さがみな 1 バイトの待ち（W04〜W64）で書けて、
     TEMPO = 150 × 256 /（3 × 112）/ 2 = 57（0.25% 遅い）。割り切れない曲は 1 にする。"""
     for unit in (3, 1):
         try:
-            return _build(rom, base, name, priority, unit)
+            blob, info = _build(rom, 0, name, priority, unit)
+            pre = (2 + 2 * info['reloc_n'] + 3) & ~3
+            blob, info = _build(rom, pre, name, priority, unit)
+            assert (2 + 2 * info['reloc_n'] + 3) & ~3 == pre
+            table = struct.pack(f'<H{info["reloc_n"]}H', info['reloc_n'], *[r + pre for r in info['reloc']])
+            out = table.ljust(pre, b'\0') + blob
+            info.update(hdr_off=pre, size=len(out))
+            return out, info
         except ValueError as e:
             if 'で割り切れない' not in str(e):
                 raise
@@ -393,12 +405,8 @@ def _build(rom, base, name, priority, unit):
     struct.pack_into('<BBBBI', out, 0, n, 0, priority, 0, base + vg_off)
     for k, a in enumerate(track_addrs):
         struct.pack_into('<I', out, 8 + 4 * k, a)
-    # 番地を直す表: u16 数 ＋ u16 位置 × 数（曲の中に置く。展開したあと、置いた番地を各 4 バイトに足す）
-    while len(out) % 2:
-        out.append(0)
-    info['reloc_off'] = len(out)
+    info['reloc'] = reloc
     info['reloc_n'] = len(reloc)
-    out += struct.pack(f'<H{len(reloc)}H', len(reloc), *reloc)
     while len(out) % 4:
         out.append(0)
     info['size'] = len(out)
@@ -412,16 +420,16 @@ if __name__ == '__main__':
     from pathlib import Path
     root = Path(__file__).resolve().parents[5]
     rom = (root / '実機データ' / 'Game Boy' / 'Pokémon Red.gb').read_bytes()
-    blob, info = build(rom, 0x02000000)
+    blob, info = build(rom)
     print(info)
 
 
-def relocate(blob, reloc_off, addr):
-    """base 0 で作った曲を addr に置いたときの形にする（常駐コードがするのと同じ）。"""
+def relocate(blob, addr):
+    """build の形の曲を addr に置いたときの形にし、見出しの番地を返す（常駐コードがするのと同じ）。"""
     b = bytearray(blob)
-    n = struct.unpack_from('<H', b, reloc_off)[0]
+    n = struct.unpack_from('<H', b, 0)[0]
     for k in range(n):
-        p = struct.unpack_from('<H', b, reloc_off + 2 + 2 * k)[0]
+        p = struct.unpack_from('<H', b, 2 + 2 * k)[0]
         v = struct.unpack_from('<I', b, p)[0]
         struct.pack_into('<I', b, p, (v + addr) & 0xFFFFFFFF)
-    return bytes(b)
+    return bytes(b), addr + ((2 + 2 * n + 3) & ~3)

@@ -28,8 +28,7 @@
     .equ INTR_VBLANK,     0x03002740   @ gIntrTable の VBlank の口
     .equ READ_FLASH,      0x081C6071   @ ReadFlash(区画, 位置, 写し先, 長さ)
     .equ MAGIC,           0x02444552   @ 'RED' 版 2
-    .equ MPLAY_BGM,       0x030073D0   @ gMPlayInfo_BGM
-    .equ MPLAY_STOP,      0x081C4F15   @ m4aMPlayStop
+    .equ RESET_MAP_MUSIC, 0x08074A01   @ ResetMapMusic（sMapMusicState = 0 など）
     .equ PLAY_CHOSEN_BGM, 0x08046EDD   @ PlayMapChosenOrBattleBGM(曲)。e-Reader 型は 0（普通のトレーナー戦の曲）で呼ばれる
     .equ PLTT_UNFADED,    0x02037128   @ gPlttBufferUnfaded（続く 0x400 バイトが gPlttBufferFaded）
 
@@ -104,8 +103,10 @@ thumb_start:
     ldr     r0, =BGM_SONG               @ 曲を差し替える（同じフレームなので、元の曲は鳴らない）
     ldr     r2, =PLAY_CHOSEN_BGM
     .else
-    ldr     r0, =MPLAY_BGM              @ 初代の曲は戦闘の画面が始まってから常駐が鳴らす。それまでは止めておく
-    ldr     r2, =MPLAY_STOP
+    @ 初代の曲は下で常駐（field_start）が鳴らす。ゲームの PlayNewMapMusic はその場では鳴らさず「次のフレームの
+    @ MapMusicMain で鳴らす」予約をするだけなので、予約を消す（m4aMPlayStop で止めても次のフレームで鳴り出し、
+    @ ボールが転がる切り替えの間ずっと第 3 世代の曲が流れた。ユーザーの指摘 2026-12-14）。前の曲は m4aMPlayAllStop 済み
+    ldr     r2, =RESET_MAP_MUSIC
     .endif
     bl      call_r2
 
@@ -161,6 +162,11 @@ thumb_start:
     ldr     r1, [r4, #0x30]
     ldr     r0, =INTR_VBLANK
     str     r1, [r0]                @ 口を常駐の入口へ
+    .if BGM_SONG == 0
+    movs    r2, #0x41
+    adds    r2, r2, r4              @ 常駐の頭の field_start: 場面転換の始まりから初代の曲を鳴らす
+    bl      call_r2
+    .endif
 6:
     @ スクリプトの続きを waitstate へ進める（このコードの中身を命令として読ませない）
     ldr     r0, =RESUME_OFF

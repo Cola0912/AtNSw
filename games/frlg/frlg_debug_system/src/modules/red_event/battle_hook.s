@@ -45,7 +45,12 @@
     .equ MPLAY_BGM,    0x030073D0   @ gMPlayInfo_BGM（gMPlayTable[0].info。+0 songHeader）
     .equ MPLAY_START,  0x081C4E31   @ MPlayStart(info, 曲の見出し)（m4aSongNumStart 0x081C46CC の bl）
     .equ MPLAY_STOP,   0x081C4F15   @ m4aMPlayStop(info)（m4aMPlayAllStop 0x081C4800 の bl）
-    .equ OUTCOME,      0x02023DE6   @ gBattleOutcome
+    .equ SB2PTR,       0x0300423C   @ gSaveBlock2Ptr（戦闘に入るときに動くので、毎回読む）
+    .equ ALLOC,        0x08002B05   @ Alloc(大きさ)（sHeapStart 0x03000A38。AllocateBattleResources の隣の AllocZeroed 0x08002B18 の前）
+    .equ CB2_INIT_BATTLE, 0x08012ED1 @ CB2_InitBattle（ヒープを作り直す）
+    .equ CB2_START,    0x0801363D   @ CB2_HandleStartBattle（CB2_InitBattleInternal 0x08012F58 が入れる。BattleMainCB1 を入れる関数）
+    .equ WORK_OFF,     0x1200       @ 絵の透明を計算する作業場（sprites[3] の中。戦闘の曲は 0x1200 まで）
+    .equ VICTORY_HDR,  0x084621A8   @ gSongTable[310 MUS_VICTORY_TRAINER].header の置き場（gSongTable 0x084617F8 + 8×310）
     .equ PAL_FADE,     0x020379E8   @ gPaletteFade（+7 の 7 ビット目が active）
     .equ PAL_TAGS,     0x03000DE8   @ sSpritePaletteTags（u16 × 16。空きは 0xFFFF。IndexOfSpritePaletteTag 0x0800BEE0 の literal）
     .equ PAL_RESERVED, 0x03003084   @ sReservedSpritePaletteCount（u8。戦闘では 0〜3 番がポケモン用に予約され、表には書かれない）
@@ -64,10 +69,95 @@
     .thumb
     .text
     .align 2
+@ ---------------------------------------------------------------- 場面転換の始まりから初代の曲
+@ field_start（必ず先頭。red_battle.s が戦闘を始めた直後に HOOK_BASE + 0x41 を呼ぶ。フィールドの中なので Alloc が使える）
+@   フィールドのヒープに 0x1200 バイトをもらい、区画 31 から戦闘の曲（LZ77）をその後ろ寄せに読んで頭へ展開し、鳴らす。
+@   このヒープは戦闘に入るとき（CB2_InitBattle）作り直されるので、hook_vblank がその直前に曲を一時止め（fstate 2）、
+@   戦闘の準備が終わった最初のフレーム（CB2_HandleStartBattle）で sprites[3] に展開し直し、鳴らし手の番地を
+@   ずらして続きから鳴らす（fstate 3 → start_song）
+    .global field_start
+field_start:
+    push    {r4-r6, lr}
+    ldr     r6, =field_start - 0x40     @ HOOK_BASE（区画の見出し）
+    ldrh    r5, [r6, #0x3A]             @ 戦闘の曲の位置（区画 31 の中。module_builder が確かめる）
+    cmp     r5, #0
+    beq     9f
+    movs    r0, #0x90
+    lsls    r0, r0, #5                  @ 0x1200
+    .ifdef TEST_SHIFT                   @ 試験用: 置き場を 0xC0 大きくもらう（ヒープは空きの後ろの端から配るので、頭が 0xC0 前へずれる）。
+                                        @ 戦闘で移すときに番地を直す道を必ず通す
+    adds    r0, #0xC0
+    .endif
+    ldr     r2, =ALLOC
+    bl      call_r2
+    adds    r4, r0, #0
+    beq     9f
+    ldrh    r3, [r6, #0x3C]
+    subs    r3, r3, r5                  @ 長さ（勝利の曲の位置まで）
+    movs    r2, #0x90
+    lsls    r2, r2, #5
+    subs    r2, r2, r3
+    adds    r2, r4, r2                  @ 後ろ寄せ（その場で展開できることは module_builder が確かめる）
+    push    {r2}
+    lsls    r1, r5, #20
+    lsrs    r1, r1, #20                 @ 区画の中の位置
+    movs    r0, #31
+    ldr     r5, =READ_FLASH
+    mov     r12, r5
+    bl      call_r12
+    pop     {r0}
+    adds    r1, r4, #0
+    svc     #0x11
+    ldr     r0, =fbuf
+    str     r4, [r0]
+    movs    r1, #1
+    str     r1, [r0, #4]                @ fstate = 1
+    adds    r0, r4, #0
+    bl      start_song
+9:  pop     {r4-r6}
+    pop     {r0}
+    bx      r0
+
+@ 戦闘の準備の最初のフレームに、gMain.callback2 を 1 回だけこれに差し替える（フィールドのヒープの曲を移す）
+start_cb2:
+    push    {lr}
+    ldr     r0, =GMAIN
+    ldr     r1, =CB2_START
+    str     r1, [r0, #4]
+    bl      gfx_fix                     @ 初回の読み込み（曲はここで続きから鳴る）
+    ldr     r0, =CB2_START
+    bl      call_r0
+    pop     {r0}
+    bx      r0
+
     .global hook_vblank
 hook_vblank:
     push    {r4, lr}
+    ldr     r4, =fstate
+    ldr     r3, [r4]
+    cmp     r3, #0
+    beq     0f
     ldr     r0, =GMAIN
+    ldr     r1, [r0, #4]                @ callback2
+    cmp     r3, #1
+    bne     5f
+    ldr     r2, =CB2_INIT_BATTLE        @ 次のフレームでヒープが作り直される。その前に止める
+    cmp     r1, r2
+    bne     0f
+    movs    r3, #2
+    str     r3, [r4]
+    bl      mplay_stop
+    b       0f
+5:  cmp     r3, #2
+    bne     0f
+    ldr     r2, =CB2_START
+    cmp     r1, r2
+    bne     0f
+    movs    r3, #3
+    str     r3, [r4]
+    ldr     r2, =start_cb2 + 1
+    str     r2, [r0, #4]
+0:  ldr     r0, =GMAIN
     ldr     r1, [r0]                    @ callback1
     ldr     r2, =BATTLE_CB1
     cmp     r1, r2
@@ -118,7 +208,7 @@ battle_cb1:
     bl      title_fix
     bl      gfx_fix
     bl      box_fix
-    bl      music_end
+    bl      music_tick
     pop     {r4-r7}
     pop     {r0}
     bx      r0
@@ -207,47 +297,38 @@ gfx_fix:
     @ 絵（見出し＋表＋絵）→ sprites[2]
     ldrh    r0, [r7, #0x38]
     adds    r0, r7, r0
+    ldr     r5, [r0]
+    lsrs    r5, r5, #8                  @ 展開したあとの長さ（LZ77 の見出し）
     adds    r1, r6, #0
     svc     #0x11                       @ LZ77UnCompWram
-    @ 曲 → sprites[3] の頭（圧縮された曲は後ろにあるので、書く所が読む所を追い越さない）
+    @ 勝利の曲（LZ77 のまま）を sprites[2] の絵のうしろへ写しておく（sprites[3] は戦闘の曲で上書きするので）
+    ldrh    r0, [r7, #0x3C]
+    cmp     r0, #0
+    beq     23f
+    adds    r5, #3
+    lsrs    r5, r5, #2
+    lsls    r5, r5, #2
+    adds    r1, r6, r5                  @ 写し先
+    ldr     r2, =vic_src
+    str     r1, [r2]
+    adds    r0, r7, r0
+    adds    r2, r7, #0
+    movs    r3, #1
+    lsls    r3, r3, #13
+    adds    r2, r2, r3                  @ 区画の終わり
+22: ldmia   r0!, {r3}
+    stmia   r1!, {r3}
+    cmp     r0, r2
+    blo     22b
+23: @ 戦闘の曲 → sprites[3] の頭（圧縮された曲は後ろにあるので、書く所が読む所を追い越さない）
     ldrh    r0, [r7, #0x3A]
     cmp     r0, #0
     beq     28f
-    ldrh    r5, [r7, #0x3C]             @ 番地を直す表（展開したあとの位置）
     adds    r0, r7, r0
     adds    r1, r7, #0
     svc     #0x11
-    adds    r5, r7, r5
-    ldrh    r3, [r5]                    @ 数
-27: cmp     r3, #0
-    beq     26f
-    adds    r5, #2
-    ldrh    r0, [r5]
-    adds    r0, r7, r0                  @ 直す所（4 バイト。4 の倍数とは限らない）
-    movs    r1, #0
-    movs    r2, #3
-25: lsls    r1, r1, #8
-    ldrb    r6, [r0, r2]
-    orrs    r1, r6
-    subs    r2, #1
-    bpl     25b
-    adds    r1, r1, r7
-    strb    r1, [r0]
-    lsrs    r1, r1, #8
-    strb    r1, [r0, #1]
-    lsrs    r1, r1, #8
-    strb    r1, [r0, #2]
-    lsrs    r1, r1, #8
-    strb    r1, [r0, #3]
-    subs    r3, #1
-    b       27b
-26: ldr     r0, =MPLAY_BGM
-    adds    r1, r7, #0
-    ldr     r2, =MPLAY_START
-    mov     r12, r2
-    bl      call_r12
-    ldr     r0, =song
-    str     r7, [r0]
+    adds    r0, r7, #0
+    bl      start_song
 28: movs    r2, #1
 29: ldr     r0, =loaded
     str     r2, [r0]
@@ -281,12 +362,16 @@ gfx_fix:
     str     r3, [r1]
     movs    r3, #7
     ldrsb   r3, [r2, r3]                @ 縦の位置（足もとを FRLG の絵にそろえる）
-    ldr     r1, =cur_yoff
-    str     r3, [r1]
     ldrh    r0, [r2, #4]
     adds    r0, r6, r0                  @ 絵
     adds    r1, r5, #0
-    bl      decode
+    adds    r2, r3, #0
+    ldr     r3, =SB2PTR                 @ 絵の展開（decode_pic.s）は SB2 の空きに置いてある（常駐の置き場に入らないため）
+    ldr     r3, [r3]
+    mov     r12, r3
+    ldr     r3, =DEC_OFF + 1
+    add     r3, r12
+    bl      call_r3
     ldr     r1, =pending
     movs    r0, #1
     str     r0, [r1]
@@ -495,26 +580,142 @@ gray_pal:
     pop     {r0}
     bx      r0
 
-@ 負けて戦闘が終わるとき、曲がまだ自前の物なら止める（置き場の sprites[3] は戦闘の後始末で消える）。
-@ 勝ったときは勝利の曲に替わっているので何もしない
-music_end:
-    ldr     r3, =song
-    ldr     r1, [r3]
+@ 曲の見張り（毎フレーム）
+@   - ゲームが勝利の曲（MUS_VICTORY_TRAINER）に替えたら、同じフレームのうちに初代の勝利の曲に替える
+@   - 戦闘の後始末で置き場（gMonSpritesGfxPtr）が消えたら、まだ自前の曲なら止める（消えたメモリを読ませない）
+music_tick:
+    push    {r4-r6, lr}
+    ldr     r4, =song
+    ldr     r1, [r4]
     cmp     r1, #0
     beq     49f
-    ldr     r0, =OUTCOME
-    ldrb    r0, [r0]
-    cmp     r0, #0
-    beq     49f
+    ldr     r0, =GFX_PTR
+    ldr     r6, [r0]
+    cmp     r6, #0
+    bne     47f
     movs    r0, #0
-    str     r0, [r3]
+    str     r0, [r4]
     ldr     r0, =MPLAY_BGM
     ldr     r2, [r0]
     cmp     r2, r1
     bne     49f
+    bl      mplay_stop
+    b       49f
+47: ldr     r5, =vic_src
+    ldr     r2, [r5]
+    cmp     r2, #0
+    beq     49f
+    ldr     r0, =MPLAY_BGM
+    ldr     r3, [r0]
+    ldr     r1, =VICTORY_HDR
+    ldr     r1, [r1]
+    cmp     r3, r1
+    bne     49f
+    bl      mplay_stop                  @ 戦闘の曲は sprites[3] にあるので、上書きする前に止める
+    ldr     r0, [r5]
+    movs    r1, #0
+    str     r1, [r5]
+    ldr     r1, [r6, #16]               @ sprites[3]
+    svc     #0x11
+    ldr     r0, [r6, #16]
+    bl      start_song
+49: pop     {r4-r6}
+    pop     {r0}
+    bx      r0
+
+mplay_stop:
+    ldr     r0, =MPLAY_BGM
     ldr     r2, =MPLAY_STOP
-    bx      r2                          @ m4aMPlayStop(r0) から battle_cb1 へ直接戻る
-49: bx      lr
+    bx      r2
+
+@ r0 = 展開した曲（gb_music.build の形: u16 数・u16 位置×数・すき間・曲）。番地を直して鳴らす
+start_song:
+    push    {r4-r7, lr}
+    adds    r4, r0, #0
+    ldrh    r6, [r4]                    @ 数
+    adds    r5, r4, #2
+27: cmp     r6, #0
+    beq     26f
+    ldrh    r0, [r5]
+    adds    r5, #2
+    adds    r0, r4, r0                  @ 直す所（4 バイト。4 の倍数とは限らない）
+    movs    r1, #0
+    movs    r2, #3
+25: lsls    r1, r1, #8
+    ldrb    r3, [r0, r2]
+    orrs    r1, r3
+    subs    r2, #1
+    bpl     25b
+    adds    r1, r1, r4
+    strb    r1, [r0]
+    lsrs    r1, r1, #8
+    strb    r1, [r0, #1]
+    lsrs    r1, r1, #8
+    strb    r1, [r0, #2]
+    lsrs    r1, r1, #8
+    strb    r1, [r0, #3]
+    subs    r6, #1
+    b       27b
+26: adds    r1, r5, #3
+    lsrs    r1, r1, #2
+    lsls    r1, r1, #2                  @ 見出し
+    ldr     r0, =song
+    str     r1, [r0]
+    ldr     r7, =fstate
+    ldr     r0, [r7]
+    cmp     r0, #3
+    beq     40f
+    ldr     r0, =MPLAY_BGM
+    ldr     r2, =MPLAY_START
+    bl      call_r2
+    b       49f
+40: movs    r0, #0
+    str     r0, [r7]                    @ fstate = 0
+    ldr     r5, =fbuf
+    ldr     r5, [r5]                    @ 前の置き場
+    subs    r6, r4, r5                  @ ずらす量
+    ldr     r7, =MPLAY_BGM
+    str     r1, [r7]                    @ songHeader
+    adds    r0, r7, #0
+    adds    r0, #0x30
+    bl      fixp                        @ tone（音色の表）
+    ldrb    r3, [r7, #8]                @ trackCount
+    ldr     r4, [r7, #0x2C]             @ tracks（1 つ 0x50 バイト）
+41: adds    r0, r4, #0
+    adds    r0, #0x28
+    bl      fixp                        @ tone.wav（波形）
+    adds    r0, r4, #0
+    adds    r0, #0x40
+    bl      fixp                        @ cmdPtr
+    adds    r0, r4, #0
+    adds    r0, #0x44
+    bl      fixp                        @ patternStack[0]〜[2]
+    adds    r0, r4, #0
+    adds    r0, #0x48
+    bl      fixp
+    adds    r0, r4, #0
+    adds    r0, #0x4C
+    bl      fixp
+    adds    r4, #0x50
+    subs    r3, #1
+    bne     41b
+    ldr     r0, [r7, #4]
+    lsls    r0, r0, #1
+    lsrs    r0, r0, #1
+    str     r0, [r7, #4]                @ status の一時停止を外す（m4aMPlayContinue と同じ）
+49: pop     {r4-r7}
+    pop     {r0}
+    bx      r0
+
+@ r0 = 番地の置き場。前の置き場（r5）から 8 KB の中を指していれば r6 を足す（r3〜r7 は壊さない）
+fixp:
+    ldr     r1, [r0]
+    subs    r2, r1, r5
+    lsrs    r2, r2, #13
+    bne     1f
+    adds    r1, r1, r6
+    str     r1, [r0]
+1:  bx      lr
 
 @ r0 = パレットの番号（0〜31）。区画の +0x10 の 16 色を、unfaded と faded の両方へ。r6 = 区画の中身
 put_pal:
@@ -539,92 +740,12 @@ put_pal:
     pop     {r0}
     bx      r0
 
-@ r0 = 絵（784 バイトの濃さ＋透明の連長）、r1 = 写し先（64×64 の 4bpp、2048 バイト）
-@ pack_flash.decode_pic と同じ手順（縦の位置は cur_yoff）
-decode:
-    push    {r4-r7, lr}
-    mov     r4, r8
-    mov     r5, r9
-    push    {r4, r5}
-    mov     r8, r1                      @ r8 = 写し先
-    movs    r2, #0
-    movs    r3, #128
-    lsls    r3, r3, #2                  @ 512 語を 0 に
-40: stmia   r1!, {r2}
-    subs    r3, #1
-    bne     40b
-    movs    r3, #196
-    lsls    r3, r3, #2                  @ 784
-    adds    r3, r0, r3
-    mov     r9, r3                      @ r9 = 連長の読み位置
-    movs    r1, #0                      @ t（最初の読み込みで 1 = 透明 になる）
-    movs    r2, #0                      @ k
-    movs    r3, #0                      @ 残りの長さ
-    movs    r4, #0                      @ x
-    movs    r5, #0                      @ y
-41: cmp     r3, #0
-    bne     42f
-    mov     r6, r9
-    ldrb    r3, [r6]
-    adds    r6, #1
-    mov     r9, r6
-    movs    r6, #1
-    eors    r1, r6
-    b       41b
-42: subs    r3, #1
-    cmp     r1, #0
-    bne     44f                         @ 透明
-    lsrs    r6, r2, #2
-    ldrb    r6, [r0, r6]
-    lsls    r7, r2, #30
-    lsrs    r7, r7, #29                 @ (k & 3) * 2
-    lsrs    r6, r6, r7
-    movs    r7, #3
-    ands    r6, r7
-    adds    r6, #1                      @ 色番号 1〜4
-    ldr     r7, =cur_yoff
-    ldr     r7, [r7]
-    adds    r7, r5, r7                  @ Y = y + 縦の位置
-    lsrs    r1, r7, #3
-    lsls    r1, r1, #8                  @ (Y >> 3) * 256
-    lsls    r7, r7, #29
-    lsrs    r7, r7, #27                 @ (Y & 7) * 4
-    adds    r1, r1, r7
-    adds    r7, r4, #4                  @ X
-    lsrs    r7, r7, #3
-    lsls    r7, r7, #5                  @ (X >> 3) * 32
-    adds    r1, r1, r7
-    adds    r7, r4, #4
-    lsls    r7, r7, #29
-    lsrs    r7, r7, #30                 @ (X & 7) >> 1
-    adds    r1, r1, r7
-    adds    r7, r4, #4
-    lsls    r7, r7, #31
-    lsrs    r7, r7, #29                 @ (X & 1) * 4
-    lsls    r6, r6, r7
-    add     r1, r8
-    ldrb    r7, [r1]
-    orrs    r7, r6
-    strb    r7, [r1]
-    movs    r1, #0                      @ t は 0 のまま
-44: adds    r2, #1
-    adds    r4, #1
-    cmp     r4, #56
-    bne     45f
-    movs    r4, #0
-    adds    r5, #1
-45: ldr     r6, =3136
-    cmp     r2, r6
-    blo     41b
-    pop     {r4, r5}
-    mov     r8, r4
-    mov     r9, r5
-    pop     {r4-r7}
-    pop     {r0}
-    bx      r0
-
 call_r0:
     bx      r0
+call_r2:
+    bx      r2
+call_r3:
+    bx      r3
 call_r12:
     bx      r12
 
@@ -638,8 +759,10 @@ count:     .word 0
 loaded:    .word 0
 pending:   .word 0
 pend_kind: .word 0
-cur_yoff:  .word 8
 song:      .word 0                      @ 鳴らしている曲の見出し（sprites[3]）。0 = 鳴らしていない
+fbuf:      .word 0                      @ 場面転換の間の曲の置き場（フィールドのヒープ）
+fstate:    .word 0                      @ 0 なし・1 フィールドで鳴っている・2 止めた・3 戦闘で続きから鳴らす（fbuf の直後）
+vic_src:   .word 0                      @ 勝利の曲（LZ77）を写した所。0 = 無い・もう使った
 @ 組み立ての道具が書き込む表: 長さ 2 バイト（KEY・REPL）＋ KEY ＋ REPL
     .global key_len
 key_len:

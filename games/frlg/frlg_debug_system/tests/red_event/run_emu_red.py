@@ -255,20 +255,6 @@ def party_summary(raw):
     return out
 
 
-_bgm_last = [None]
-
-
-def bgm_trace(b, tag, say):
-    """BGM の見出し・status・sCurrentMapMusic が変わったときだけ書く（RED_BGM_TRACE=1 のとき）"""
-    if not os.environ.get('RED_BGM_TRACE'):
-        return
-    info = b.u32(0x084617C8)
-    cur = (b.u32(info), b.u32(info + 4) & 0x8000FFFF, b.u16(0x030010C0))
-    if cur != _bgm_last[0]:
-        _bgm_last[0] = cur
-        say(f'  [曲] {tag}: 見出し {cur[0]:08X} status {cur[1]:08X} 番号 {cur[2]} cb1 {b.u32(0x030022E0):08X} cb2 {b.u32(0x030022E4):08X}')
-
-
 def shot(b, name, log):
     p = b.shot()
     if p:
@@ -468,17 +454,13 @@ def main():
             if not moved: errs.append('いいえ のあと動けない')
             say('合格' if not errs else '不合格:\n  ' + '\n  '.join(errs))
             return 1 if errs else 0
-        bgm_trace(b, 'はいの前', say)
         b.press(A, frames=8, after=40)               # はい
         for i in range(len(dlg['yes'])):
             b.press(A, frames=8, after=40)
-        bgm_trace(b, '光る前', say)
         b.run(1.0)                                   # 白く光る
         for i in range(len(dlg['yes_after_flash'])):
             b.press(A, frames=8, after=20)
-            bgm_trace(b, f'光ったあと {i}', say)
         b.run(0.4)
-        bgm_trace(b, 'モノクロ', say)
         shot(b, 'red_02_mono', log)                  # 画面が一瞬モノクロになる
         faded = struct.unpack('<256H', bytes(b.read(0x02037528, 512)))     # BG の 256 色
         n_gray = sum(((c & 31) == ((c >> 5) & 31) == ((c >> 10) & 31)) for c in faded)
@@ -486,18 +468,23 @@ def main():
         say(f'戦闘に入る前の色: BG 256 色のうち灰色 {n_gray}')
         if not gray:
             errs.append('戦闘に入る前に画面がモノクロになっていない')
+        classic = MB.load_all()[2].get('classic_audio') and MB.GB_ROM.exists() and not a.no_flash
+        trans_bgm = []
         for i in range(40):                          # 画面の切り替えが終わって戦闘に入るまで（押さずに待つ）
             cb2 = b.u32(0x030022E4)
+            if classic and b.u32(CB1) == FIELD_CB1:      # 場面転換の間の曲（初代の曲がフィールドのヒープで鳴っているはず）
+                bgm = b.u32(0x084617C8)
+                trans_bgm.append((b.u32(bgm), b.u32(bgm + 4)))
             say(f'  {i * 0.5:4.1f} 秒 cb1 {b.u32(CB1):08X} cb2 {cb2:08X} 型 {b.u32(BATTLE_TYPE):X}')
             if b.u32(CB1) != FIELD_CB1:
                 started = True
                 break
-            if os.environ.get('RED_BGM_TRACE'):
-                for _ in range(10):
-                    b.step_frames(3)
-                    bgm_trace(b, f'{i * 0.5:.1f} 秒ごろ', say)
-            else:
-                b.run(0.5)
+            b.run(0.5)
+        if classic:
+            say('場面転換の間の曲（見出し, status）: ' + ' '.join(f'{h:08X}/{st:X}' for h, st in trans_bgm))
+            if not trans_bgm or any(not (0x02000000 <= h < 0x02040000) or st & 0x80000000 or (st & 7) != 7
+                                    for h, st in trans_bgm):
+                errs.append('場面転換の間に初代の曲が鳴っていない（第 3 世代の曲か無音）')
         if not started:
             errs.append('戦闘が始まらない')
             shot(b, 'red_02_nobattle', log)
@@ -508,11 +495,7 @@ def main():
             repl = MB.gametext.encode(ev.get('title', 'しゅじんこう'), end=False)
             saw_key = saw_repl = False
             for k in range(40):
-                if os.environ.get('RED_BGM_TRACE'):
-                    b.step_frames(6)
-                    bgm_trace(b, f'戦闘 {k * 0.1:.1f} 秒', say)
-                else:
-                    b.run(0.1)
+                b.run(0.1)
                 st = bytes(b.read(DISP_STR, 64))
                 saw_key |= key in st
                 saw_repl |= st.startswith(repl)
@@ -539,6 +522,7 @@ def main():
             shot(b, 'red_03_intro', log)
             battle_cb2 = b.u32(GMAIN_CB2)
             last_pic, seen_foe, shot_at = None, set(), {}
+            saw_victory = {'gen3': False, 'gb': 0, 'battle': b.u32(b.u32(0x084617C8))}
             t0 = time.time()
             n = 0
             while b.u32(CB1) != FIELD_CB1 and time.time() - t0 < 900:
@@ -547,6 +531,11 @@ def main():
                     switch_in(b)                 # 倒れて手持ちの画面が出た
                 else:
                     fight_turn(b, a.lose)
+                hdr_now = b.u32(b.u32(0x084617C8))   # いま BGM で鳴っている曲の見出し
+                if hdr_now == 0x086A3C10:
+                    saw_victory['gen3'] = True       # 第 3 世代の勝利の曲（MUS_VICTORY_TRAINER）のまま
+                elif b.read(OUTCOME, 1)[0] == 1 and 0x02000000 <= hdr_now < 0x02040000 and hdr_now != saw_victory['battle']:
+                    saw_victory['gb'] = hdr_now
                 if n == 3:
                     shot(b, 'red_04_battle', log)
                     ev_cfg = MB.load_all()[2]
@@ -555,8 +544,10 @@ def main():
                         gfx = b.u32(0x02023F78)
                         s3 = b.u32(gfx + 16) if gfx else 0
                         head, st = b.u32(bgm), b.u32(bgm + 4)
-                        say(f'初代の曲: 見出し {head:08X}（sprites[3] {s3:08X} のはず）、status {st:08X}')
-                        if head != s3 or st & 0x80000000 or (st & 7) != 7:
+                        nrel = struct.unpack('<H', bytes(b.read(s3, 2)))[0] if s3 else 0
+                        want_h = s3 + ((2 + 2 * nrel + 3) & ~3)      # gb_music.build の形: 番地を直す表のうしろが見出し
+                        say(f'初代の曲: 見出し {head:08X}（sprites[3] {s3:08X} の表のうしろ {want_h:08X} のはず）、status {st:08X}')
+                        if head != want_h or st & 0x80000000 or (st & 7) != 7:
                             errs.append('初代の曲が鳴っていない')
                         si = b.u32(0x03007FF0)
                         cg = b.u32(si + 0x1C)
@@ -621,6 +612,10 @@ def main():
                 errs.append('戦闘が終わらない（15 分）')
         if started:
             out = b.read(OUTCOME, 1)[0]
+            if out == 1 and MB.load_all()[2].get('classic_audio') and MB.GB_ROM.exists() and not a.no_flash:
+                say(f'勝利の曲: 初代 {saw_victory["gb"]:08X}（0 でないはず）・第 3 世代が聞こえた {saw_victory["gen3"]}')
+                if not saw_victory['gb'] or saw_victory['gen3']:
+                    errs.append('勝利の曲が初代に替わっていない')
             b.run(1.0)
             sb1b = b.u32(SB1PTR)
             if not a.no_flash and out == 1 and len(seen_foe) < 6:

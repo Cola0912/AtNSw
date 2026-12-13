@@ -12,8 +12,8 @@
   +0x30 予備
   +0x40 常駐コード（battle_hook.s を HOOK_BASE + 0x40 で組んだもの）
   絵の表: n × 8 バイト（u32 指紋・u16 絵の位置・u8 種類 0 トレーナー/1 ポケモン・u8 予備）
-  絵: 56×56 の濃さ 2 ビット × 3136 = 784 バイト（左上から横に、1 バイトに 4 ドット、下位から）
-      ＋ 透明の連長（透明・不透明・透明…の長さを 1 バイトずつ。255 を超えるときは 255, 0, … と分ける）
+  絵: 56×56 の濃さ 2 ビット × 3136 = 784 バイト（左上から横に、1 バイトに 4 ドット、下位から）。
+      透明は入れない（戦闘中のコードが、ふちから白を塗りつぶして作り直す。flood を参照）
 
 指紋 = FRLG がその絵を展開したときの 1 コマ目（0x800 バイト）を 32 ビットずつ足したもの（下位 32 ビット）。
 戦闘中のコードは、敵の置き場（gMonSpritesGfxPtr->sprites[1]）の指紋が表にあれば、その絵を初代のものに描き直す。
@@ -68,34 +68,60 @@ def rle(mask):
 
 
 def encode_pic(grid):
-    """grid: 56×56 の色番号（0 透明 / 1〜4）"""
-    shades, mask = [], []
-    for row in grid:
-        for v in row:
-            mask.append(1 if v == 0 else 0)
-            shades.append(0 if v == 0 else v - 1)
+    """grid: 56×56 の色番号（0 透明 / 1〜4）→ 濃さ 2 ビット × 3136 = 784 バイト（左上から横に、1 バイトに 4 ドット、下位から）。
+    透明は入れない。戦闘中のコードが「ふちから 4 方向に白を塗りつぶして届く所」として計算し直す
+    （convert_gfx.to_index_grid と同じ決め方なので、元と同じになる。7 枚とも一致を確かめた 2026-12-14）
+    濃さは「上の行の同じ所の濃さ」との XOR で持つ（LZ77 で縮みやすい。1 行目の上は 3 とみなす）。"""
     packed = bytearray(784)
-    for k, c in enumerate(shades):
-        packed[k >> 2] |= c << ((k & 3) * 2)
-    return bytes(packed) + rle(mask)
+    k = 0
+    up = [3] * 56
+    for row in grid:
+        cur = [0 if v == 0 else v - 1 for v in row]
+        for x, c in enumerate(cur):
+            packed[k >> 2] |= (c ^ up[x]) << ((k & 3) * 2)
+            k += 1
+        up = cur
+    return bytes(packed)
+
+
+W = 58          # 塗りつぶしの作業場の 1 行（56 ＋ 両側に透明の 1 ドット）
+
+
+def flood(blob):
+    """戦闘中のコードと同じ手順: 作業場（58×58、まわりは 0 = 透明）に濃さ＋1 を置き、白（1）で隣に 0 があるものを 0 にする。
+    前から・後ろからを交互に、変わらなくなるまでくり返す。戻り値: (作業場, くり返した回数)"""
+    buf = bytearray(W * W)
+    for k in range(3136):
+        y, x = divmod(k, 56)
+        i = (y + 1) * W + x + 1
+        up = (buf[i - W] - 1) & 3                  # 上の行の濃さ（1 行目の上はまわりの 0 なので 3）
+        buf[i] = (((blob[k >> 2] >> ((k & 3) * 2)) & 3) ^ up) + 1
+    sweeps = 0
+    lo, hi = W + 1, W * (W - 1) - 1
+    while True:
+        changed = False
+        rng = range(lo, hi) if sweeps % 2 == 0 else range(hi - 1, lo - 1, -1)
+        for i in rng:
+            if buf[i] == 1 and (buf[i - 1] == 0 or buf[i + 1] == 0 or buf[i - W] == 0 or buf[i + W] == 0):
+                buf[i] = 0
+                changed = True
+        sweeps += 1
+        if not changed:
+            return buf, sweeps
 
 
 def decode_pic(blob, yoff=8):
     """戦闘中のコードと同じ手順で 64×64 の 4bpp に展開する（確かめ用）。yoff = 56×56 を置く縦の位置"""
+    buf, _ = flood(blob)
     out = bytearray(2048)
-    p, run, t = 784, 0, 0
     for k in range(3136):
-        while run == 0:
-            run = blob[p]
-            p += 1
-            t ^= 1
-        run -= 1
-        if t:
+        y0, x0 = divmod(k, 56)
+        v = buf[(y0 + 1) * W + x0 + 1]
+        if not v:
             continue
-        c = (blob[k >> 2] >> ((k & 3) * 2)) & 3
-        x, y = k % 56 + 4, k // 56 + yoff
+        x, y = x0 + 4, y0 + yoff
         off = (y >> 3) * 256 + (x >> 3) * 32 + (y & 7) * 4 + ((x & 7) >> 1)
-        out[off] |= (c + 1) << ((x & 1) * 4)
+        out[off] |= v << ((x & 1) * 4)
     return bytes(out)
 
 
@@ -181,7 +207,7 @@ def main():
         for name, kind, fp, g, yoff in pics():
             want = (DATA / 'graphics' / f'{name}.4bpp').read_bytes()
             got = decode_pic(encode_pic(g))       # convert_gfx の .4bpp は下端にそろえた形（8）で比べる
-            print(f'{name}: 縦の位置 {yoff}（前は 8）・指紋 {fp:08X}・連長 {len(encode_pic(g)) - 784} バイト・展開 {"一致" if got == want else "不一致"}')
+            print(f'{name}: 縦の位置 {yoff}（前は 8）・指紋 {fp:08X}・塗りつぶし {flood(encode_pic(g))[1]} 回・展開 {"一致" if got == want else "不一致"}')
             bad += got != want
         return 1 if bad else 0
     img, info = build()

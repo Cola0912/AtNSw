@@ -82,7 +82,9 @@ def assemble_hook(ev):
     b.mkdir(exist_ok=True)
     base = HOOK_BASE + PF.HOOK_OFF
     o, elf, out = b / 'battle_hook.o', b / 'battle_hook.elf', b / 'battle_hook.bin'
-    rh.tool('as', '-mcpu=arm7tdmi', '-o', o, HOOK_SRC)
+    import os
+    test = ['--defsym', 'TEST_SHIFT=1'] if os.environ.get('RED_TEST_SHIFT') else []   # 試験だけ（run_emu_red）
+    rh.tool('as', '-mcpu=arm7tdmi', '--defsym', f'DEC_OFF={dec_off()}', *test, '-o', o, HOOK_SRC)
     rh.tool('ld', '-Ttext', f'{base:#x}', '-e', f'{base:#x}', '-o', elf, o)
     rh.tool('objcopy', '-O', 'binary', elf, out)
     syms = {}
@@ -174,7 +176,19 @@ def build_field(ev=None):
         raise ValueError(f'フィールドの処理が {len(blob)} バイトで置き場（{FIELD_MAX}）に入らない')
     ow = (DATA / 'graphics' / 'red_ow.2bpp').read_bytes()
     sb2 = ow[:192] + build_famicom(dlg)             # 下・上・左（歩くコマは使わない）＋ ファミコンの台本
+    dec, _ = _asm(DECODE_SRC, 0, 'decode_pic')      # 戦闘中の絵の展開（battle_hook.s が SB2 + DEC_OFF を呼ぶ）
+    sb2 = sb2.ljust(dec_off(dlg) - FIELD_SB2_OFF, b'\0') + dec
+    if FIELD_SB2_OFF + len(sb2) > 0x898:
+        raise ValueError(f'SB2 の空き（0x898 まで）に入らない: {FIELD_SB2_OFF + len(sb2):#x}')
     return blob, f, sb2
+
+
+DECODE_SRC = SRC.parent / 'decode_pic.s'
+
+
+def dec_off(dlg=None):
+    """decode_pic.s を置く SB2 の位置（ファミコンの台本のうしろ、4 の倍数）"""
+    return (FAMICOM_OFF + len(build_famicom(dlg)) + 3) & ~3
 
 
 def build_launch(base):
@@ -190,10 +204,11 @@ def build_flash(ev=None):
     """区画 30・31 に入れる 8192 バイト。
 
     +0x00 'RED' 版 2、+0x04〜+0x0B（pack_flash と同じ: 絵の数・常駐の位置 0x40・常駐の長さ・表の位置）
-    +0x0C FNV、+0x30 入口・saved、+0x38 u16 絵の LZ77 の位置、+0x3A u16 曲の LZ77 の位置（0 = 曲なし）、
-    +0x3C u16 曲の中の「番地を直す表」の位置
+    +0x0C FNV、+0x30 入口・saved、+0x38 u16 絵の LZ77 の位置、+0x3A u16 戦闘の曲の LZ77 の位置（0 = 曲なし）、
+    +0x3C u16 勝利の曲の LZ77 の位置（0 = なし。区画の終わりまで置く）
     +0x40 常駐コード（そのまま。話しかけたときに red_battle.s が HOOK_BASE へ読む。機械語は LZ77 でほとんど縮まない）
-    そのあと LZ77 の絵（pack_flash の形の見出し＋表＋絵。sprites[2] へ展開）と、LZ77 の曲（sprites[3] の頭へ展開）。
+    そのあと LZ77 の絵（pack_flash の形の見出し＋表＋絵。sprites[2] へ展開）、LZ77 の戦闘の曲（sprites[3] の頭へ展開）、
+    LZ77 の勝利の曲（sprites[2] の絵のうしろへ写しておき、勝ったときに sprites[3] へ展開）。
     曲は classic_audio のときだけ、手もとの初代 ROM から作る（gb_music.py）。"""
     import pack_flash as PF
     import gb_music
@@ -204,10 +219,15 @@ def build_flash(ev=None):
     pics, pinfo = PF.build(b'')
     pics = pics[:pinfo['end']]
     zp = lz10.compress(pics)
-    zs, sinfo = b'', {}
+    zs = zv = b''
+    sinfo = vinfo = {}
     if ev.get('classic_audio') and GB_ROM.exists():
-        song, sinfo = gb_music.build(GB_ROM.read_bytes())
-        zs = lz10.compress(song)
+        gb = GB_ROM.read_bytes()
+        song, sinfo = gb_music.build(gb, 'final_battle')
+        vic, vinfo = gb_music.build(gb, 'defeated_gym_leader')
+        if max(len(song), len(vic)) > 0x1200:
+            raise ValueError('曲が sprites[3] の作業場（+0x1200）に重なる')
+        zs, zv = lz10.compress(song), lz10.compress(vic)
     img = bytearray(b'\xff' * PF.SIZE)
     img[0:0x40] = bytes(0x40)
     img[0:4] = b'RED\x02'
@@ -216,7 +236,15 @@ def build_flash(ev=None):
     hook_end = 0x40 + len(hook)
     p_off = (hook_end + 3) & ~3
     s_off = (p_off + len(zp) + 3) & ~3 if zs else 0
-    end = (s_off + len(zs)) if zs else p_off + len(zp)
+    v_off = (s_off + len(zs) + 3) & ~3 if zv else 0
+    end = v_off + len(zv) if zv else (s_off + len(zs)) if zs else p_off + len(zp)
+    if zs:      # battle_hook.s の field_start: 区画 31 の s_off〜v_off を 0x1200 の置き場の後ろ寄せに読み、頭へ展開する
+        if s_off < 4096 or not v_off:
+            raise ValueError('戦闘の曲が区画 31 に入っていない')
+        if not lz10.check_inplace(zs, 0x1200, 0x1200 - (v_off - s_off)):
+            raise ValueError('戦闘の曲を、フィールドの置き場（0x1200）の中で展開できない')
+    if zv and ((len(pics) + 3) & ~3) + (PF.SIZE - v_off) > PF.SIZE:
+        raise ValueError('勝利の曲を sprites[2] の絵のうしろに写せない')
     if hook_end > 4096:
         raise ValueError('常駐コードが区画 30 に入らない')
     if end > PF.SIZE:
@@ -226,12 +254,15 @@ def build_flash(ev=None):
     img[p_off:p_off + len(zp)] = zp
     if zs:
         img[s_off:s_off + len(zs)] = zs
+    if zv:
+        img[v_off:v_off + len(zv)] = zv
     struct.pack_into('<II', img, 0x30, entry, saved)
-    struct.pack_into('<HHH', img, 0x38, p_off, s_off, sinfo.get('reloc_off', 0))
+    struct.pack_into('<HHH', img, 0x38, p_off, s_off, v_off)
     struct.pack_into('<I', img, 0x0C, fnv(bytes(img)))
     info = {'pics': pinfo['pics'], 'hook': len(hook), 'pics_lz': len(zp), 'pics_raw': len(pics),
-            'song_lz': len(zs), 'song_raw': sinfo.get('size', 0), 'end': end, 'entry': entry, 'saved': saved,
-            'p_off': p_off, 's_off': s_off}
+            'song_lz': len(zs), 'song_raw': sinfo.get('size', 0), 'victory_lz': len(zv),
+            'victory_raw': vinfo.get('size', 0), 'end': end, 'entry': entry, 'saved': saved,
+            'p_off': p_off, 's_off': s_off, 'v_off': v_off}
     return bytes(img), info
 
 

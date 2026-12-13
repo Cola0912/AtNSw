@@ -3,6 +3,7 @@
   python frlg_debug_system/tools/red_event/install_red.py --dry          # 組み立てて大きさを見るだけ（実機に触らない）
   python frlg_debug_system/tools/red_event/install_red.py [--obj N]      # いまのマップの NPC N をレッドにする（試し用）
   python frlg_debug_system/tools/red_event/install_red.py --home         # 自宅 2 階のレッド（本番の形。どこに立っていてもよい）
+  python frlg_debug_system/tools/red_event/install_red.py --home --launch  # ＋VBlank の入口も入れる（電源を入れるたびに要る）
   python frlg_debug_system/tools/red_event/install_red.py --report       # 入れたあとレポートを書く（RamScript・手持ちを残す）
   python frlg_debug_system/tools/red_event/install_red.py --uninstall   # 外す（RamScript・手持ち・区画 30・31 を消す）
 
@@ -23,7 +24,10 @@
   6. SB1+0x35DC・0x3A94: 台本に入りきらない文
   7. RamScript は自宅 2 階（組 4・番号 1）の NPC 0x30 に結びつける
   書く前に、書く所の今の中身を logs/red_event/install_backup_<時刻>.json に控える（--uninstall で戻す）。
-  **VBlank の入口（field_launch.s、72 バイト）は IWRAM に要り、電源を入れるたびに入れ直す。置き場は未定（これから）。**
+  **VBlank の入口（field_launch.s、72 バイト）は電源を入れるたびに入れ直す。** --launch で LAUNCH（0x0203A900、
+  gSaveDataBuffer の中の区画 D の後ろ）に置いて、VBlank の口（0x03002740）をつなぐ。**ここはレポートを書くと
+  上書きされるので、入口をつないでいる間はレポートを書かない**（書くとセーブの途中で止まるおそれ）。--report とは一緒に使えない。
+  レポートでも消えない置き場（IWRAM）は、まだ実機で確かめた空きが無い（docs/ewram_free.md・resident_hook.md）。
 """
 import argparse
 import json
@@ -45,6 +49,8 @@ STAGE = 0x0201C000          # gDecompressionBuffer（4096 バイトの仮置き�
 SCRATCH = 0x0201D800        # バンク切り替えのために ReadFlash に 4 バイト読ませる所
 FLASH = 0x0E000000
 SB2PTR = 0x0300423C
+VBLANK_SLOT = 0x03002740
+LAUNCH = 0x0203A900         # 入口の置き場（試し。レポートで消える。上の注意）
 BACKUP_DIR = GAME / 'logs' / 'red_event'
 
 
@@ -78,6 +84,28 @@ def write_sector(io, h, sec, data, log=print):
     return False
 
 
+def install_launch(io, h):
+    """VBlank の入口を LAUNCH に置き、いまの口へ鎖でつないでから口を差し替える（install_band.py と同じ手順）"""
+    import fastio
+    slot = int.from_bytes(bytes(h.dump(VBLANK_SLOT, 4)), 'little')
+    if slot == LAUNCH | 1:
+        print('入口はもう入っている', flush=True)
+        return True
+    code, saved_at = MB.build_launch(LAUNCH)
+    code = bytearray(code)
+    off = saved_at - LAUNCH
+    code[off:off + 4] = slot.to_bytes(4, 'little')      # 鎖の次 = いまの口（ROM の VBlank か B+SELECT の常駐）
+    code = bytes(code)
+    fastio.send(io, h, LAUNCH, code)
+    if h.hash(LAUNCH, len(code)) != fnv(code):
+        print('入口のハッシュが合わない（口は差し替えない）', flush=True)
+        return False
+    h.write(VBLANK_SLOT, (LAUNCH | 1).to_bytes(4, 'little'), slot.to_bytes(4, 'little'))
+    now = int.from_bytes(bytes(h.dump(VBLANK_SLOT, 4)), 'little')
+    print(f'入口 {len(code)} バイトを {LAUNCH:08X} に入れ、VBlank の口を {slot:08X} → {now:08X} にした', flush=True)
+    return now == LAUNCH | 1
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--obj', type=int, help='レッドにする NPC の番号（省くといちばん近い人）')
@@ -85,7 +113,11 @@ def main():
     ap.add_argument('--report', action='store_true', help='入れたあとレポートを書く')
     ap.add_argument('--uninstall', action='store_true')
     ap.add_argument('--home', action='store_true', help='自宅 2 階のレッドとして入れる（フィールドの処理も書く）')
+    ap.add_argument('--launch', action='store_true', help='VBlank の入口も入れる（--home と。レポートは書かない）')
     a = ap.parse_args()
+    if a.launch and (a.report or not a.home):
+        print('--launch は --home と使い、--report とは使わない（入口の置き場はレポートで上書きされる）', flush=True)
+        return 1
 
     script, party, info = MB.build()
     err = MB.check_sled(script, info)
@@ -124,6 +156,12 @@ def main():
             flag = sb1 + 0xEE0 + (MB.FLAG_DONE >> 3)  # 終わりの旗を下ろす
             v = h.dump(flag, 1)[0] & ~(1 << (MB.FLAG_DONE & 7))
             fastio.send(io, h, flag, bytes([v]))
+            slot = int.from_bytes(bytes(h.dump(VBLANK_SLOT, 4)), 'little')
+            if slot == LAUNCH | 1:                   # 入口を外す（つないでいた元の口へ）
+                _, saved_at = MB.build_launch(LAUNCH)
+                nxt = int.from_bytes(bytes(h.dump(saved_at, 4)), 'little')
+                h.write(VBLANK_SLOT, nxt.to_bytes(4, 'little'), slot.to_bytes(4, 'little'))
+                print(f'VBlank の口を {nxt:08X} に戻した', flush=True)
             ok = all(write_sector(io, h, s, b'\xff' * 4096) for s in (30, 31))
             print('外した' if ok else '区画を消せなかった', flush=True)
         else:
@@ -164,6 +202,8 @@ def main():
             else:
                 ok, _ = RS.install(io, h, script, tgt['id'])
             if not ok:
+                h.exit(); return 1
+            if a.launch and not install_launch(io, h):
                 h.exit(); return 1
             print('入れた（RAM。レポートを書くまでは、立ち上げ直すと台本と手持ちは消える。区画は残る）', flush=True)
         h.exit(); time.sleep(1.0)
