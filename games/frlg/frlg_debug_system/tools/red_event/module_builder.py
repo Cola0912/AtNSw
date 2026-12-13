@@ -1,0 +1,201 @@
+"""初代レッド戦の RamScript（NPC に話しかけたときの台本＋コード）を組み立てる。
+
+  python frlg_debug_system/tools/red_event/module_builder.py      # 並びを表示する
+
+できる物
+  script … SB1+0x3624 に置く本体（最大 995 バイト）。どの番地に置かれても動く
+  party  … SB2+<sb2_party_offset> に置くレッドの手持ち（100 バイト × 数）
+
+どこに置かれても動くようにする工夫（docs/red_event_research.md §4）
+  1. 文章は setvaddress 0 ＋ vmessage（相対番地）で出す。
+  2. コードは callasm 0x081C73B1（ROM の bx r2）で呼ぶ。r2 が引数の 3 バイト目を指しているので、そこから
+     ARM で入る（引数の残りと次の 2 バイトが害のない 1 命令になる）。
+  3. 戦闘に入ると SaveBlock1 が -124〜+124 バイト（4 の倍数）動くのに、台本の続きの番地は古いまま
+     残る。そこで waitstate の前後を、どこから読んでも同じ所へ流れ着く「nop の滑り台」にする。
+"""
+import json
+import struct
+import sys
+from pathlib import Path
+
+SYS = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(SYS / 'tools' / 'installer'), str(SYS / 'tests' / 'harness'), str(Path(__file__).parent)]
+import gametext  # noqa: E402
+import trainer_builder as TB  # noqa: E402
+
+DATA = SYS / 'data' / 'red_event'
+SRC = SYS / 'src' / 'modules' / 'red_event' / 'red_battle.s'
+MAX_SCRIPT = 995
+CALL_VIA_R2 = 0x081C73B1        # ROM の _call_via_r2（bx r2）。docs/red_event_research.md で確かめた
+ARM_FILL = bytes([0xA0, 0xE1])  # 引数の残り 1C 08 と合わせて ARM の 0xE1A0081C（mov r0, r12, lsl r8）になる
+MOVE = 124                      # SaveBlock1 の動く幅の最大（SetSaveBlocksPointers: Random() & 0x7C）
+
+# スクリプト命令（命令表 0x081662A0。番号は pokefirered と同じ）
+NOP, END, SPECIAL, SPECIALVAR, WAITSTATE = 0x00, 0x02, 0x25, 0x26, 0x27
+COMPARE_LOCAL_TO_VALUE, COMPARE_VAR_TO_VALUE = 0x1C, 0x21
+FACEPLAYER, WAITMESSAGE, CLOSEMESSAGE, LOCK, RELEASE, WAITBUTTONPRESS = 0x5A, 0x66, 0x68, 0x6A, 0x6C, 0x6D
+SETVADDRESS, VGOTO_IF, VMESSAGE, CALLASM = 0xB8, 0xBB, 0xBD, 0x23
+VAR_RESULT = 0x800D
+SPECIAL_HEAL, SPECIAL_OUTCOME = 0, 180          # HealPlayerParty / GetBattleOutcome（specials 表 0x08166644 の 0 番・180 番。ROM で確かめた）
+B_OUTCOME_WON = 1
+
+
+def text(s):
+    """せりふをゲームの文字コードへ。全角の ！ ？ は、ゲームの表（0xAB/0xAC、画面では全角に見える）に合わせる"""
+    return gametext.encode(s.replace('！', '!').replace('？', '?'))
+
+
+def load_all():
+    rd = lambda n: json.loads((DATA / n).read_text(encoding='utf-8'))
+    return TB.load(), rd('dialogue.json'), rd('event_config.json')
+
+
+def assemble(defs):
+    import run_harness as rh
+    args = []
+    for k, v in defs.items():
+        args += ['--defsym', f'{k}={v:#x}']
+    b = rh.B
+    b.mkdir(exist_ok=True)
+    o, elf, out = b / 'red_battle.o', b / 'red_battle.elf', b / 'red_battle.bin'
+    rh.tool('as', '-mcpu=arm7tdmi', *args, '-o', o, SRC)
+    rh.tool('ld', '-Ttext', '0', '-e', '0', '-o', elf, o)
+    rh.tool('objcopy', '-O', 'binary', elf, out)
+    return out.read_bytes()
+
+
+class Script:
+    """相対番地を後から埋めるための小さな組み立て台"""
+
+    def __init__(self):
+        self.b = bytearray()
+        self.fix = []          # (書く位置, ラベル, 基準の位置)
+        self.labels = {}
+
+    def here(self):
+        return len(self.b)
+
+    def put(self, *xs):
+        for x in xs:
+            self.b += bytes(x) if not isinstance(x, int) else bytes([x])
+
+    def label(self, name):
+        self.labels[name] = self.here()
+
+    def setvaddress(self):
+        pos = self.here()
+        self.put(SETVADDRESS, struct.pack('<I', 0))
+        return pos
+
+    def rel(self, name, base):
+        self.fix.append((self.here(), name, base))
+        self.put(bytes(4))
+
+    def message(self, name, base):
+        self.put(VMESSAGE)
+        self.rel(name, base)
+        self.put(WAITMESSAGE, WAITBUTTONPRESS)
+
+    def done(self):
+        for pos, name, base in self.fix:
+            struct.pack_into('<I', self.b, pos, self.labels[name] - base)
+        return bytes(self.b)
+
+
+def build(cfg=None, dlg=None, ev=None, classic=None):
+    t, d, e = load_all()
+    cfg, dlg, ev = cfg or t, dlg or d, ev or e
+    party = TB.build(cfg, classic=classic)
+    hdr = TB.header(cfg)
+    s = Script()
+
+    # ---- 戦う前
+    s.put(LOCK, FACEPLAYER)
+    if ev.get('heal_before'):
+        s.put(SPECIAL, struct.pack('<H', SPECIAL_HEAL))
+    v0 = s.setvaddress()
+    for i, _ in enumerate(dlg['before']):
+        s.message(f'before{i}', v0)
+    if dlg['before']:
+        s.put(CLOSEMESSAGE)
+    while (s.here() + 3) % 4:            # 引数の 3 バイト目（bx r2 の飛び先）を 4 バイト境界にする（ARM で入る）
+        s.put(NOP)
+    s.put(CALLASM, struct.pack('<I', CALL_VIA_R2), ARM_FILL)
+    entry = s.here()
+    # コードは長さが決まってから置く（番地の差を --defsym で渡すため、一度仮に組んで長さを知る）
+    probe = assemble({'HDR_OFF': 0x1001, 'PARTY_OFF': 0x1002, 'PARTY_LEN': 0x1003, 'RESUME_OFF': 0x1004})  # 小さい値は movs に縮み、同じ値は1つにまとまるので、別々の大きな値で
+    code_len = (len(probe) + 3) & ~3
+    hdr_pos = entry + code_len
+    texts_pre = hdr_pos + len(hdr)
+    pre_texts = [text(x) for x in dlg['before']]
+    pos = texts_pre
+    for i, tx in enumerate(pre_texts):
+        s.labels[f'before{i}'] = pos
+        pos += len(tx)
+    # 滑り台: W-MOVE+1 .. W-3 は nop、W-2 = compare_local_to_value 0,0（W-1 と W を引数として飲み込む）、
+    # W = waitstate、W+1 .. W+MOVE は nop。古い番地 W+1 から読み直すと、ずれが +4k なら W-3-… の nop から
+    # 入って W-2 の命令で W を飛び越え、ずれが -4k なら W+1 より後ろの nop から入る。どちらも後ろへ流れる。
+    sled_start = pos
+    W = sled_start + (MOVE - 1)
+    code = assemble({'HDR_OFF': hdr_pos - entry, 'PARTY_OFF': ev['sb2_party_offset'],
+                     'PARTY_LEN': len(party), 'RESUME_OFF': W - entry})
+    assert len(code) <= code_len
+    s.put(code.ljust(code_len, b'\x00'))
+    s.put(hdr)
+    for tx in pre_texts:
+        s.put(tx)
+    assert s.here() == sled_start
+    s.put(bytes([NOP]) * (W - 2 - sled_start))
+    s.put(COMPARE_LOCAL_TO_VALUE, 0, WAITSTATE)
+    assert s.here() == W + 1 and s.b[W] == WAITSTATE
+    s.put(bytes([NOP]) * MOVE)
+
+    # ---- 戦ったあと（ここから先は新しい番地で読まれる）
+    v1 = s.setvaddress()
+    s.put(SPECIALVAR, struct.pack('<HH', VAR_RESULT, SPECIAL_OUTCOME))
+    if ev.get('heal_after', True):
+        s.put(SPECIAL, struct.pack('<H', SPECIAL_HEAL))
+    s.put(COMPARE_VAR_TO_VALUE, struct.pack('<HH', VAR_RESULT, B_OUTCOME_WON))
+    s.put(VGOTO_IF, 1)
+    s.rel('won', v1)
+    for i, _ in enumerate(dlg['after_lose']):
+        s.message(f'lose{i}', v1)
+    s.put(CLOSEMESSAGE, RELEASE, END)
+    s.label('won')
+    for i, _ in enumerate(dlg['after_win']):
+        s.message(f'win{i}', v1)
+    s.put(CLOSEMESSAGE, RELEASE, END)
+    for key, lines in (('lose', dlg['after_lose']), ('win', dlg['after_win'])):
+        for i, x in enumerate(lines):
+            s.label(f'{key}{i}')
+            s.put(text(x))
+    script = s.done()
+    if len(script) > MAX_SCRIPT:
+        raise ValueError(f'RamScript が {len(script)} バイト（上限 {MAX_SCRIPT}）')
+    info = {'entry': entry, 'code_len': len(code), 'hdr': hdr_pos, 'sled': (sled_start, W + MOVE),
+            'waitstate': W, 'after': v1, 'size': len(script)}
+    return script, party, info
+
+
+def check_sled(script, info):
+    """滑り台の自己点検: ずれ -124〜+124（4 の倍数）のどれでも、古い番地から読み始めて
+    waitstate に当たらずに「戦ったあと」の setvaddress に着くこと"""
+    W, after = info['waitstate'], info['after']
+    lens = {NOP: 1, COMPARE_LOCAL_TO_VALUE: 3}
+    for delta in range(-MOVE, MOVE + 1, 4):
+        p = W + 1 - delta
+        while p != after:
+            op = script[p]
+            if op not in lens:
+                return f'ずれ {delta:+d}: {p} で 0x{op:02X} に当たった'
+            p += lens[op]
+    return None
+
+
+if __name__ == '__main__':
+    sc, pa, inf = build()
+    print(f'RamScript {inf["size"]} バイト（上限 {MAX_SCRIPT}）／手持ち {len(pa)} バイト')
+    print(f'  コード入口 +{inf["entry"]}（4 の倍数か: {inf["entry"] % 4 == 0}）、長さ {inf["code_len"]}')
+    print(f'  滑り台 +{inf["sled"][0]}〜+{inf["sled"][1]}、waitstate +{inf["waitstate"]}、戦ったあと +{inf["after"]}')
+    err = check_sled(sc, inf)
+    print('  滑り台の点検:', err or '全部のずれで合格')

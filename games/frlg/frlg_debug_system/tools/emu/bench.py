@@ -25,7 +25,12 @@ HERE = Path(__file__).resolve().parent
 GAME = HERE.parents[2]
 ROOT = GAME.parents[1]
 MGBA = ROOT / 'external' / 'toolchains' / 'mgba' / 'mGBA-0.10.5-win64' / 'mGBA.exe'
-ROM = GAME / 'data' / 'research' / 'rom' / 'switch_jp_fr.gba'
+ROM8 = GAME / 'data' / 'research' / 'rom' / 'switch_jp_fr.gba'
+# Switch 版は 0x08C00000 より先のデータも使う（戦闘の準備が 0x08C0051C などを LZ77 で展開する。2026-12-13
+# 書き込みの見張りで分かった）。8 MB の像だと先が無く、展開の大きさがでたらめになって戦闘・パソコンが真っ黒になる。
+# だから 16 MB の読み出し像があればそちらを使う（docs/red_event_research.md §6）。
+ROM16 = GAME / 'data' / 'research' / 'rom' / 'switch_jp_fr_16m.bin'
+ROM = ROM16 if ROM16.exists() else ROM8
 SAV = GAME / 'data' / 'research' / 'save' / 'switch_jp_fr_74-20.sav'
 WORK = Path.home() / 'AppData' / 'Local' / 'Temp' / 'frlg_bench'
 

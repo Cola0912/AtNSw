@@ -2,3 +2,10 @@
 data/
 logs/
 __pycache__/
+
+# 初代レッド戦: 設定の JSON だけは含める。ROM から取り出した素材（絵・パレット・音・鳴き声・生成物）は含めない
+!frlg_debug_system/data/
+frlg_debug_system/data/*
+!frlg_debug_system/data/red_event/
+frlg_debug_system/data/red_event/*
+!frlg_debug_system/data/red_event/*.json

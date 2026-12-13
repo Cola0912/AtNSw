@@ -1,0 +1,10 @@
+{
+  "_説明": "イベント全体の設定。heal_before/heal_after は戦闘の前後に手持ちを回復するか。npc は RamScript を結びつける NPC（null なら入れるときにその場で選ぶ）",
+  "heal_before": false,
+  "heal_after": true,
+  "prize_money": 0,
+  "sb2_party_offset": 352,
+  "npc": null,
+  "classic_gfx": false,
+  "classic_audio": false
+}
