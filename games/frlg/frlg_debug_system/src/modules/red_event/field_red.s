@@ -6,7 +6,7 @@
 @ field_tick を呼ぶ（r0 = この塊の頭）。
 @
 @ field_tick（割り込みの中。ゲームの関数は呼ばない）:
-@   1. フィールド（gMain.callback1 == CB1_Overworld）で、いまのマップが設定のマップのときだけ動く
+@   1. フィールド（gMain.callback1 == CB1_Overworld かつ callback2 == CB2_Overworld）で、いまのマップが設定のマップのときだけ動く
 @   2. レッド（設定の NPC 番号）がまだいなければ、gMain.callback1 を spawn_cb に 1 フレームだけ差し替える
 @      （本編の繰り返しの中で SpawnSpecialObjectEventParameterized を呼ぶため）
 @   3. いれば、そのスプライトの images を自前の表（どのコマも 1 枚の置き場を指す）に向け、
@@ -14,10 +14,18 @@
 @
 @ spawn_cb（本編の繰り返し。gMain.callback1 として 1 回だけ呼ばれる）:
 @   CB1_Overworld を呼び、レッドを出して、gMain.callback1 を CB1_Overworld に戻す
+@
+@ 勝ったあと（終わりの旗が立っている）:
+@   レッドがいれば remove_cb で消す（RemoveObjectEvent と同じ: active を落として DestroySprite）。
+@   ゲームの removeobject は、型の無い人だとでたらめな旗を立てるので使わない。
+@   いなければ、gMapHeader.events を置き場の写しに向け、ファミコンを調べたときの台本を差し替える。
 
     .equ GMAIN,        0x030022E0
     .equ SB1PTR,       0x03004238
+    .equ SB2PTR,       0x0300423C
     .equ FIELD_CB1,    0x08059605   @ CB1_Overworld
+    .equ FIELD_CB2,    0x08059685   @ CB2_Overworld（フィールドで歩ける間の gMain.callback2。エミュで確かめた）
+    .equ FIELD_CB2B,   0x08059679   @ CB2_OverworldBasic と見られる（台本が動いている間。エミュで確かめた）
     .equ SPAWN,        0x080618F1   @ SpawnSpecialObjectEventParameterized(gfx, 動き, 番号, x+7, y+7, 高さ)
     .equ OBJ_EVENTS,   0x02036D68   @ gObjectEvents（1 つ 0x24 × 16）
     .equ SPRITES,      0x020205B8   @ gSprites（1 つ 0x44）
@@ -25,6 +33,8 @@
     .equ PLTT_FADED,   0x02037528
     .equ PAL_FADE,     0x020379E8   @ gPaletteFade（+7 の 7 ビット目が active）
     .equ OBJ_VRAM,     0x06010000
+    .equ MAP_HEADER,   0x02036D2C   @ gMapHeader（+4 events）。ROM から 109 回参照
+    .equ DESTROY_SPRITE, 0x0800A77D @ DestroySprite（Thumb）
 
     .syntax unified
     .thumb
@@ -46,6 +56,14 @@ field_tick:                             @ r0 = 塊の頭（field_head）
     ldr     r3, =FIELD_CB1
     cmp     r2, r3
     bne     97f
+    ldr     r2, [r1, #4]                @ 戦闘の準備（CB2_InitBattle）の間も callback1 はフィールドのまま。
+    ldr     r3, =FIELD_CB2              @ そのときスプライトの表は戦闘用に作り直されているので、callback2 も見る
+    cmp     r2, r3                      @ （見ないと、レッドだった番号のスプライト＝HP の枠のタイルに描いてしまう）
+    beq     8f
+    ldr     r3, =FIELD_CB2B
+    cmp     r2, r3
+    bne     97f
+8:
     ldr     r1, =SB1PTR
     ldr     r1, [r1]
     ldrb    r2, [r1, #4]                @ mapGroup
@@ -58,30 +76,22 @@ field_tick:                             @ r0 = 塊の頭（field_head）
     beq     9f
 97: b       99f
 9:
-    @ レッドを探す（active・番号・マップが合うもの）。ついでに主人公の座標も見る
-    ldr     r4, =OBJ_EVENTS
-    movs    r5, #16
-    movs    r6, #0                      @ 見つかったレッド
-10: ldrb    r0, [r4]
+    bl      find_red
+    adds    r6, r0, #0                  @ r6 = レッド（いなければ 0）
+    ldr     r1, =SB1PTR                 @ 終わりの旗（SB1 + 旗の位置 の cfg+3 ビット目）
+    ldr     r1, [r1]
+    ldrh    r2, [r7, #10]
+    ldrb    r0, [r1, r2]
+    ldrb    r2, [r7, #3]
+    lsrs    r0, r2
     lsls    r0, r0, #31
-    beq     12f
-    ldrb    r0, [r4, #8]
-    ldrb    r2, [r7, #2]
-    cmp     r0, r2
-    bne     12f
-    ldrb    r0, [r4, #9]
-    ldrb    r2, [r7, #1]
-    cmp     r0, r2
-    bne     12f
-    ldrb    r0, [r4, #10]
-    ldrb    r2, [r7, #0]
-    cmp     r0, r2
-    bne     12f
-    adds    r6, r4, #0
-    b       13f
-12: adds    r4, #0x24
-    subs    r5, #1
-    bne     10b
+    beq     13f
+    cmp     r6, #0
+    beq     40f
+    adr     r0, remove_cb               @ いる → 本編の繰り返しの中で消してもらう
+    b       17f
+40: bl      patch_events
+    b       99f
 13: cmp     r6, #0
     bne     20f
     @ いない → 主人公がレッドの場所に立っていなければ、出してもらう
@@ -108,7 +118,7 @@ field_tick:                             @ r0 = 塊の頭（field_head）
     subs    r5, #1
     bne     14b
 16: adr     r0, spawn_cb
-    adds    r0, #1
+17: adds    r0, #1
     ldr     r1, =GMAIN
     str     r0, [r1]
     b       99f
@@ -147,7 +157,10 @@ field_tick:                             @ r0 = 塊の頭（field_head）
     blo     23f
     movs    r1, #2                      @ 西・東
 23: lsls    r1, r1, #6                  @ × 64 バイト
-    adr     r0, frames
+    ldr     r0, =SB2PTR
+    ldr     r0, [r0]
+    ldrh    r3, [r7, #20]
+    adds    r0, r0, r3                  @ SB2 + cfg+20 = 初代のコマ 3 つ
     adds    r0, r0, r1                  @ r0 = 初代のコマ（2bpp 4 タイル）
     adds    r1, r2, #0                  @ r1 = 絵（4bpp 8 タイル、16×32）
     bl      expand
@@ -251,6 +264,121 @@ expand:
     pop     {r0}
     bx      r0
 
+
+@ r7 = cfg。返り値 r0 = レッドの ObjectEvent（active・番号・マップが合うもの）、いなければ 0。r1〜r3 を使う
+find_red:
+    ldr     r1, =OBJ_EVENTS
+    movs    r3, #16
+10: ldrb    r0, [r1]
+    lsls    r0, r0, #31
+    beq     12f
+    ldrb    r0, [r1, #8]
+    ldrb    r2, [r7, #2]
+    cmp     r0, r2
+    bne     12f
+    ldrb    r0, [r1, #9]                @ mapNum
+    ldrb    r2, [r7, #1]
+    cmp     r0, r2
+    bne     12f
+    ldrb    r0, [r1, #10]               @ mapGroup
+    ldrb    r2, [r7, #0]
+    cmp     r0, r2
+    bne     12f
+    adds    r0, r1, #0
+    bx      lr
+12: adds    r1, #0x24
+    subs    r3, #1
+    bne     10b
+    movs    r0, #0
+    bx      lr
+
+@ gMapHeader.events を置き場（SB1 + cfg+8）の写しに向ける。ファミコン（cfg+12 の x, y）の台本だけ SB1 + cfg+14 にする
+@ 写し元は ROM のこのマップの MapEvents（cfg+16）。SaveBlock1 が動いたら写し直す
+patch_events:
+    push    {r4-r6, lr}
+    ldr     r1, =SB1PTR
+    ldr     r6, [r1]
+    ldrh    r2, [r7, #8]
+    adds    r4, r6, r2                  @ r4 = 写し先
+    ldr     r5, =MAP_HEADER
+    ldr     r0, [r5, #4]
+    cmp     r0, r4
+    beq     49f
+    ldr     r1, [r7, #16]               @ ROM の MapEvents
+    cmp     r0, r1
+    bne     49f                         @ 思っていた物でなければ触らない
+    movs    r2, #0
+41: ldr     r3, [r1, r2]                @ 0x14 バイト
+    str     r3, [r4, r2]
+    adds    r2, #4
+    cmp     r2, #0x14
+    blo     41b
+    ldrb    r3, [r4, #3]                @ bgEventCount
+    cmp     r3, #20
+    bhi     49f
+    ldr     r1, [r4, #0x10]             @ ROM の bgEvents
+    adds    r0, r4, #0
+    adds    r0, #0x14
+    str     r0, [r4, #0x10]
+42: cmp     r3, #0
+    beq     45f
+    ldr     r2, [r1]                    @ x | y << 16
+    str     r2, [r0]
+    ldr     r2, [r1, #4]
+    str     r2, [r0, #4]
+    ldr     r2, [r1, #8]
+    str     r2, [r0, #8]
+    ldrh    r2, [r0]
+    push    {r3}
+    ldrb    r3, [r7, #12]
+    cmp     r2, r3
+    bne     43f
+    ldrh    r2, [r0, #2]
+    ldrb    r3, [r7, #13]
+    cmp     r2, r3
+    bne     43f
+    ldr     r2, =SB2PTR
+    ldr     r2, [r2]
+    ldrh    r3, [r7, #14]
+    adds    r2, r2, r3
+    str     r2, [r0, #8]                @ ファミコンの台本（SB2 + cfg+14）
+43: pop     {r3}
+    adds    r0, #12
+    adds    r1, #12
+    subs    r3, #1
+    b       42b
+45: str     r4, [r5, #4]
+49: pop     {r4-r6}
+    pop     {r0}
+    bx      r0
+
+    .align 2
+remove_cb:                              @ gMain.callback1 として本編から呼ばれる
+    push    {r4, r7, lr}
+    ldr     r0, =FIELD_CB1
+    bl      call_r0
+    adr     r7, cfg
+    bl      find_red
+    cmp     r0, #0
+    beq     51f
+    ldrb    r1, [r0]
+    movs    r2, #0xFE
+    ands    r1, r2
+    strb    r1, [r0]                    @ active = 0
+    ldrb    r0, [r0, #4]
+    movs    r1, #0x44
+    muls    r0, r1, r0
+    ldr     r1, =SPRITES
+    adds    r0, r0, r1                  @ images は自前の表（大きさ 0x100 = 8 タイル）のまま
+    ldr     r1, =DESTROY_SPRITE
+    bl      call_r1
+51: ldr     r0, =GMAIN
+    ldr     r1, =FIELD_CB1
+    str     r1, [r0]
+    pop     {r4, r7}
+    pop     {r0}
+    bx      r0
+
     .align 2
 spawn_cb:                               @ gMain.callback1 として本編から呼ばれる
     push    {r4, lr}
@@ -279,6 +407,8 @@ spawn_cb:                               @ gMain.callback1 として本編から�
 
 call_r0:
     bx      r0
+call_r1:
+    bx      r1
 call_r12:
     bx      r12
 
@@ -286,17 +416,20 @@ call_r12:
     .pool
 @ 設定（組み立ての道具が書き換える）
     .align 2
+    .global cfg
 cfg:
     .byte 4, 1                          @ +0 マップ組・番号（自宅 2 階）
-    .byte 0x30, 0                       @ +2 レッドの NPC 番号・予備
+    .byte 0x30, 7                       @ +2 レッドの NPC 番号・終わりの旗のビット
     .byte 6, 6                          @ +4 x, y（ファミコンの前）
     .byte 18, 7                         @ +6 gfx（YOUNGSTER: 自分のパレットを持つ 16×32 の人）・動き（上を向く）
-    .hword 0x348C                       @ +8 置き場（表＋絵 336 バイト）の SB1 からの位置
-    .hword 0                            @ +10 予備
+    .hword 0x348C                       @ +8 置き場（表＋絵 336 バイト。勝ったあとは MapEvents の写し）の SB1 からの位置
+    .hword 0x0F74                       @ +10 終わりの旗のバイトの SB1 からの位置（旗 0x4A7: 0xEE0 + 0x94）
+    .byte 6, 5                          @ +12 ファミコンの x, y
+    .hword 0x0644                       @ +14 ファミコンを調べたときの台本の SB2 からの位置
+    .word 0x08377054                    @ +16 ROM のこのマップの MapEvents
+    .hword 0x0584                       @ +20 初代のコマ 下・上・左（2bpp 4 タイルずつ、192 バイト）の SB2 からの位置
+    .hword 0                            @ +22 予備
 colors:
     .hword 0, 0x7FFF, 0x5294, 0x0000    @ 0 透明・1 白・2 明るい灰・3 黒（組み立ての道具が書き換える）
-    .global frames
-frames:
-    .space 192                          @ 初代のコマ 下・上・左（2bpp 4 タイルずつ）
     .global field_end
 field_end:

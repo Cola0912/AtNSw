@@ -11,6 +11,7 @@ ACE は使わず、台から直接 RAM に書く（実機の前の確認）。�
 """
 import argparse
 import json
+import os
 import struct
 import sys
 import time
@@ -263,9 +264,10 @@ def shot(b, name, log):
         log.append(f'  画面: {dst}')
 
 
-LAUNCH_EMU = 0x0203A900     # エミュの試験だけの入口の置き場（実機では IWRAM の消えない所に置く）
+LAUNCH_EMU = 0x0203A900     # 入口の置き場（--launch で変える。実機では IWRAM の消えない所に置く）
 INTR_VBLANK = 0x03002740
 PAL_FADE = 0x020379E8
+MAP_HEADER = 0x02036D2C     # gMapHeader（+4 events）
 
 
 def ow_expected(frame):
@@ -293,9 +295,10 @@ def find_obj(b, local_id):
 
 def field_setup(b, near, say, errs, log):
     """フィールドの処理を入れ、近くの NPC の一時台本（warp）で自宅 2 階へ飛び、出てきたレッドを返す"""
-    blob, f = MB.build_field()
+    blob, f, sb2data = MB.build_field()
     sb1 = b.u32(SB1PTR)
     b.write(sb1 + MB.FIELD_OFF, blob)
+    b.write(b.u32(SB2PTR) + MB.FIELD_SB2_OFF, sb2data)
     launch, saved_at = MB.build_launch(LAUNCH_EMU)
     b.write(LAUNCH_EMU, launch)
     b.write(saved_at, struct.pack('<I', b.u32(INTR_VBLANK)))
@@ -361,15 +364,20 @@ def main():
     ap.add_argument('--no-flash', action='store_true', help='区画 30・31 を書かない（FRLG の絵のまま戦う）')
     ap.add_argument('--sav', default=None, help='使うセーブ（省くと bench.SAV＝いちばん新しい実機のセーブ）')
     ap.add_argument('--field', action='store_true', help='自宅 2 階に飛び、常駐が出すレッド（初代の姿）と戦う')
+    ap.add_argument('--launch', type=lambda v: int(v, 0), default=None, help='入口の置き場（例 0x030049E8。IWRAM の候補を試す）')
     ap.add_argument('--lose', action='store_true', help='自分の手持ちを HP 1 にして「はねる」だけで戦い、負ける道を通す')
+    ap.add_argument('--decline', action='store_true', help='「しょうぶを うけますか？」で いいえ を選ぶ道を通す')
     ap.add_argument('--weak', action='store_true', help='レッドの手持ちを Lv5 にする（勝つ道の試験）')
     a = ap.parse_args()
+    global LAUNCH_EMU
+    if a.launch:
+        LAUNCH_EMU = a.launch
     cfg = TB.load()
     if a.weak:
         cfg = json.loads(json.dumps(cfg))
         for m in cfg['party']:
             m['level'] = 5
-    script, party, info = MB.build(cfg=cfg)
+    script, party, info = MB.build(cfg=cfg)   # 動かす人はレッドの番号（--field で無いときは、結びつけた NPC に合わせて組み直す）
     err = MB.check_sled(script, info)
     log, errs = [], []
     say = lambda s: (log.append(s), print(s, flush=True))
@@ -403,8 +411,12 @@ def main():
                 if r != 0:
                     errs.append(f'区画 {sec} に書けない')
             say(f'区画 30・31 に書いた（{finfo["end"]} バイト、常駐 {finfo["hook"]} バイト）')
+        if not a.field:
+            script, party, info = MB.build(cfg=cfg, local_id=tgt['id'])
         b.write(sb2 + 0x160, party)
         b.write(sb1 + RS.OFF_SUM, RS.build(script, tgt['map_group'], tgt['map_num'], tgt['id']))
+        for off, data in info['sb1_extra']:          # 台本に入りきらない文
+            b.write(sb1 + off, data)
         say(f'SB1 {sb1:08X} SB2 {sb2:08X}／NPC {tgt["id"]}（{tgt["x"]},{tgt["y"]}）に結びつけた')
         mine0 = party_summary(bytes(b.read(PLAYER_PARTY, 600)))
         if a.lose:                                   # 負ける道: 先頭を HP 1、ほかを HP 0 にする（エミュの RAM だけ）
@@ -415,8 +427,47 @@ def main():
         b.press(A, frames=8, after=60)
         shot(b, 'red_01_before', log)
         started = False
-        for i in range(len(MB.load_all()[1]['before'])):       # 前のせりふを送る
+        dlg = MB.load_all()[1]
+        for i in range(len(dlg['before'])):          # 前のせりふを送る
             b.press(A, frames=8, after=40)
+        b.run(0.8)
+        shot(b, 'red_01b_question', log)             # しょうぶを うけますか？
+        if a.decline:
+            b.press(B_, frames=8, after=40)          # いいえ
+            for _ in range(len(dlg['no']) + 1):
+                b.press(B_, frames=8, after=40)
+            b.run(1.0)
+            cb1 = b.u32(CB1)
+            red_ok = True
+            if a.field:
+                f = {**MB.FIELD_DEFAULT, **MB.load_all()[2].get('field', {})}
+                red_ok = find_obj(b, f['local_id'])[0] is not None
+            p0 = here(b)
+            for k in ('DOWN', 'LEFT', 'RIGHT', 'UP'):
+                b.press(KEY[k], frames=16, after=16)
+                if here(b) != p0:
+                    break
+            moved = here(b) != p0
+            say(f'いいえ: 戦闘 {"無し" if cb1 == FIELD_CB1 else "あり"}・レッド {"いる" if red_ok else "いない"}・動ける {moved}')
+            if cb1 != FIELD_CB1: errs.append('いいえ なのに戦闘が始まった')
+            if not red_ok: errs.append('いいえ のあとレッドが消えた')
+            if not moved: errs.append('いいえ のあと動けない')
+            say('合格' if not errs else '不合格:\n  ' + '\n  '.join(errs))
+            return 1 if errs else 0
+        b.press(A, frames=8, after=40)               # はい
+        for i in range(len(dlg['yes'])):
+            b.press(A, frames=8, after=40)
+        b.run(1.0)                                   # 白く光る
+        for i in range(len(dlg['yes_after_flash'])):
+            b.press(A, frames=8, after=20)
+        b.run(0.4)
+        shot(b, 'red_02_mono', log)                  # 画面が一瞬モノクロになる
+        faded = struct.unpack('<256H', bytes(b.read(0x02037528, 512)))     # BG の 256 色
+        n_gray = sum(((c & 31) == ((c >> 5) & 31) == ((c >> 10) & 31)) for c in faded)
+        gray = n_gray >= 200                         # 切り替えの演出（ボールの絵など）が自分の色を少し入れる
+        say(f'戦闘に入る前の色: BG 256 色のうち灰色 {n_gray}')
+        if not gray:
+            errs.append('戦闘に入る前に画面がモノクロになっていない')
         for i in range(40):                          # 画面の切り替えが終わって戦闘に入るまで（押さずに待つ）
             cb2 = b.u32(0x030022E4)
             say(f'  {i * 0.5:4.1f} 秒 cb1 {b.u32(CB1):08X} cb2 {cb2:08X} 型 {b.u32(BATTLE_TYPE):X}')
@@ -471,6 +522,12 @@ def main():
                     fight_turn(b, a.lose)
                 if n == 3:
                     shot(b, 'red_04_battle', log)
+                if n in (6, 9):
+                    shot(b, f'red_04_battle_{n}', log)
+                if n == 7 and os.environ.get('RED_QUAKE_SHOTS'):   # じしんの揺れの最中を細かく撮る（調べもの用）
+                    for k in range(12):
+                        b.run(0.08)
+                        shot(b, f'quake_{k:02d}', log)
                 if not a.no_flash and b.u32(CB1) != FIELD_CB1:
                     foe = b.u16(BATTLE_MONS + 0x58)
                     nb, nv = enemy_pic(b)
@@ -496,13 +553,25 @@ def main():
             say(f'戦闘の結果 {out}（1 勝ち 2 負け）／SB1 {sb1:08X} → {sb1b:08X}（ずれ {sb1b - sb1:+d}）')
             shot(b, 'red_05_after', log)
             # せりふは B で送る（A だと台本が終わったあとにもう一度話しかけて、2 回目の戦闘が始まってしまう）
-            for _ in range(8):
-                b.press(B_, frames=8, after=40)
-            b.run(1.5)
+            for k in range(26 if a.lose else 14):    # 負けは「めのまえが まっくらに」→ 回復の会話まで送る
+                b.press(B_, frames=8, after=50)
+                if k == 3:
+                    shot(b, 'red_05b_tv', log)
+            b.run(4.0)                               # 数秒の無音 → 元の曲
             res = b.u16(VAR_RESULT)
             say(f'VAR_RESULT {res}')
-            if res != out:
+            if not a.lose and res != out:
                 errs.append(f'台本が戦闘のあとに続いていない（VAR_RESULT {res}・結果 {out}）')
+            sb1n = b.u32(SB1PTR)
+            done = bool(b.read(sb1n + 0xEE0 + (MB.FLAG_DONE >> 3), 1)[0] >> (MB.FLAG_DONE & 7) & 1)
+            say(f'終わりの旗 0x{MB.FLAG_DONE:X}: {done}（勝ちなら True・負けなら False のはず）')
+            if done != (out == 1):
+                errs.append('終わりの旗が結果と合わない')
+            if a.lose:
+                loc = tuple(b.read(sb1n + 4, 2))
+                say(f'負けたあとの場所 {loc}（目の前が真っ暗 → 最後に回復した所）')
+                if a.field and loc == tuple(MB.FIELD_DEFAULT['map']):
+                    errs.append('負けたのに自宅 2 階のまま（目の前が真っ暗にならない）')
             mine = party_summary(bytes(b.read(PLAYER_PARTY, 600)))
             hurt = [m for m in mine if m['hp'] != m['max_hp']]
             say(f'回復: {"全員満タン" if not hurt else hurt}')
@@ -524,17 +593,28 @@ def main():
             if here(b) == p0:
                 errs.append('戦闘のあと動けない（台本が終わっていない）')
             shot(b, 'red_06_end', log)
-            if a.field:                              # 戦ったあとも、レッドが初代の姿でそこにいるか
+            if a.field and not a.lose:               # 勝ったあと: レッドが消え、ファミコンの台本が差し替わる
                 f = {**MB.FIELD_DEFAULT, **MB.load_all()[2].get('field', {})}
                 red, raw = find_obj(b, f['local_id'])
-                if red is None:
-                    errs.append('戦ったあとレッドがいない')
+                say(f'勝ったあとのレッド: {"いない" if red is None else "まだいる"}')
+                if red is not None:
+                    errs.append('勝ったあともレッドが消えない')
+                ev_ptr = b.u32(MAP_HEADER + 4)
+                want_ev = b.u32(SB1PTR) + MB.FIELD_BUF_OFF
+                say(f'gMapHeader.events {ev_ptr:08X}（{want_ev:08X} のはず）')
+                if ev_ptr != want_ev:
+                    errs.append('ファミコンの台本が差し替わっていない（gMapHeader.events）')
+                if walk(b, f.get('famicom_x', 6), f.get('famicom_y', 5)):   # ファミコンを調べる
+                    b.press(A, frames=8, after=60)
+                    shot(b, 'red_07_famicom1', log)
+                    b.press(A, frames=8, after=60)
+                    shot(b, 'red_07_famicom2', log)
+                    b.press(A, frames=8, after=60)
+                    shot(b, 'red_07_famicom3', log)
+                    b.press(A, frames=8, after=60)
+                    b.run(1.0)
                 else:
-                    spr = SPRITES + raw[4] * 0x44
-                    ok = b.u32(spr + 0x0C) == b.u32(SB1PTR) + MB.FIELD_BUF_OFF
-                    say(f'戦ったあとのレッド: ({red["x"]},{red["y"]})・images {"自前" if ok else "ゲームのまま"}')
-                    if not ok:
-                        errs.append('戦ったあとのレッドが初代の姿でない')
+                    errs.append('ファミコンの前に立てない')
                 hook = b.u32(INTR_VBLANK)
                 say(f'戦ったあとの VBlank の口 {hook:08X}（入口 {LAUNCH_EMU | 1:08X} に戻っているはず）')
                 if hook != LAUNCH_EMU | 1:

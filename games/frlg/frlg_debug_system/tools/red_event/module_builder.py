@@ -35,6 +35,24 @@ NOP, END, SPECIAL, SPECIALVAR, WAITSTATE = 0x00, 0x02, 0x25, 0x26, 0x27
 COMPARE_LOCAL_TO_VALUE, COMPARE_VAR_TO_VALUE = 0x1C, 0x21
 FACEPLAYER, WAITMESSAGE, CLOSEMESSAGE, LOCK, RELEASE, WAITBUTTONPRESS = 0x5A, 0x66, 0x68, 0x6A, 0x6C, 0x6D
 SETVADDRESS, VGOTO_IF, VMESSAGE, CALLASM = 0xB8, 0xBB, 0xBD, 0x23
+GOTO, DELAY, SETFLAG, FADEDEFAULTBGM, FADEOUTBGM = 0x05, 0x28, 0x29, 0x35, 0x37
+APPLYMOVEMENT, WAITMOVEMENT, LOCKALL, RELEASEALL, YESNOBOX = 0x4F, 0x51, 0x69, 0x6B, 0x6E
+FADESCREENSPEED, TEXTCOLOR = 0x98, 0xC7
+FADE_FROM_WHITE, FADE_TO_WHITE = 2, 3
+COLOR = {'red': 0, 'narr': 3}                   # NPC_TEXT_COLOR_MALE（青）・NEUTRAL（黒）
+COND_NE = 5
+FLAG_DONE = 0x4A7                               # FLAG_UNUSED_0x4A7（pokefirered で未使用。勝ったら立てる。レポートで残る）
+SCRIPT_FIELD_WHITEOUT = 0x081999D4              # EventScript_FieldWhiteOut（checkmoney 1 から始まる並びを ROM で探した）
+# 動きの並び（ROM の中で「動き, step_end(0xFE)」になっている所をそのまま指す）
+MOVE_FACE_PLAYER = 0x081981A7                   # 4A FE
+MOVE_FACE_UP = 0x081721F0                       # 01 FE
+MOVE_WALK_SLOW_UP = 0x0816C521                  # 0D FE
+# RamScript（SB1+0x3624〜、上限 995）に入りきらない文を置く SB1 の空き（docs/red_event_spec.md §3.6）。
+# 台本と同じ SaveBlock1 の中なので、台本からの距離は変わらない（戦闘で SaveBlock1 が動いても vmessage で届く）
+RS_SCRIPT_OFF = 0x3624
+TEXT_AREAS = {'A': (0x3A94, 64),                # unused_3A94
+              'B': (0x35DC, 64)}                # 0x348C〜0x361B（400）のうち、フィールドの置き場 336 の後ろ
+TEXT_PLACE = {'gone0': 'A', 'gone1': 'A', 'wintv0': 'B', 'question': 'B', 'yes0': 'B'}
 VAR_RESULT = 0x800D
 SPECIAL_HEAL, SPECIAL_OUTCOME = 0, 180          # HealPlayerParty / GetBattleOutcome（specials 表 0x08166644 の 0 番・180 番。ROM で確かめた）
 B_OUTCOME_WON = 1
@@ -42,7 +60,7 @@ B_OUTCOME_WON = 1
 
 def text(s):
     """せりふをゲームの文字コードへ。全角の ！ ？ は、ゲームの表（0xAB/0xAC、画面では全角に見える）に合わせる"""
-    return gametext.encode(s.replace('！', '!').replace('？', '?'))
+    return gametext.encode(s.replace('！', '!').replace('？', '?').replace('ー', '-'))   # 長音は 0xAE（charmap の 'ー'）
 
 
 def load_all():
@@ -110,26 +128,52 @@ def _asm(src, base, name, defs=()):
     return out.read_bytes(), syms
 
 
+FIELD_SB2_OFF = 0x584        # SB2 の空き（バトルタワーの余白 filler_4D1 0x581〜0x897）: 初代のコマ 192 ＋ ファミコンの台本
+FAMICOM_OFF = FIELD_SB2_OFF + 192
+FAMICOM_MAX = 0x898 - FAMICOM_OFF
+MAP_EVENTS_2F = 0x08377054   # ROM の自宅 2 階の MapEvents（bgEvents 0x08377030 を指す。ROM で探した）
+
+
+def build_famicom(dlg=None):
+    """勝ったあとにファミコンを調べたときの台本（どこに置いても動く: setvaddress 0 ＋ vmessage）"""
+    dlg = dlg or load_all()[1]
+    s = Script()
+    v = s.setvaddress()
+    s.put(LOCKALL, TEXTCOLOR, COLOR['narr'])
+    for i, _ in enumerate(dlg['famicom']):
+        s.message(f'f{i}', v)
+    s.put(CLOSEMESSAGE, RELEASEALL, END)
+    for i, x in enumerate(dlg['famicom']):
+        s.label(f'f{i}')
+        s.put(text(x))
+    b = s.done()
+    if len(b) > FAMICOM_MAX:
+        raise ValueError(f'ファミコンの台本が {len(b)} バイト（上限 {FAMICOM_MAX}）')
+    return b
+
+
 def build_field(ev=None):
-    """自宅 2 階のレッド（SB1+FIELD_OFF に置く塊）。位置に依存しないので 0 番地で組む"""
+    """自宅 2 階のレッド。返り値 (SB1+FIELD_OFF に置く塊, 設定, SB2+FIELD_SB2_OFF に置く物)。位置に依存しないので 0 番地で組む"""
     import convert_gfx as CG
-    ev = ev or load_all()[2]
+    _, dlg, ev0 = load_all()
+    ev = ev or ev0
     f = {**FIELD_DEFAULT, **ev.get('field', {})}
     blob, syms = _asm(FIELD_SRC, 0, 'field_red')
     blob = bytearray(blob)
-    cfg = blob.index(bytes([4, 1, 0x30, 0, 6, 6, 18, 7]))   # field_red.s の cfg の初期値（12 バイト）＋ colors（8）
-    struct.pack_into('<BBBBBBBBH', blob, cfg, f['map'][0], f['map'][1], f['local_id'], 0, f['x'], f['y'],
-                     f['gfx'], f['movement'], FIELD_BUF_OFF)
+    cfg = syms['cfg']
+    struct.pack_into('<BBBBBBBBHHBBHIHH', blob, cfg, f['map'][0], f['map'][1], f['local_id'], FLAG_DONE & 7,
+                     f['x'], f['y'], f['gfx'], f['movement'], FIELD_BUF_OFF, 0xEE0 + (FLAG_DONE >> 3),
+                     f.get('famicom_x', 6), f.get('famicom_y', 5), FAMICOM_OFF, MAP_EVENTS_2F, FIELD_SB2_OFF, 0)
     pal = CG.palette_bytes(ev.get('classic_palette') or CG.DEFAULT_PALETTE)
     white, light, black = pal[2:4], pal[4:6], pal[8:10]
-    blob[cfg + 12:cfg + 20] = b'\x00\x00' + white + light + black
-    ow = (DATA / 'graphics' / 'red_ow.2bpp').read_bytes()
-    fr = syms['frames']
-    blob[fr:fr + 192] = ow[:192]                   # 下・上・左（歩くコマは使わない）
+    c = syms['colors']
+    blob[c:c + 8] = b'\x00\x00' + white + light + black
     blob = bytes(blob)
     if len(blob) > FIELD_MAX:
         raise ValueError(f'フィールドの処理が {len(blob)} バイトで置き場（{FIELD_MAX}）に入らない')
-    return blob, f
+    ow = (DATA / 'graphics' / 'red_ow.2bpp').read_bytes()
+    sb2 = ow[:192] + build_famicom(dlg)             # 下・上・左（歩くコマは使わない）＋ ファミコンの台本
+    return blob, f, sb2
 
 
 def build_launch(base):
@@ -201,26 +245,54 @@ class Script:
 
     def done(self):
         for pos, name, base in self.fix:
-            struct.pack_into('<I', self.b, pos, self.labels[name] - base)
+            struct.pack_into('<I', self.b, pos, (self.labels[name] - base) & 0xFFFFFFFF)
         return bytes(self.b)
 
 
-def build(cfg=None, dlg=None, ev=None, classic=None):
+def build(cfg=None, dlg=None, ev=None, classic=None, local_id=None):
+    """台本（docs/red_event_spec.md §3.9）。local_id = 動かす人（レッド）の番号（省くと自宅 2 階の設定）"""
     t, d, e = load_all()
     cfg, dlg, ev = cfg or t, dlg or d, ev or e
+    if local_id is None:
+        local_id = {**FIELD_DEFAULT, **ev.get('field', {})}['local_id']
     party = TB.build(cfg, classic=classic)
     hdr = TB.header(cfg)
     s = Script()
+    lines = {}                                       # ラベル → 文
 
-    # ---- 戦う前
+    def say(key, items, base):
+        color = None
+        for i, (who, x) in enumerate(items):
+            if COLOR[who] != color:
+                color = COLOR[who]
+                s.put(TEXTCOLOR, color)
+            lines[f'{key}{i}'] = x
+            s.message(f'{key}{i}', base)
+
+    def move(addr):
+        s.put(APPLYMOVEMENT, struct.pack('<HI', local_id, addr), WAITMOVEMENT, struct.pack('<H', 0))
+
+    def flash(times=1, speed=0):
+        for _ in range(times):
+            s.put(FADESCREENSPEED, FADE_TO_WHITE, speed, FADESCREENSPEED, FADE_FROM_WHITE, speed)
+
+    # ---- 戦う前（SaveBlock1 はまだ動かない。setvaddress の基準 v0）
     s.put(LOCK, FACEPLAYER)
     if ev.get('heal_before'):
         s.put(SPECIAL, struct.pack('<H', SPECIAL_HEAL))
     v0 = s.setvaddress()
-    for i, _ in enumerate(dlg['before']):
-        s.message(f'before{i}', v0)
-    if dlg['before']:
-        s.put(CLOSEMESSAGE)
+    say('before', dlg['before'], v0)
+    s.put(TEXTCOLOR, COLOR['narr'], VMESSAGE)
+    s.rel('question', v0)
+    lines['question'] = dlg['question']
+    s.put(WAITMESSAGE, YESNOBOX, 20, 8)
+    s.put(COMPARE_VAR_TO_VALUE, struct.pack('<HH', VAR_RESULT, 1), VGOTO_IF, COND_NE)
+    s.rel('no', v0)
+    say('yes', dlg['yes'], v0)
+    s.put(CLOSEMESSAGE)
+    flash(2)                                         # 「まぶしく ひかりだした！」
+    say('yesf', dlg['yes_after_flash'], v0)
+    s.put(CLOSEMESSAGE)
     while (s.here() + 3) % 4:            # 引数の 3 バイト目（bx r2 の飛び先）を 4 バイト境界にする（ARM で入る）
         s.put(NOP)
     s.put(CALLASM, struct.pack('<I', CALL_VIA_R2), ARM_FILL)
@@ -231,31 +303,46 @@ def build(cfg=None, dlg=None, ev=None, classic=None):
                       **hdefs})  # 小さい値は movs に縮み、同じ値は1つにまとまるので、別々の大きな値で
     code_len = (len(probe) + 3) & ~3
     hdr_pos = entry + code_len
-    texts_pre = hdr_pos + len(hdr)
-    pre_texts = [text(x) for x in dlg['before']]
-    pos = texts_pre
-    for i, tx in enumerate(pre_texts):
-        s.labels[f'before{i}'] = pos
-        pos += len(tx)
+    # 戦う前の文と「いいえ」の道は、見出しのあと・滑り台の前に置く（戦う前は番地が変わらない）
+    pre = Script()
+    pre.b = bytearray(hdr_pos + len(hdr))
+    pre_labels = {}
+    for key in [k for k in lines if k not in TEXT_PLACE]:
+        pre_labels[key] = pre.here()
+        pre.put(text(lines[key]))
+    pre_labels['no'] = pre.here()
+    col = COLOR[dlg['no'][0][0]] if dlg['no'] else COLOR['red']
+    pre.put(TEXTCOLOR, col)
+    no_lines = []
+    for i, (who, x) in enumerate(dlg['no']):
+        pre.put(VMESSAGE)
+        no_lines.append((pre.here(), f'no{i}'))
+        pre.put(bytes(4), WAITMESSAGE, WAITBUTTONPRESS)
+    pre.put(CLOSEMESSAGE, RELEASE, END)
+    for i, (who, x) in enumerate(dlg['no']):
+        pre_labels[f'no{i}'] = pre.here()
+        pre.put(text(x))
+    for at, key in no_lines:
+        struct.pack_into('<I', pre.b, at, pre_labels[key] - v0)
+    s.labels.update(pre_labels)
+    sled_start = pre.here()
     # 滑り台: W-MOVE+1 .. W-3 は nop、W-2 = compare_local_to_value 0,0（W-1 と W を引数として飲み込む）、
     # W = waitstate、W+1 .. W+MOVE は nop。古い番地 W+1 から読み直すと、ずれが +4k なら W-3-… の nop から
     # 入って W-2 の命令で W を飛び越え、ずれが -4k なら W+1 より後ろの nop から入る。どちらも後ろへ流れる。
-    sled_start = pos
     W = sled_start + (MOVE - 1)
     code = assemble({'HDR_OFF': hdr_pos - entry, 'PARTY_OFF': ev['sb2_party_offset'],
                      'PARTY_LEN': len(party), 'RESUME_OFF': W - entry, **hdefs})
     assert len(code) <= code_len
     s.put(code.ljust(code_len, b'\x00'))
     s.put(hdr)
-    for tx in pre_texts:
-        s.put(tx)
+    s.put(bytes(pre.b[s.here():sled_start]))
     assert s.here() == sled_start
     s.put(bytes([NOP]) * (W - 2 - sled_start))
     s.put(COMPARE_LOCAL_TO_VALUE, 0, WAITSTATE)
     assert s.here() == W + 1 and s.b[W] == WAITSTATE
     s.put(bytes([NOP]) * MOVE)
 
-    # ---- 戦ったあと（ここから先は新しい番地で読まれる）
+    # ---- 戦ったあと（ここから先は新しい番地で読まれる。基準 v1）
     v1 = s.setvaddress()
     s.put(SPECIALVAR, struct.pack('<HH', VAR_RESULT, SPECIAL_OUTCOME))
     if ev.get('heal_after', True):
@@ -263,22 +350,47 @@ def build(cfg=None, dlg=None, ev=None, classic=None):
     s.put(COMPARE_VAR_TO_VALUE, struct.pack('<HH', VAR_RESULT, B_OUTCOME_WON))
     s.put(VGOTO_IF, 1)
     s.rel('won', v1)
-    for i, _ in enumerate(dlg['after_lose']):
-        s.message(f'lose{i}', v1)
-    s.put(CLOSEMESSAGE, RELEASE, END)
+    # 負け: 「…………」のあと、ふつうの負け（目の前が真っ暗 → 最後に回復した所）。旗は立てない＝何度でも挑める
+    say('lose', dlg['after_lose'], v1)
+    s.put(CLOSEMESSAGE, TEXTCOLOR, COLOR['narr'], GOTO, struct.pack('<I', SCRIPT_FIELD_WHITEOUT))
     s.label('won')
-    for i, _ in enumerate(dlg['after_win']):
-        s.message(f'win{i}', v1)
-    s.put(CLOSEMESSAGE, RELEASE, END)
-    for key, lines in (('lose', dlg['after_lose']), ('win', dlg['after_win'])):
-        for i, x in enumerate(lines):
-            s.label(f'{key}{i}')
-            s.put(text(x))
+    say('win', dlg['after_win'], v1)
+    s.put(CLOSEMESSAGE)
+    move(MOVE_FACE_PLAYER)
+    say('winf', dlg['after_win_face'], v1)
+    s.put(CLOSEMESSAGE)
+    move(MOVE_FACE_UP)
+    say('wintv', dlg['after_win_tv'], v1)
+    s.put(CLOSEMESSAGE)
+    move(MOVE_WALK_SLOW_UP)
+    s.put(FADESCREENSPEED, FADE_TO_WHITE, 0)
+    s.put(SETFLAG, struct.pack('<H', FLAG_DONE))     # 常駐がこれを見て、次のフレームでレッドを消す
+    s.put(DELAY, struct.pack('<H', 8))
+    s.put(FADESCREENSPEED, FADE_FROM_WHITE, 0)
+    flash(1)
+    say('gone', dlg['after_win_gone'], v1)
+    s.put(CLOSEMESSAGE)
+    s.put(FADEOUTBGM, 2, DELAY, struct.pack('<H', 150), FADEDEFAULTBGM)   # 数秒の無音 → 元の曲
+    s.put(RELEASE, END)
+    for key in [k for k in lines if k.startswith(('lose', 'win', 'gone')) and k not in TEXT_PLACE]:
+        s.label(key)
+        s.put(text(lines[key]))
+    extra = {}                                       # SB1 の空きに置く文
+    for key, area in TEXT_PLACE.items():
+        if key not in lines:
+            continue
+        off, cap = TEXT_AREAS[area]
+        buf = extra.setdefault(off, bytearray())
+        s.labels[key] = off + len(buf) - RS_SCRIPT_OFF
+        buf += text(lines[key])
+        if len(buf) > cap:
+            raise ValueError(f'SB1+0x{off:X} の文が {len(buf)} バイト（上限 {cap}）')
     script = s.done()
     if len(script) > MAX_SCRIPT:
         raise ValueError(f'RamScript が {len(script)} バイト（上限 {MAX_SCRIPT}）')
     info = {'entry': entry, 'code_len': len(code), 'hdr': hdr_pos, 'sled': (sled_start, W + MOVE),
-            'waitstate': W, 'after': v1, 'size': len(script)}
+            'waitstate': W, 'after': v1, 'size': len(script),
+            'sb1_extra': [(off, bytes(b)) for off, b in sorted(extra.items())]}
     return script, party, info
 
 

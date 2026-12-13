@@ -28,6 +28,7 @@
     .equ INTR_VBLANK,     0x03002740   @ gIntrTable の VBlank の口
     .equ READ_FLASH,      0x081C6071   @ ReadFlash(区画, 位置, 写し先, 長さ)
     .equ MAGIC,           0x01444552   @ 'RED' 版 1
+    .equ PLTT_UNFADED,    0x02037128   @ gPlttBufferUnfaded（続く 0x400 バイトが gPlttBufferFaded）
 
     .text
     .arm
@@ -65,6 +66,35 @@ thumb_start:
     strh    r1, [r0]
 
     @ StartSpecialBattle（相手の 3 匹を作り、画面の切り替えと曲を始める。戦闘はまだ始まらない）
+    @ 「画面が一瞬モノクロになる」: unfaded と faded の 1024 色を 4 階調（0・10・21・31）の灰色にする。
+    @ 戦闘への切り替えの間はこの色のまま。戦闘のあとはフィールドを作り直すので元の色に戻る
+    ldr     r0, =PLTT_UNFADED
+    movs    r1, #1
+    lsls    r1, r1, #10             @ 1024 色
+3:  ldrh    r2, [r0]
+    movs    r5, #31
+    adds    r3, r2, #0
+    ands    r3, r5                  @ 赤
+    lsrs    r4, r2, #5
+    ands    r4, r5                  @ 緑
+    lsrs    r2, r2, #10
+    ands    r2, r5                  @ 青
+    adds    r3, r3, r4
+    adds    r3, r3, r4
+    adds    r3, r3, r2              @ 赤 + 2 緑 + 青（0〜124）
+    lsrs    r3, r3, #5              @ 段 0〜3
+    movs    r4, #10
+    muls    r4, r3, r4
+    lsrs    r3, r3, #1
+    adds    r4, r4, r3              @ 0・10・21・31
+    lsls    r3, r4, #5
+    orrs    r3, r4
+    lsls    r4, r4, #10
+    orrs    r3, r4
+    strh    r3, [r0]
+    adds    r0, #2
+    subs    r1, #1
+    bne     3b
     ldr     r2, =START_SPECIAL
     bl      call_r2
 

@@ -20,7 +20,9 @@ import build_hexpad  # noqa: E402
 
 
 def tool(name, *args):
-    return subprocess.run([str(TC / f'arm-none-eabi-{name}.exe'), *map(str, args)], check=True, capture_output=True, text=True).stdout
+    # CREATE_NO_WINDOW: 窓の無い親（pythonw・Bash ツール）から呼ぶと、起動のたびに Terminal の窓が開いてカーソルを取るため
+    return subprocess.run([str(TC / f'arm-none-eabi-{name}.exe'), *map(str, args)], check=True, capture_output=True, text=True,
+                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
 
 
 def build_rom(binpath):
