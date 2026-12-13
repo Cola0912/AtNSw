@@ -50,6 +50,38 @@ def load_all():
     return TB.load(), rd('dialogue.json'), rd('event_config.json')
 
 
+HOOK_SRC = SRC.parent / 'battle_hook.s'
+HOOK_BASE = 0x0203A800       # EWRAM の空き（0x0203A800〜0x0203A97F、384 バイト。docs/ewram_free.md）
+HOOK_MAX = 0x180
+
+
+def assemble_hook(ev):
+    """戦闘中の常駐コードを HOOK_BASE で組み、肩書きの置き換え（KEY → REPL）を末尾の表に書く。
+    返り値: (中身, 入口の番地 +1, saved の番地)"""
+    import run_harness as rh
+    b = rh.B
+    b.mkdir(exist_ok=True)
+    o, elf, out = b / 'battle_hook.o', b / 'battle_hook.elf', b / 'battle_hook.bin'
+    rh.tool('as', '-mcpu=arm7tdmi', '-o', o, HOOK_SRC)
+    rh.tool('ld', '-Ttext', f'{HOOK_BASE:#x}', '-e', f'{HOOK_BASE:#x}', '-o', elf, o)
+    rh.tool('objcopy', '-O', 'binary', elf, out)
+    syms = {}
+    for line in rh.tool('nm', elf).splitlines():
+        a, _, name = line.split()
+        syms[name] = int(a, 16)
+    blob = bytearray(out.read_bytes())
+    key = gametext.encode(ev.get('title_from', 'しゅじんこう'), end=False)
+    repl = gametext.encode(ev.get('title', 'モノクロ'), end=False) if ev.get('title') is not None else key
+    if len(repl) > len(key) or len(key) + len(repl) > 30:
+        raise ValueError('肩書きは元（しゅじんこう、6 文字）以下の長さにする')
+    t = syms['key_len'] - HOOK_BASE
+    blob[t:t + 2 + len(key) + len(repl)] = bytes([len(key), len(repl)]) + key + repl
+    blob = bytes(blob).ljust((len(blob) + 3) & ~3, b'\x00')
+    if len(blob) > HOOK_MAX:
+        raise ValueError(f'常駐コードが {len(blob)} バイト（上限 {HOOK_MAX}）')
+    return blob, syms['hook_vblank'] | 1, syms['saved']
+
+
 def assemble(defs):
     import run_harness as rh
     args = []
@@ -123,9 +155,13 @@ def build(cfg=None, dlg=None, ev=None, classic=None):
     s.put(CALLASM, struct.pack('<I', CALL_VIA_R2), ARM_FILL)
     entry = s.here()
     # コードは長さが決まってから置く（番地の差を --defsym で渡すため、一度仮に組んで長さを知る）
-    probe = assemble({'HDR_OFF': 0x1001, 'PARTY_OFF': 0x1002, 'PARTY_LEN': 0x1003, 'RESUME_OFF': 0x1004})  # 小さい値は movs に縮み、同じ値は1つにまとまるので、別々の大きな値で
+    hook, hook_entry, hook_saved = assemble_hook(ev)
+    hdefs = {'HOOK_BASE': HOOK_BASE, 'HOOK_ENTRY': hook_entry, 'HOOK_SAVED': hook_saved, 'HOOK_LEN': len(hook)}
+    probe = assemble({'HDR_OFF': 0x1001, 'PARTY_OFF': 0x1002, 'PARTY_LEN': 0x1003, 'RESUME_OFF': 0x1004,
+                      'HOOK_OFF': 0x1005, **hdefs})  # 小さい値は movs に縮み、同じ値は1つにまとまるので、別々の大きな値で
     code_len = (len(probe) + 3) & ~3
-    hdr_pos = entry + code_len
+    hook_pos = entry + code_len            # entry は 4 の倍数なので、常駐コードも 4 バイト境界（ldr/str で写す）
+    hdr_pos = hook_pos + len(hook)
     texts_pre = hdr_pos + len(hdr)
     pre_texts = [text(x) for x in dlg['before']]
     pos = texts_pre
@@ -138,9 +174,11 @@ def build(cfg=None, dlg=None, ev=None, classic=None):
     sled_start = pos
     W = sled_start + (MOVE - 1)
     code = assemble({'HDR_OFF': hdr_pos - entry, 'PARTY_OFF': ev['sb2_party_offset'],
-                     'PARTY_LEN': len(party), 'RESUME_OFF': W - entry})
+                     'PARTY_LEN': len(party), 'RESUME_OFF': W - entry, 'HOOK_OFF': hook_pos - entry, **hdefs})
     assert len(code) <= code_len
     s.put(code.ljust(code_len, b'\x00'))
+    assert s.here() == hook_pos
+    s.put(hook)
     s.put(hdr)
     for tx in pre_texts:
         s.put(tx)
@@ -172,7 +210,7 @@ def build(cfg=None, dlg=None, ev=None, classic=None):
     script = s.done()
     if len(script) > MAX_SCRIPT:
         raise ValueError(f'RamScript が {len(script)} バイト（上限 {MAX_SCRIPT}）')
-    info = {'entry': entry, 'code_len': len(code), 'hdr': hdr_pos, 'sled': (sled_start, W + MOVE),
+    info = {'entry': entry, 'code_len': len(code), 'hook': (hook_pos, len(hook)), 'hdr': hdr_pos, 'sled': (sled_start, W + MOVE),
             'waitstate': W, 'after': v1, 'size': len(script)}
     return script, party, info
 

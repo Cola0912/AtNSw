@@ -51,6 +51,7 @@ def walk(b, nx, ny):
 
 
 GMAIN_CB2 = 0x030022E4
+DISP_STR = 0x020228F8       # gDisplayedStringBattle
 BATTLE_MONS = 0x02023B40     # gBattleMons（1 体 88 バイト）。+0x0C 技 4 つ、+0x24 PP 4 つ
 HELD_KEYS = 0x030022E0 + 0x28
 
@@ -176,7 +177,21 @@ def main():
             errs.append('戦闘が始まらない')
             shot(b, 'red_02_nobattle', log)
         else:
-            b.run(4.0)
+            # 肩書き: 始めの文が出る間、戦闘の文章（gDisplayedStringBattle）を 0.1 秒ごとに見る
+            ev = MB.load_all()[2]
+            key = MB.gametext.encode(ev.get('title_from', 'しゅじんこう'), end=False)
+            repl = MB.gametext.encode(ev.get('title', 'しゅじんこう'), end=False)
+            saw_key = saw_repl = False
+            for k in range(40):
+                b.run(0.1)
+                st = bytes(b.read(DISP_STR, 64))
+                saw_key |= key in st
+                saw_repl |= st.startswith(repl)
+                if k == 25:
+                    shot(b, 'red_03b_title', log)
+            say(f'肩書き: 置き換えた文が出た {saw_repl}／元の肩書きが残っていた {saw_key}／常駐の口 {b.u32(0x03002740):08X}')
+            if ev.get('title') and (saw_key or not saw_repl):
+                errs.append('肩書きが置き換わっていない')
             bt = b.u32(BATTLE_TYPE)
             enemy = party_summary(bytes(b.read(ENEMY_PARTY, 600)))
             say(f'戦闘の型 0x{bt:X}（0x808 のはず）')
@@ -223,6 +238,10 @@ def main():
             hdr = bytes(b.read(b.u32(SB1PTR) + RS.OFF_HDR, 4))
             if hdr[0] != 0x33:
                 errs.append('RamScript が消えた')
+            hook = b.u32(0x03002740)
+            say(f'戦闘のあとの VBlank の口 {hook:08X}（常駐が外れていれば 0x0203A801 以外）')
+            if hook == 0x0203A801:
+                errs.append('戦闘のあとも常駐が外れていない')
             # 動けるか（台本が release まで行ったか）
             p0 = here(b)
             for k in ('DOWN', 'UP', 'LEFT', 'RIGHT'):

@@ -22,6 +22,12 @@
 @   PARTY_OFF  SB2 の中の、レッドの手持ち（100 バイト × 数）の位置
 @   PARTY_LEN  手持ちのバイト数
 @   RESUME_OFF 入口から見た、戦闘のあとに続ける位置（waitstate の命令）
+@   HOOK_OFF   入口から見た、戦闘中の常駐コード（battle_hook.s を HOOK_BASE で組んだもの）の位置
+@   HOOK_LEN   その長さ（4 の倍数）
+@   HOOK_BASE  常駐コードを写す先（EWRAM の空き。docs/ewram_free.md）
+@   HOOK_ENTRY hook_vblank の番地（Thumb なので +1 済み）
+@   HOOK_SAVED saved の番地
+    .equ INTR_VBLANK,     0x03002740   @ gIntrTable の VBlank の口
 
     .text
     .arm
@@ -75,6 +81,31 @@ thumb_start:
     adds    r1, #1
     subs    r2, #1
     bne     2b
+
+    @ 戦闘中の常駐コードを入れる（すでに入っていたら、口を元に戻してから写し直す）
+    ldr     r0, =INTR_VBLANK
+    ldr     r5, [r0]
+    ldr     r1, =HOOK_ENTRY
+    cmp     r5, r1
+    bne     3f
+    ldr     r1, =HOOK_SAVED
+    ldr     r5, [r1]
+    str     r5, [r0]
+3:  ldr     r1, =HOOK_BASE          @ 写し先
+    ldr     r2, =HOOK_OFF
+    adds    r2, r6, r2              @ 写し元
+    ldr     r3, =HOOK_LEN
+4:  ldr     r4, [r2]
+    str     r4, [r1]
+    adds    r2, #4
+    adds    r1, #4
+    subs    r3, #4
+    bne     4b
+    ldr     r1, =HOOK_SAVED
+    str     r5, [r1]
+    ldr     r0, =INTR_VBLANK
+    ldr     r1, =HOOK_ENTRY
+    str     r1, [r0]
 
     @ スクリプトの続きを waitstate へ進める（このコードの中身を命令として読ませない）
     ldr     r0, =RESUME_OFF

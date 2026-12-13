@@ -6,5 +6,7 @@
   "sb2_party_offset": 352,
   "npc": null,
   "classic_gfx": false,
-  "classic_audio": false
+  "classic_audio": false,
+  "title": "モノクロ",
+  "title_from": "しゅじんこう"
 }
