@@ -51,19 +51,21 @@ def load_all():
 
 
 HOOK_SRC = SRC.parent / 'battle_hook.s'
-HOOK_BASE = 0x0203A800       # EWRAM の空き（0x0203A800〜0x0203A97F、384 バイト。docs/ewram_free.md）
-HOOK_MAX = 0x180
+HOOK_BASE = 0x020399B0       # gSaveDataBuffer（0x020399AC〜0x0203A9AB）の中。ROM から名指しされない 0x020399B0〜0x0203A065
+HOOK_LIMIT = 0x0203A060      # ここまで（v2・fastboot の区画 A 0x0203A180 より手前）
 
 
 def assemble_hook(ev):
-    """戦闘中の常駐コードを HOOK_BASE で組み、肩書きの置き換え（KEY → REPL）を末尾の表に書く。
+    """戦闘中の常駐コードを HOOK_BASE + 0x40 で組み、肩書きの置き換え（KEY → REPL）を末尾の表に書く。
     返り値: (中身, 入口の番地 +1, saved の番地)"""
+    import pack_flash as PF
     import run_harness as rh
     b = rh.B
     b.mkdir(exist_ok=True)
+    base = HOOK_BASE + PF.HOOK_OFF
     o, elf, out = b / 'battle_hook.o', b / 'battle_hook.elf', b / 'battle_hook.bin'
     rh.tool('as', '-mcpu=arm7tdmi', '-o', o, HOOK_SRC)
-    rh.tool('ld', '-Ttext', f'{HOOK_BASE:#x}', '-e', f'{HOOK_BASE:#x}', '-o', elf, o)
+    rh.tool('ld', '-Ttext', f'{base:#x}', '-e', f'{base:#x}', '-o', elf, o)
     rh.tool('objcopy', '-O', 'binary', elf, out)
     syms = {}
     for line in rh.tool('nm', elf).splitlines():
@@ -71,15 +73,30 @@ def assemble_hook(ev):
         syms[name] = int(a, 16)
     blob = bytearray(out.read_bytes())
     key = gametext.encode(ev.get('title_from', 'しゅじんこう'), end=False)
-    repl = gametext.encode(ev.get('title', 'モノクロ'), end=False) if ev.get('title') is not None else key
+    repl = gametext.encode(ev['title'], end=False) if ev.get('title') else key
     if len(repl) > len(key) or len(key) + len(repl) > 30:
         raise ValueError('肩書きは元（しゅじんこう、6 文字）以下の長さにする')
-    t = syms['key_len'] - HOOK_BASE
+    t = syms['key_len'] - base
     blob[t:t + 2 + len(key) + len(repl)] = bytes([len(key), len(repl)]) + key + repl
     blob = bytes(blob).ljust((len(blob) + 3) & ~3, b'\x00')
-    if len(blob) > HOOK_MAX:
-        raise ValueError(f'常駐コードが {len(blob)} バイト（上限 {HOOK_MAX}）')
+    if base + len(blob) > HOOK_LIMIT:
+        raise ValueError(f'常駐コードが {len(blob)} バイトで置き場に入らない')
     return blob, syms['hook_vblank'] | 1, syms['saved']
+
+
+def build_flash(ev=None):
+    """区画 30・31 に入れる 8192 バイト（見出し＋常駐コード＋初代の絵）"""
+    import pack_flash as PF
+    from dump_rom import fnv
+    ev = ev or load_all()[2]
+    hook, entry, saved = assemble_hook(ev)
+    img, info = PF.build(hook)
+    img = bytearray(img)
+    struct.pack_into('<II', img, 0x30, entry, saved)
+    struct.pack_into('<I', img, 0x0C, 0)
+    struct.pack_into('<I', img, 0x0C, fnv(bytes(img)))
+    info.update(entry=entry, saved=saved)
+    return bytes(img), info
 
 
 def assemble(defs):
@@ -155,13 +172,11 @@ def build(cfg=None, dlg=None, ev=None, classic=None):
     s.put(CALLASM, struct.pack('<I', CALL_VIA_R2), ARM_FILL)
     entry = s.here()
     # コードは長さが決まってから置く（番地の差を --defsym で渡すため、一度仮に組んで長さを知る）
-    hook, hook_entry, hook_saved = assemble_hook(ev)
-    hdefs = {'HOOK_BASE': HOOK_BASE, 'HOOK_ENTRY': hook_entry, 'HOOK_SAVED': hook_saved, 'HOOK_LEN': len(hook)}
+    hdefs = {'HOOK_BASE': HOOK_BASE}
     probe = assemble({'HDR_OFF': 0x1001, 'PARTY_OFF': 0x1002, 'PARTY_LEN': 0x1003, 'RESUME_OFF': 0x1004,
-                      'HOOK_OFF': 0x1005, **hdefs})  # 小さい値は movs に縮み、同じ値は1つにまとまるので、別々の大きな値で
+                      **hdefs})  # 小さい値は movs に縮み、同じ値は1つにまとまるので、別々の大きな値で
     code_len = (len(probe) + 3) & ~3
-    hook_pos = entry + code_len            # entry は 4 の倍数なので、常駐コードも 4 バイト境界（ldr/str で写す）
-    hdr_pos = hook_pos + len(hook)
+    hdr_pos = entry + code_len
     texts_pre = hdr_pos + len(hdr)
     pre_texts = [text(x) for x in dlg['before']]
     pos = texts_pre
@@ -174,11 +189,9 @@ def build(cfg=None, dlg=None, ev=None, classic=None):
     sled_start = pos
     W = sled_start + (MOVE - 1)
     code = assemble({'HDR_OFF': hdr_pos - entry, 'PARTY_OFF': ev['sb2_party_offset'],
-                     'PARTY_LEN': len(party), 'RESUME_OFF': W - entry, 'HOOK_OFF': hook_pos - entry, **hdefs})
+                     'PARTY_LEN': len(party), 'RESUME_OFF': W - entry, **hdefs})
     assert len(code) <= code_len
     s.put(code.ljust(code_len, b'\x00'))
-    assert s.here() == hook_pos
-    s.put(hook)
     s.put(hdr)
     for tx in pre_texts:
         s.put(tx)
@@ -210,7 +223,7 @@ def build(cfg=None, dlg=None, ev=None, classic=None):
     script = s.done()
     if len(script) > MAX_SCRIPT:
         raise ValueError(f'RamScript が {len(script)} バイト（上限 {MAX_SCRIPT}）')
-    info = {'entry': entry, 'code_len': len(code), 'hook': (hook_pos, len(hook)), 'hdr': hdr_pos, 'sled': (sled_start, W + MOVE),
+    info = {'entry': entry, 'code_len': len(code), 'hdr': hdr_pos, 'sled': (sled_start, W + MOVE),
             'waitstate': W, 'after': v1, 'size': len(script)}
     return script, party, info
 

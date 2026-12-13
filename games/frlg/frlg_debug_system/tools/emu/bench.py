@@ -31,7 +31,18 @@ ROM8 = GAME / 'data' / 'research' / 'rom' / 'switch_jp_fr.gba'
 # だから 16 MB の読み出し像があればそちらを使う（docs/red_event_research.md §6）。
 ROM16 = GAME / 'data' / 'research' / 'rom' / 'switch_jp_fr_16m.bin'
 ROM = ROM16 if ROM16.exists() else ROM8
-SAV = GAME / 'data' / 'research' / 'save' / 'switch_jp_fr_74-20.sav'
+def _newest_save():
+    """data/research/save/switch_jp_fr_<時>-<分>.sav のうち、プレイ時間がいちばん長いもの（tools/installer/dump_save2.py が作る）"""
+    import re
+    best = None
+    for p in (GAME / 'data' / 'research' / 'save').glob('switch_jp_fr_*.sav'):
+        m = re.fullmatch(r'switch_jp_fr_(\d+)-(\d+)\.sav', p.name)
+        if m and (best is None or (int(m[1]), int(m[2])) > best[0]):
+            best = ((int(m[1]), int(m[2])), p)
+    return best[1] if best else GAME / 'data' / 'research' / 'save' / 'switch_jp_fr_74-20.sav'
+
+
+SAV = _newest_save()
 WORK = Path.home() / 'AppData' / 'Local' / 'Temp' / 'frlg_bench'
 
 sys.path.insert(0, str(HERE))

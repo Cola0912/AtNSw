@@ -120,6 +120,29 @@ SB2+0x0B0〜0x4A0（`BattleTowerData` の記録部分）は FRLG では読む台
    （0x0800C1F0〜0x0800C37C）がある【ROM】。mGBA の BIOS の代わり（HLE）はこれを知らないので
    「未実装の BIOS 呼び出し」と出る。何をする命令かはまだ分からない（Switch のエミュレーター側の機能と推定）。
 
+
+## 7. 戦闘中の絵と、区画を読み書きする関数（2026-12-13、エミュと ROM で確認）
+
+| もの | 番地 | 確かめ方 |
+|---|---|---|
+| gDisplayedStringBattle | 0x020228F8 | 戦闘の始めの文をエミュの RAM で探した。ROM から 57 回参照【エミュ】【ROM】 |
+| BattleMainCB1 | 0x080153B9 | 戦闘中の gMain.callback1【エミュ】 |
+| gMonSpritesGfxPtr | 0x02023F78 | 指す先が firstDecompressed・sprites[0..3]（0x2000 おき）の形【エミュ】 |
+| gSprites | 0x020205B8 | ROM の参照 1165 回。敵のスプライトが (176,40) にいる【エミュ】【ROM】 |
+| gBattlerSpriteIds | 0x02023CA0 | 英語版 −0xA4（gBattleMons と同じずれ）。中身が敵味方のスプライト番号【エミュ】 |
+| gPlttBufferUnfaded / Faded | 0x02037128 / 0x02037528 | Faded が PRAM と同じ【エミュ】 |
+| gMonFrontPicTable | 0x081EDF98 | ピカチュウを LZ77 で展開すると、戦闘中の sprites[1] と一致【ROM】【エミュ】 |
+| gTrainerFrontPicTable | 0x081F2468 | 135 番（RED）が戦闘の始めの sprites[1] と一致【ROM】【エミュ】 |
+| ReadFlash | 0x081C6071 | TryReadSpecialSaveSector（0x080DEDF4）から呼ばれる。(区画, 位置, 写し先, 長さ)【ROM】【エミュ】 |
+| ProgramFlashSectorAndVerify | 0x081C626D | TryWriteSpecialSaveSector（0x080DEE4C）から呼ばれる。成功で 0【ROM】【エミュ】 |
+| gSaveDataBuffer | 0x020399AC〜0x0203A9AB | TryRead の literal【ROM】。v2・fastboot の窓はこの中【エミュ】 |
+| gDecompressionBuffer | 0x0201C000 | ROM の参照 26 回【ROM】 |
+
+- 敵のトレーナーの絵も敵のポケモンの絵も、同じ sprites[1]（1 コマ 0x800）に展開され、スプライトの images は
+  gMonSpritesGfxPtr+0x94（images[1]）を指す【エミュ】。だから「sprites[1] の中身の指紋」で何が出ているかが分かる。
+- ポケモンのパレットは OBJ の battler 番号（敵は 1）と BG 8+battler、トレーナーの絵のパレットはタグで取った枠（エミュでは 6）。
+- シングル戦では sprites[2]・[3] は使われない。区画 30・31 の中身（8192 バイト）は戦闘の始めに sprites[3] へ読む。
+
 ## 5. まだ分かっていないこと
 
 - 日本語版で `FACILITY_CLASS_RED` のクラス名が何と出るか（「ポケモントレーナー」の見込み）【推定】。

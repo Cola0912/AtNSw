@@ -11,7 +11,26 @@ PC 上の mGBA で動かせるようにした記録**。危ない書き換えは
 
 ## 2. セーブの読み出し（読むだけ・書き込みなし）
 
-`tools/installer/dump_save.py`
+### いまの方法（2026-12-13〜）: `tools/installer/dump_save2.py`
+
+```
+python frlg_debug_system/tools/installer/dump_save2.py            # data/research/save/switch_jp_fr_<時>-<分>.sav を作る
+python frlg_debug_system/tools/installer/dump_save2.py 出力.sav   # 出力先を決める
+```
+
+- **ポケモンセンターのパソコンの前で、フィールドに立った状態で動かす**（v2 を開くのに ACE を使うことがある）。
+- セーブには何も書かない。v2 をモジュールとして開き、dense を区画 D（0x0203A700）に送って読む。
+- フラッシュ 128 KB を 2 バンクとも読む。バンクの切り替えはゲームの ReadFlash（0x081C6071）を v2 から呼んで行う
+  （ゲームが毎回自分でするのと同じ操作）。最後にバンク 0 に戻す。
+- バンクごとに実機で計算したハッシュと突き合わせ、両スロットの検査値・カウンター・プレイ時間を表示する。
+  正しいスロットが無ければ保存しない。同じ名前のファイルがあれば上書きしない。
+- 作った .sav をエミュで使うには `Bench(sav=...)`。何も渡さないと `tools/emu/bench.py` の `SAV`（いちばん新しい
+  `switch_jp_fr_*.sav`）を使う。
+
+### 前の方法（2026-12-11、もう使えない）: `tools/installer/dump_save.py`
+
+SB2+0xB20 の dense を使っていたが、引っ越しでそこは stage1 になったので動かない。
+
 
 - dense はメモリを `ldrb` で読むので、カートのフラッシュ領域 0x0E000000 もそのまま読める。
 - フラッシュは 128 KB = 64 KB のバンク 2 枚。バンクの切り替えには**フラッシュへの書き込み**が要るので

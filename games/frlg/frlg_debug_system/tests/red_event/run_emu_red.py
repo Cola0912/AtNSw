@@ -21,6 +21,8 @@ SYS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(SYS / 'tools' / 'emu'), str(SYS / 'tools' / 'installer'), str(SYS / 'tests' / 'harness'),
                 str(SYS / 'tools' / 'red_event')]
 import module_builder as MB  # noqa: E402
+import pack_flash as PF  # noqa: E402
+import run_emu_flash as FL  # noqa: E402
 import objects as OBJ  # noqa: E402
 import pokemon as P  # noqa: E402
 import ramscript as RS  # noqa: E402
@@ -40,54 +42,184 @@ def here(b):
     return (p['x'], p['y'])
 
 
-def walk(b, nx, ny):
-    px, py = here(b)
-    tx, ty, face = W.side(px, py, nx, ny)
-    W.walk_to(lambda: here(b), lambda k: b.press(KEY[k], frames=18, after=14), tx, ty, limit=120)
-    if here(b) != (tx, ty):
-        return False
-    b.press(KEY[face], frames=4, after=10)
-    return True
+@lru_cache(None)
+def world():
+    sys.path.insert(0, str(SYS.parent / 'src'))
+    from navigation.world import World
+    return World()
+
+
+def map_of(group, num):
+    w = world()
+    return next(m for m in w.maps.values() if m.header['map_group'] == group and m.header['map_num'] == num)
+
+
+DIRS = {'UP': (0, -1), 'DOWN': (0, 1), 'LEFT': (-1, 0), 'RIGHT': (1, 0)}
+
+
+def plan(m, start, goals, blocked):
+    """当たり判定（collision が 0 の所だけ通れる）と NPC のいる所を避けて、start から goals のどれかへの最短の道"""
+    from collections import deque
+    h, w = m.collision.shape
+    prev = {start: None}
+    q = deque([start])
+    while q:
+        cur = q.popleft()
+        if cur in goals:
+            path = []
+            while prev[cur] is not None:
+                cur, d = prev[cur]
+                path.append(d)
+            return path[::-1]
+        for d, (dx, dy) in DIRS.items():
+            nx, ny = cur[0] + dx, cur[1] + dy
+            if not (0 <= nx < w and 0 <= ny < h) or (nx, ny) in prev or (nx, ny) in blocked:
+                continue
+            if m.collision[ny, nx] != 0:
+                continue
+            prev[(nx, ny)] = (cur, d)
+            q.append((nx, ny))
+    return None
+
+
+def walk(b, nx, ny, tries=6):
+    """NPC（nx, ny）の隣まで、道を探して 1 マスずつ歩き、NPC の方を向く。ぶつかったら（NPC が動いたなど）探し直す"""
+    for _ in range(tries):
+        raw = bytes(b.read(OBJ.BASE, OBJ.SIZE * 16))
+        objs = [OBJ.parse(raw, i) for i in range(16)]
+        me = OBJ.player(objs)
+        m = map_of(me['map_group'], me['map_num'])
+        blocked = {(o['x'], o['y']) for o in OBJ.npcs(objs)}
+        goals = {}
+        H, Wd = m.collision.shape
+        ok = lambda g: 0 <= g[1] < H and 0 <= g[0] < Wd and m.collision[g[1], g[0]] == 0 and g not in blocked
+        counter = world().bvals.get('MB_COUNTER')
+        for d, (dx, dy) in DIRS.items():               # NPC の隣のマスと、そこから NPC を向く向き
+            g = (nx - dx, ny - dy)
+            if ok(g):
+                goals[g] = d
+            elif 0 <= g[1] < H and 0 <= g[0] < Wd and m.behavior[g[1], g[0]] == counter:
+                g2 = (nx - 2 * dx, ny - 2 * dy)        # カウンター越しにも話しかけられる
+                if ok(g2):
+                    goals[g2] = d
+        start = (me['x'], me['y'])
+        path = plan(m, start, set(goals), blocked)
+        if path is None:
+            return False
+        pos = start
+        for d in path:
+            want = (pos[0] + DIRS[d][0], pos[1] + DIRS[d][1])
+            for _ in range(3):                          # 向きを変えるだけで終わることがあるので、着くまで押し直す
+                b.press(KEY[d], frames=16, after=12)
+                if here(b) == want:
+                    break
+            if here(b) != want:
+                break                                   # ふさがれた → 探し直す
+            pos = want
+        if pos in goals:
+            b.press(KEY[goals[pos]], frames=4, after=10)
+            return True
+    return False
 
 
 GMAIN_CB2 = 0x030022E4
 DISP_STR = 0x020228F8       # gDisplayedStringBattle
+GFX_PTR = 0x02023F78        # gMonSpritesGfxPtr
+SPRITES = 0x020205B8        # gSprites
+SPRITE_IDS = 0x02023CA0     # gBattlerSpriteIds
+
+
+@lru_cache(None)
+def classic_pics():
+    """名前 → 初代の絵を 64×64 の 4bpp にしたもの（戦闘中のコードが描くはずのもの）"""
+    return {name: PF.decode_pic(PF.encode_pic(g), yoff) for name, kind, fp, g, yoff in PF.pics()}
+
+
+def enemy_pic(b):
+    """敵の置き場（sprites[1] の 1 コマ目）と、敵のスプライトの VRAM のタイル。どの初代の絵と一致するか"""
+    gfx = b.u32(GFX_PTR)
+    if not gfx:
+        return None, None
+    buf = bytes(b.read(b.u32(gfx + 8), 0x800))
+    sid = b.read(SPRITE_IDS + 1, 1)[0]
+    attr2 = b.u16(SPRITES + sid * 0x44 + 4)
+    vram = bytes(b.read(0x06010000 + (attr2 & 0x3FF) * 32, 0x800))
+    pics = classic_pics()
+    name_buf = next((n for n, d in pics.items() if d == buf), None)
+    name_vram = next((n for n, d in pics.items() if d == vram), None)
+    return name_buf, name_vram
 BATTLE_MONS = 0x02023B40     # gBattleMons（1 体 88 バイト）。+0x0C 技 4 つ、+0x24 PP 4 つ
 HELD_KEYS = 0x030022E0 + 0x28
 
 
 @lru_cache(None)
-def move_power():
+def move_table():
+    """技の番号 → (威力, タイプ, 命中)。命中 0 は必ず当たる技"""
     import re
     txt = (TB.PFR / 'src/data/battle_moves.h').read_text(encoding='utf-8')
     ids = TB.consts('include/constants/moves.h', 'MOVE_')
+    types = TB.consts('include/constants/pokemon.h', 'TYPE_')
     out = {}
     for name, body in re.findall(r'\[(MOVE_\w+)\]\s*=\s*\{([^}]*)\}', txt, re.S):
-        m = re.search(r'\.power\s*=\s*(\d+)', body)
-        if name in ids and m:
-            out[ids[name]] = int(m.group(1))
+        pw = re.search(r'\.power\s*=\s*(\d+)', body)
+        ty = re.search(r'\.type\s*=\s*(TYPE_\w+)', body)
+        ac = re.search(r'\.accuracy\s*=\s*(\d+)', body)
+        if name in ids and pw and ty and ac:
+            out[ids[name]] = (int(pw.group(1)), types.get(ty.group(1), 0), int(ac.group(1)))
     return out
 
 
-def best_move(b):
-    """いま場に出ている自分のポケモンの技のうち、PP が残っていていちばん威力の高いもの（0〜3）"""
-    raw = bytes(b.read(BATTLE_MONS, 0x2C))
-    moves = struct.unpack_from('<4H', raw, 0x0C)
-    pp = raw[0x24:0x28]
-    pw = move_power()
-    cand = [(pw.get(m, 0), -i, i) for i, m in enumerate(moves) if m and pp[i]]
-    return max(cand)[2] if cand else 0
+def move_power():
+    return {k: v[0] for k, v in move_table().items()}
+
+
+@lru_cache(None)
+def type_chart():
+    """(技のタイプ, 受けるタイプ) → 倍率（gTypeEffectiveness。書いてない組は 1）"""
+    import re
+    txt = (TB.PFR / 'src/battle_main.c').read_text(encoding='utf-8')
+    body = txt[txt.index('const u8 gTypeEffectiveness'):]
+    body = body[:body.index('};')]
+    types = TB.consts('include/constants/pokemon.h', 'TYPE_')
+    mul = {'TYPE_MUL_NO_EFFECT': 0.0, 'TYPE_MUL_NOT_EFFECTIVE': 0.5, 'TYPE_MUL_SUPER_EFFECTIVE': 2.0, 'TYPE_MUL_NORMAL': 1.0}
+    out = {}
+    for atk, dfn, m in re.findall(r'(TYPE_\w+),\s*(TYPE_\w+),\s*(TYPE_MUL_\w+)', body):
+        if atk in types and dfn in types:
+            out[(types[atk], types[dfn])] = mul[m]
+    return out
+
+
+SWIFT = 129          # スピードスター（必ず当たる。効く技が無いときの逃げ道）
+
+
+def best_move_id(b):
+    """場の自分の技のうち、相手（gBattleMons[1]）への 威力 × 相性 × 命中 がいちばん大きいもの。
+    どれも効かない（地面技しか無いのにリザードン、など）ときはスピードスター"""
+    me = bytes(b.read(BATTLE_MONS, 0x2C))
+    foe = bytes(b.read(BATTLE_MONS + 0x58, 0x2C))
+    t1, t2 = foe[0x21], foe[0x22]
+    moves = struct.unpack_from('<4H', me, 0x0C)
+    mt, tc = move_table(), type_chart()
+    best, score = SWIFT, 0.0
+    for m in moves:
+        if not m or m not in mt:
+            continue
+        pw, ty, acc = mt[m]
+        eff = tc.get((ty, t1), 1.0) * (tc.get((ty, t2), 1.0) if t2 != t1 else 1.0)
+        sc = pw * eff * (1.0 if acc == 0 else acc / 100)
+        if sc > score:
+            best, score = m, sc
+    return best
 
 
 def fight_turn(b):
-    """試験だけの工夫: 場に出ている自分のポケモン（gBattleMons[0]）の技 4 つを、いちばん威力の高い技で
-    そろえ、PP も足しておく。こうすればカーソルの位置や画面の開くタイミングに関係なく、A だけで必ずその技が出る
-    （前はカーソルを動かすボタンが技の画面が開く前に効かず、リサイクルを選び続けていた）。
-    変えるのはエミュレーターの戦闘中の自分側のメモリだけ"""
+    """試験だけの工夫: 場に出ている自分のポケモン（gBattleMons[0]）の技 4 つを、いま相手にいちばん効く技で
+    そろえ、PP も足しておく。こうすればカーソルの位置や画面の開くタイミングに関係なく、A だけで必ずその技が出る。
+    相手が替わったら選び直す。変えるのはエミュレーターの戦闘中の自分側のメモリだけ"""
+    best = best_move_id(b)
     raw = bytes(b.read(BATTLE_MONS, 0x2C))
     moves = struct.unpack_from('<4H', raw, 0x0C)
-    if len(set(moves)) != 1 or raw[0x24] < 5:
-        best = moves[best_move(b)]
+    if moves != (best,) * 4 or raw[0x24] < 5:
         b.write(BATTLE_MONS + 0x0C, struct.pack('<4H', best, best, best, best))
         b.write(BATTLE_MONS + 0x24, bytes([30, 30, 30, 30]))
     b.press(A, frames=4, after=30)
@@ -130,7 +262,9 @@ def shot(b, name, log):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--obj', type=int, default=4, help='台本を結びつける NPC の番号（タマムシのセンター 1 階の右下の人＝4）')
+    ap.add_argument('--obj', type=int, default=None, help='台本を結びつける NPC の番号（省くと、近い順に歩いて隣に立てる人を選ぶ）')
+    ap.add_argument('--no-flash', action='store_true', help='区画 30・31 を書かない（FRLG の絵のまま戦う）')
+    ap.add_argument('--sav', default=None, help='使うセーブ（省くと bench.SAV＝いちばん新しい実機のセーブ）')
     ap.add_argument('--weak', action='store_true', help='レッドの手持ちを Lv5 にする（勝つ道の試験）')
     a = ap.parse_args()
     cfg = TB.load()
@@ -143,13 +277,14 @@ def main():
     log, errs = [], []
     say = lambda s: (log.append(s), print(s, flush=True))
     say(f'RamScript {len(script)} バイト・手持ち {len(party)} バイト・滑り台 {err or "合格"}')
-    with Bench() as b:
+    with Bench(**({'sav': a.sav} if a.sav else {})) as b:
         b.to_field()
         sb1, sb2 = b.u32(SB1PTR), b.u32(SB2PTR)
         raw = bytes(b.read(OBJ.BASE, OBJ.SIZE * 8))
         objs = [OBJ.parse(raw, i) for i in range(8)]
         me = OBJ.player(objs)
-        cands = [o for o in OBJ.npcs(objs) if o['id'] == a.obj]
+        cands = [o for o in OBJ.npcs(objs) if a.obj is None or o['id'] == a.obj]
+        cands.sort(key=lambda o: abs(o['x'] - me['x']) + abs(o['y'] - me['y']))
         tgt = None
         for o in cands:                              # 歩いて隣に立てる NPC を選ぶ（カウンターの奥は届かない）
             if walk(b, o['x'], o['y']):
@@ -157,6 +292,15 @@ def main():
                 break
         if tgt is None:
             print('不合格: 隣に立てる NPC が無い'); return 1
+        if not a.no_flash:                           # 区画 30・31 に常駐コードと初代の絵を書く
+            img, finfo = MB.build_flash()
+            stub, vars_at = FL.build_stub()
+            for i, sec in enumerate((30, 31)):
+                b.write(FL.BUF, img[i * 4096:(i + 1) * 4096])
+                r = FL.call(b, stub, vars_at, FL.PROGRAM, sec, FL.BUF)
+                if r != 0:
+                    errs.append(f'区画 {sec} に書けない')
+            say(f'区画 30・31 に書いた（{finfo["end"]} バイト、常駐 {finfo["hook"]} バイト）')
         b.write(sb2 + 0x160, party)
         b.write(sb1 + RS.OFF_SUM, RS.build(script, tgt['map_group'], tgt['map_num'], tgt['id']))
         say(f'SB1 {sb1:08X} SB2 {sb2:08X}／NPC {tgt["id"]}（{tgt["x"]},{tgt["y"]}）に結びつけた')
@@ -189,6 +333,11 @@ def main():
                 saw_repl |= st.startswith(repl)
                 if k == 25:
                     shot(b, 'red_03b_title', log)
+            if not a.no_flash:
+                nb, nv = enemy_pic(b)
+                say(f'始めの絵: 置き場 {nb}・VRAM {nv}（red のはず）')
+                if nb != 'red' or nv != 'red':
+                    errs.append('始めのレッドの絵が初代になっていない')
             say(f'肩書き: 置き換えた文が出た {saw_repl}／元の肩書きが残っていた {saw_key}／常駐の口 {b.u32(0x03002740):08X}')
             if ev.get('title') and (saw_key or not saw_repl):
                 errs.append('肩書きが置き換わっていない')
@@ -204,6 +353,7 @@ def main():
                 errs.append('e-Reader 型になっていない')
             shot(b, 'red_03_intro', log)
             battle_cb2 = b.u32(GMAIN_CB2)
+            last_pic, seen_foe, shot_at = None, set(), {}
             t0 = time.time()
             n = 0
             while b.u32(CB1) != FIELD_CB1 and time.time() - t0 < 900:
@@ -214,12 +364,26 @@ def main():
                     fight_turn(b)
                 if n == 3:
                     shot(b, 'red_04_battle', log)
+                if not a.no_flash and b.u32(CB1) != FIELD_CB1:
+                    foe = b.u16(BATTLE_MONS + 0x58)
+                    nb, nv = enemy_pic(b)
+                    key = (foe, nb, nv)
+                    if key != last_pic:
+                        last_pic = key
+                        say(f'  敵 種族 {foe}: 置き場 {nb}・VRAM {nv}')
+                        if foe and foe not in seen_foe and nb and nv:
+                            seen_foe.add(foe)
+                            shot_at[foe] = n + 2         # ボールから出る光が消えてから写す
+                    if shot_at.get(foe) == n and nb and nv:
+                        shot(b, f'red_04_foe_{foe}', log)
             if b.u32(CB1) != FIELD_CB1:
                 errs.append('戦闘が終わらない（15 分）')
         if started:
             out = b.read(OUTCOME, 1)[0]
             b.run(1.0)
             sb1b = b.u32(SB1PTR)
+            if not a.no_flash and out == 1 and len(seen_foe) < 6:
+                errs.append(f'初代の絵になった敵が {len(seen_foe)} 匹だけ（6 匹のはず）')
             say(f'戦闘の結果 {out}（1 勝ち 2 負け）／SB1 {sb1:08X} → {sb1b:08X}（ずれ {sb1b - sb1:+d}）')
             shot(b, 'red_05_after', log)
             # せりふは B で送る（A だと台本が終わったあとにもう一度話しかけて、2 回目の戦闘が始まってしまう）
@@ -239,8 +403,8 @@ def main():
             if hdr[0] != 0x33:
                 errs.append('RamScript が消えた')
             hook = b.u32(0x03002740)
-            say(f'戦闘のあとの VBlank の口 {hook:08X}（常駐が外れていれば 0x0203A801 以外）')
-            if hook == 0x0203A801:
+            say(f'戦闘のあとの VBlank の口 {hook:08X}（常駐が外れていれば 0x0800071D のような ROM の番地）')
+            if MB.HOOK_BASE <= hook < MB.HOOK_LIMIT:
                 errs.append('戦闘のあとも常駐が外れていない')
             # 動けるか（台本が release まで行ったか）
             p0 = here(b)

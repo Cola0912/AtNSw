@@ -22,12 +22,12 @@
 @   PARTY_OFF  SB2 の中の、レッドの手持ち（100 バイト × 数）の位置
 @   PARTY_LEN  手持ちのバイト数
 @   RESUME_OFF 入口から見た、戦闘のあとに続ける位置（waitstate の命令）
-@   HOOK_OFF   入口から見た、戦闘中の常駐コード（battle_hook.s を HOOK_BASE で組んだもの）の位置
-@   HOOK_LEN   その長さ（4 の倍数）
-@   HOOK_BASE  常駐コードを写す先（EWRAM の空き。docs/ewram_free.md）
-@   HOOK_ENTRY hook_vblank の番地（Thumb なので +1 済み）
-@   HOOK_SAVED saved の番地
+@   HOOK_BASE  戦闘中の常駐コードを読み込む先（gSaveDataBuffer の中。battle_hook.s の説明）
+@ 常駐コードはフラッシュの区画 30 に入っている（tools/red_event/pack_flash.py）。見出し +0x30 に入口、+0x34 に saved の番地。
+@ 区画に 'RED' 版 1 が無ければ、常駐は入れずに戦闘だけ始める（絵も肩書きも FRLG のまま）。
     .equ INTR_VBLANK,     0x03002740   @ gIntrTable の VBlank の口
+    .equ READ_FLASH,      0x081C6071   @ ReadFlash(区画, 位置, 写し先, 長さ)
+    .equ MAGIC,           0x01444552   @ 'RED' 版 1
 
     .text
     .arm
@@ -82,31 +82,45 @@ thumb_start:
     subs    r2, #1
     bne     2b
 
-    @ 戦闘中の常駐コードを入れる（すでに入っていたら、口を元に戻してから写し直す）
+    @ 戦闘中の常駐コードを入れる
+    ldr     r4, =HOOK_BASE
     ldr     r0, =INTR_VBLANK
-    ldr     r5, [r0]
-    ldr     r1, =HOOK_ENTRY
+    ldr     r5, [r0]                @ r5 = いまの VBlank の口
+    ldr     r1, [r4]                @ 前に読み込んだものがまだ動いていたら、先に外す
+    ldr     r2, =MAGIC
+    cmp     r1, r2
+    bne     5f
+    ldr     r1, [r4, #0x30]
     cmp     r5, r1
-    bne     3f
-    ldr     r1, =HOOK_SAVED
+    bne     5f
+    ldr     r1, [r4, #0x34]
     ldr     r5, [r1]
     str     r5, [r0]
-3:  ldr     r1, =HOOK_BASE          @ 写し先
-    ldr     r2, =HOOK_OFF
-    adds    r2, r6, r2              @ 写し元
-    ldr     r3, =HOOK_LEN
-4:  ldr     r4, [r2]
-    str     r4, [r1]
-    adds    r2, #4
-    adds    r1, #4
-    subs    r3, #4
-    bne     4b
-    ldr     r1, =HOOK_SAVED
-    str     r5, [r1]
+5:  ldr     r0, =READ_FLASH         @ 区画 30 の見出し 0x40 バイト
+    mov     r12, r0
+    movs    r0, #30
+    movs    r1, #0
+    adds    r2, r4, #0
+    movs    r3, #0x40
+    bl      call_r12
+    ldr     r1, [r4]
+    ldr     r2, =MAGIC
+    cmp     r1, r2
+    bne     6f                      @ 区画に中身が無い
+    ldrh    r3, [r4, #8]
+    adds    r3, #0x40               @ 見出し＋常駐コード
+    ldr     r0, =READ_FLASH
+    mov     r12, r0
+    movs    r0, #30
+    movs    r1, #0
+    adds    r2, r4, #0
+    bl      call_r12
+    ldr     r1, [r4, #0x34]
+    str     r5, [r1]                @ saved = 元の口
+    ldr     r1, [r4, #0x30]
     ldr     r0, =INTR_VBLANK
-    ldr     r1, =HOOK_ENTRY
-    str     r1, [r0]
-
+    str     r1, [r0]                @ 口を常駐の入口へ
+6:
     @ スクリプトの続きを waitstate へ進める（このコードの中身を命令として読ませない）
     ldr     r0, =RESUME_OFF
     adds    r0, r6, r0
@@ -118,5 +132,7 @@ thumb_start:
 
 call_r2:
     bx      r2
+call_r12:
+    bx      r12
 
     .pool

@@ -1,29 +1,42 @@
-@ 初代レッド戦: 戦闘の間だけ動く常駐コード（EWRAM の HOOK_BASE に写して使う）
+@ 初代レッド戦: 戦闘の間だけ動く常駐コード
 @
-@ 入れ方（red_battle.s が StartSpecialBattle のあとに行う）:
-@   いまの VBlank の口（gIntrTable の VBlank、INTR_VBLANK）の値を saved に覚え、口を hook_vblank に替える。
-@   すでに入っていたら、先に口を saved に戻してから写し直す（写している途中で呼ばれないように）。
+@ 置き場: フラッシュの区画 30 の +0x40 に入れておき（tools/red_event/pack_flash.py）、話しかけたときに
+@ red_battle.s が区画の頭 0x40＋このコードを HOOK_BASE（gSaveDataBuffer の中の、ROM から名指しされない所）へ
+@ ReadFlash で読み、VBlank の口につなぐ。だからこのコードは HOOK_BASE + 0x40 で組む。
+@ gSaveDataBuffer はフラッシュを読み書きするときだけ使われる。話しかけてから戦闘が終わるまでレポートは書けないので、
+@ その間は消えない（docs/ewram_free.md の注意）。
 @
 @ hook_vblank（毎フレーム、割り込みの中）:
-@   - gMain.callback1 が BattleMainCB1 なら、battle_cb1 に差し替える（戦闘が始まった印 state = 1）
+@   - gMain.callback1 が BattleMainCB1 なら battle_cb1 に差し替える（戦闘が始まった印 state = 1）
 @   - state = 1 のあとフィールド（CB1_Overworld）に戻ったら、口を saved に戻して外れる
-@   - 戦闘が始まらないまま 1200 フレーム（20 秒）たったら外れる（何かで戦闘に入れなかったとき）
+@   - 戦闘が始まらないまま 1200 フレーム（20 秒）たったら外れる
 @   - 最後に saved（元の VBlank 処理、または B+SELECT の常駐）へそのまま飛ぶ
 @
-@ battle_cb1（戦闘中の gMain.callback1）:
-@   BattleMainCB1 を呼んだあと、gDisplayedStringBattle の中の KEY（「しゅじんこう」）を REPL（「モノクロ」）に置き換える。
-@   戦闘の文章は callback1 の中で作られ、callback2 の RunTextPrinters で 1 文字ずつ描かれる。
-@   その間に置き換えるので、元の肩書きが画面に出ることはない。
+@ battle_cb1（戦闘中の gMain.callback1）: BattleMainCB1 を呼んだあと
+@   1. title_fix: 戦闘の文章の「しゅじんこう」を「モノクロ」に置き換える（文章は callback1 で作られ、
+@      callback2 の RunTextPrinters で描かれるので、元の肩書きは画面に出ない）
+@   2. gfx_fix: 敵の絵（gMonSpritesGfxPtr->sprites[1] の 1 コマ目）を初代の絵に描き直す
+@      - 戦闘で最初に呼ばれたとき、区画 30・31（8192 バイト）を sprites[3] に読む（シングル戦では使われない）
+@      - 毎フレーム、sprites[1] の 1 コマ目の 32 ビット和（指紋）を取り、区画の表にあれば初代の絵に展開し直す
+@      - そのあと、敵のスプライト（gBattlerSpriteIds[1]）が sprites[1] を使っていれば、VRAM のタイルと
+@        パレット（OBJ。ポケモンなら BG 9 も）を書き換える
 @
 @ 番地（switch_jp_fr。docs/red_event_research.md）
     .equ GMAIN,        0x030022E0   @ gMain（+0 が callback1）
-    .equ INTR_VBLANK,  0x03002740   @ gIntrTable の VBlank の口（docs/resident_hook.md）
-    .equ BATTLE_CB1,   0x080153B9   @ BattleMainCB1（Thumb）
+    .equ INTR_VBLANK,  0x03002740   @ gIntrTable の VBlank の口
+    .equ BATTLE_CB1,   0x080153B9   @ BattleMainCB1
     .equ FIELD_CB1,    0x08059605   @ CB1_Overworld
     .equ DISP_STR,     0x020228F8   @ gDisplayedStringBattle
+    .equ GFX_PTR,      0x02023F78   @ gMonSpritesGfxPtr（+8 sprites[1]、+16 sprites[3]、+0x94 images[1]）
+    .equ SPRITES,      0x020205B8   @ gSprites（1 つ 0x44 バイト。+4 oam の 3 語目、+0x0C images）
+    .equ SPRITE_IDS,   0x02023CA0   @ gBattlerSpriteIds
+    .equ PLTT_UNFADED, 0x02037128   @ gPlttBufferUnfaded
+    .equ PLTT_FADED,   0x02037528   @ gPlttBufferFaded
+    .equ READ_FLASH,   0x081C6071   @ ReadFlash(区画, 位置, 写し先, 長さ)
+    .equ OBJ_VRAM,     0x06010000
+    .equ MAGIC,        0x01444552   @ 'RED' 版 1
     .equ STR_MAX,      300
     .equ GIVE_UP,      1200
-@ --defsym: なし（KEY・REPL は末尾の表に組み立ての道具が書き込む）
 
     .syntax unified
     .thumb
@@ -38,30 +51,30 @@ hook_vblank:
     cmp     r1, r2
     bne     1f
     ldr     r2, =battle_cb1 + 1
-    str     r2, [r0]                    @ 次のフレームから battle_cb1 が呼ばれる
+    str     r2, [r0]
     ldr     r2, =state
     movs    r3, #1
     str     r3, [r2]
     b       9f
 1:  ldr     r2, =battle_cb1 + 1
     cmp     r1, r2
-    beq     9f                          @ 戦闘中
+    beq     9f
     ldr     r2, =state
     ldr     r3, [r2]
     cmp     r3, #0
     beq     2f
-    ldr     r2, =FIELD_CB1              @ 戦闘のあと、フィールドに戻ったら外れる
+    ldr     r2, =FIELD_CB1
     cmp     r1, r2
     bne     9f
     b       8f
-2:  ldr     r2, =count                  @ まだ戦闘が始まっていない
+2:  ldr     r2, =count
     ldr     r3, [r2]
     adds    r3, #1
     str     r3, [r2]
     ldr     r2, =GIVE_UP
     cmp     r3, r2
     blo     9f
-8:  ldr     r0, =saved                  @ 外れる: 口を元に戻す
+8:  ldr     r0, =saved
     ldr     r0, [r0]
     ldr     r1, =INTR_VBLANK
     str     r0, [r1]
@@ -69,7 +82,7 @@ hook_vblank:
     ldr     r0, [r0]
     pop     {r4}
     pop     {r3}
-    mov     lr, r3                      @ 呼び元（IntrMain、ARM）へは saved の処理が bx lr で戻る
+    mov     lr, r3
     bx      r0
 
     .align 2
@@ -77,16 +90,23 @@ battle_cb1:
     push    {r4-r7, lr}
     ldr     r0, =BATTLE_CB1
     bl      call_r0
-    @ r4 = 文字列の今の位置、r5 = KEY、r6 = 残りの回数
+    bl      title_fix
+    bl      gfx_fix
+    pop     {r4-r7}
+    pop     {r0}
+    bx      r0
+
+@ ---------------------------------------------------------------- 肩書き
+title_fix:
+    push    {r4-r7, lr}
     ldr     r4, =DISP_STR
     ldr     r6, =STR_MAX
 10: ldrb    r0, [r4]
     cmp     r0, #0xFF
     beq     19f
-    @ KEY と比べる
     adr     r5, key_len
-    ldrb    r1, [r5]                    @ KEY の長さ
-    adds    r5, #2                      @ KEY の中身
+    ldrb    r1, [r5]
+    adds    r5, #2
     movs    r2, #0
 11: ldrb    r3, [r4, r2]
     ldrb    r7, [r5, r2]
@@ -95,26 +115,25 @@ battle_cb1:
     adds    r2, #1
     cmp     r2, r1
     blo     11b
-    @ 一致: REPL を書き、後ろを (KEY の長さ - REPL の長さ) だけ前へ詰める（0xFF まで）
     adr     r5, key_len
-    ldrb    r2, [r5, #1]                @ REPL の長さ
+    ldrb    r2, [r5, #1]
     adds    r5, #2
-    adds    r5, r5, r1                  @ REPL の中身（KEY の直後）
+    adds    r5, r5, r1
     movs    r3, #0
 12: ldrb    r7, [r5, r3]
     strb    r7, [r4, r3]
     adds    r3, #1
     cmp     r3, r2
     blo     12b
-    adds    r0, r4, r2                  @ 書き先
-    adds    r3, r4, r1                  @ 読み元
+    adds    r0, r4, r2
+    adds    r3, r4, r1
 13: ldrb    r7, [r3]
     strb    r7, [r0]
     adds    r3, #1
     adds    r0, #1
     cmp     r7, #0xFF
     bne     13b
-    adds    r4, r4, r2                  @ 置き換えた後ろから続ける
+    adds    r4, r4, r2
     b       10b
 18: adds    r4, #1
     subs    r6, #1
@@ -123,16 +142,253 @@ battle_cb1:
     pop     {r0}
     bx      r0
 
+@ ---------------------------------------------------------------- 絵
+gfx_fix:
+    push    {r4-r7, lr}
+    ldr     r0, =GFX_PTR
+    ldr     r4, [r0]                    @ r4 = gMonSpritesGfxPtr
+    cmp     r4, #0
+    beq     39f
+    ldr     r6, [r4, #16]               @ r6 = sprites[3]（区画の中身の置き場）
+    ldr     r0, =loaded
+    ldr     r0, [r0]
+    cmp     r0, #0
+    bne     30f
+    @ 初回: 区画 30・31 を読む
+    ldr     r0, =READ_FLASH
+    mov     r12, r0
+    movs    r0, #30
+    movs    r1, #0
+    adds    r2, r6, #0
+    movs    r3, #1
+    lsls    r3, r3, #12                 @ 4096
+    bl      call_r12
+    ldr     r0, =READ_FLASH
+    mov     r12, r0
+    movs    r0, #31
+    movs    r1, #0
+    movs    r3, #1
+    lsls    r3, r3, #12
+    adds    r2, r6, r3
+    bl      call_r12
+    ldr     r0, [r6]
+    ldr     r1, =MAGIC
+    movs    r2, #2                      @ 2 = 中身が無い（何もしない）
+    cmp     r0, r1
+    bne     29f
+    movs    r2, #1
+29: ldr     r0, =loaded
+    str     r2, [r0]
+    b       39f                         @ 描き直しは次のフレームから
+30: cmp     r0, #1
+    bne     39f
+    @ 指紋（sprites[1] の 1 コマ目の 32 ビット和）
+    ldr     r5, [r4, #8]                @ r5 = sprites[1]
+    movs    r0, #0
+    adds    r1, r5, #0
+    movs    r2, #128
+    lsls    r2, r2, #2                  @ 512
+31: ldmia   r1!, {r3}
+    adds    r0, r0, r3
+    subs    r2, #1
+    bne     31b
+    @ 区画の表を引く
+    ldrh    r1, [r6, #4]                @ 数
+    ldrh    r2, [r6, #10]
+    adds    r2, r6, r2                  @ 表
+32: cmp     r1, #0
+    beq     34f
+    ldr     r3, [r2]
+    cmp     r3, r0
+    beq     33f
+    adds    r2, #8
+    subs    r1, #1
+    b       32b
+33: ldrb    r3, [r2, #6]                @ 種類
+    ldr     r1, =pend_kind
+    str     r3, [r1]
+    movs    r3, #7
+    ldrsb   r3, [r2, r3]                @ 縦の位置（足もとを FRLG の絵にそろえる）
+    ldr     r1, =cur_yoff
+    str     r3, [r1]
+    ldrh    r0, [r2, #4]
+    adds    r0, r6, r0                  @ 絵
+    adds    r1, r5, #0
+    bl      decode
+    ldr     r1, =pending
+    movs    r0, #1
+    str     r0, [r1]
+34: ldr     r0, =pending
+    ldr     r0, [r0]
+    cmp     r0, #0
+    beq     39f
+    @ 敵のスプライトが sprites[1] を使っているか
+    ldr     r0, =SPRITE_IDS
+    ldrb    r0, [r0, #1]
+    movs    r1, #0x44
+    muls    r0, r1, r0
+    ldr     r1, =SPRITES
+    adds    r7, r0, r1                  @ r7 = 敵のスプライト
+    ldr     r0, [r7, #0x0C]
+    adds    r1, r4, #0
+    adds    r1, #0x94                   @ &images[1][0]
+    cmp     r0, r1
+    bne     39f
+    @ VRAM のタイルへ写す（2048 バイト）
+    ldrh    r0, [r7, #4]
+    lsls    r0, r0, #22
+    lsrs    r0, r0, #17                 @ tileNum * 32
+    ldr     r1, =OBJ_VRAM
+    adds    r1, r0, r1
+    adds    r0, r5, #0
+    movs    r2, #128
+    lsls    r2, r2, #2                  @ 512 語
+35: ldmia   r0!, {r3}
+    stmia   r1!, {r3}
+    subs    r2, #1
+    bne     35b
+    @ パレット: OBJ の paletteNum
+    ldrh    r0, [r7, #4]
+    lsrs    r0, r0, #12
+    adds    r0, #16                     @ OBJ は 16 番目から
+    bl      put_pal
+    ldr     r0, =pend_kind
+    ldr     r0, [r0]
+    cmp     r0, #1
+    bne     36f
+    movs    r0, #9                      @ ポケモンは BG 8+battler にも同じ色を置く
+    bl      put_pal
+36: ldr     r1, =pending
+    movs    r0, #0
+    str     r0, [r1]
+39: pop     {r4-r7}
+    pop     {r0}
+    bx      r0
+
+@ r0 = パレットの番号（0〜31）。区画の +0x10 の 16 色を、unfaded と faded の両方へ。r6 = 区画の中身
+put_pal:
+    push    {r4, lr}
+    lsls    r0, r0, #5
+    ldr     r1, =PLTT_UNFADED
+    adds    r1, r1, r0
+    ldr     r2, =PLTT_FADED
+    adds    r2, r2, r0
+    adds    r3, r6, #0
+    adds    r3, #0x10
+    movs    r4, #8
+37: ldr     r0, [r3]
+    str     r0, [r1]
+    str     r0, [r2]
+    adds    r3, #4
+    adds    r1, #4
+    adds    r2, #4
+    subs    r4, #1
+    bne     37b
+    pop     {r4}
+    pop     {r0}
+    bx      r0
+
+@ r0 = 絵（784 バイトの濃さ＋透明の連長）、r1 = 写し先（64×64 の 4bpp、2048 バイト）
+@ pack_flash.decode_pic と同じ手順（縦の位置は cur_yoff）
+decode:
+    push    {r4-r7, lr}
+    mov     r4, r8
+    mov     r5, r9
+    push    {r4, r5}
+    mov     r8, r1                      @ r8 = 写し先
+    movs    r2, #0
+    movs    r3, #128
+    lsls    r3, r3, #2                  @ 512 語を 0 に
+40: stmia   r1!, {r2}
+    subs    r3, #1
+    bne     40b
+    movs    r3, #196
+    lsls    r3, r3, #2                  @ 784
+    adds    r3, r0, r3
+    mov     r9, r3                      @ r9 = 連長の読み位置
+    movs    r1, #0                      @ t（最初の読み込みで 1 = 透明 になる）
+    movs    r2, #0                      @ k
+    movs    r3, #0                      @ 残りの長さ
+    movs    r4, #0                      @ x
+    movs    r5, #0                      @ y
+41: cmp     r3, #0
+    bne     42f
+    mov     r6, r9
+    ldrb    r3, [r6]
+    adds    r6, #1
+    mov     r9, r6
+    movs    r6, #1
+    eors    r1, r6
+    b       41b
+42: subs    r3, #1
+    cmp     r1, #0
+    bne     44f                         @ 透明
+    lsrs    r6, r2, #2
+    ldrb    r6, [r0, r6]
+    lsls    r7, r2, #30
+    lsrs    r7, r7, #29                 @ (k & 3) * 2
+    lsrs    r6, r6, r7
+    movs    r7, #3
+    ands    r6, r7
+    adds    r6, #1                      @ 色番号 1〜4
+    ldr     r7, =cur_yoff
+    ldr     r7, [r7]
+    adds    r7, r5, r7                  @ Y = y + 縦の位置
+    lsrs    r1, r7, #3
+    lsls    r1, r1, #8                  @ (Y >> 3) * 256
+    lsls    r7, r7, #29
+    lsrs    r7, r7, #27                 @ (Y & 7) * 4
+    adds    r1, r1, r7
+    adds    r7, r4, #4                  @ X
+    lsrs    r7, r7, #3
+    lsls    r7, r7, #5                  @ (X >> 3) * 32
+    adds    r1, r1, r7
+    adds    r7, r4, #4
+    lsls    r7, r7, #29
+    lsrs    r7, r7, #30                 @ (X & 7) >> 1
+    adds    r1, r1, r7
+    adds    r7, r4, #4
+    lsls    r7, r7, #31
+    lsrs    r7, r7, #29                 @ (X & 1) * 4
+    lsls    r6, r6, r7
+    add     r1, r8
+    ldrb    r7, [r1]
+    orrs    r7, r6
+    strb    r7, [r1]
+    movs    r1, #0                      @ t は 0 のまま
+44: adds    r2, #1
+    adds    r4, #1
+    cmp     r4, #56
+    bne     45f
+    movs    r4, #0
+    adds    r5, #1
+45: ldr     r6, =3136
+    cmp     r2, r6
+    blo     41b
+    pop     {r4, r5}
+    mov     r8, r4
+    mov     r9, r5
+    pop     {r4-r7}
+    pop     {r0}
+    bx      r0
+
 call_r0:
     bx      r0
+call_r12:
+    bx      r12
 
     .align 2
     .pool
     .align 2
-saved:  .word 0
-state:  .word 0
-count:  .word 0
-@ 組み立ての道具が書き込む表: 長さ 2 バイト（KEY・REPL）＋ KEY ＋ REPL（REPL は KEY 以下の長さ）
+    .global saved
+saved:     .word 0
+state:     .word 0
+count:     .word 0
+loaded:    .word 0
+pending:   .word 0
+pend_kind: .word 0
+cur_yoff:  .word 8
+@ 組み立ての道具が書き込む表: 長さ 2 バイト（KEY・REPL）＋ KEY ＋ REPL
     .global key_len
 key_len:
     .byte 0, 0

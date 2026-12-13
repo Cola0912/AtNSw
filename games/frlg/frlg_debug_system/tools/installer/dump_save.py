@@ -1,4 +1,6 @@
-"""実機のセーブ（フラッシュ）を画面経由で読み出し、エミュレーター用の .sav を作る。
+"""【もう使えない。tools/installer/dump_save2.py を使う】SB2+0xB20 の dense は 2026-12-11 の引っ越しで stage1 になった。
+
+実機のセーブ（フラッシュ）を画面経由で読み出し、エミュレーター用の .sav を作る。
 
   python frlg_debug_system/tools/installer/dump_save.py [出力の .sav]
 v2 を B+SELECT で開き、dense（セーブの中・SB2+0xB20）でフラッシュ 0x0E000000 から 64 KB を読む。
