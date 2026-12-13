@@ -96,6 +96,7 @@ def assemble_hook(ev):
         raise ValueError('肩書きは元（しゅじんこう、6 文字）以下の長さにする')
     t = syms['key_len'] - base
     blob[t:t + 2 + len(key) + len(repl)] = bytes([len(key), len(repl)]) + key + repl
+    blob = blob[:t + 2 + len(key) + len(repl)]          # 表は最後にあるので、使わない余白は区画に入れない
     blob = bytes(blob).ljust((len(blob) + 3) & ~3, b'\x00')
     if base + len(blob) > HOOK_LIMIT:
         raise ValueError(f'常駐コードが {len(blob)} バイトで置き場に入らない')
@@ -182,18 +183,55 @@ def build_launch(base):
     return blob, syms['saved']
 
 
+GB_ROM = Path(__file__).resolve().parents[5] / '実機データ' / 'Game Boy' / 'Pokémon Red.gb'
+
+
 def build_flash(ev=None):
-    """区画 30・31 に入れる 8192 バイト（見出し＋常駐コード＋初代の絵）"""
+    """区画 30・31 に入れる 8192 バイト。
+
+    +0x00 'RED' 版 2、+0x04〜+0x0B（pack_flash と同じ: 絵の数・常駐の位置 0x40・常駐の長さ・表の位置）
+    +0x0C FNV、+0x30 入口・saved、+0x38 u16 絵の LZ77 の位置、+0x3A u16 曲の LZ77 の位置（0 = 曲なし）、
+    +0x3C u16 曲の中の「番地を直す表」の位置
+    +0x40 常駐コード（そのまま。話しかけたときに red_battle.s が HOOK_BASE へ読む。機械語は LZ77 でほとんど縮まない）
+    そのあと LZ77 の絵（pack_flash の形の見出し＋表＋絵。sprites[2] へ展開）と、LZ77 の曲（sprites[3] の頭へ展開）。
+    曲は classic_audio のときだけ、手もとの初代 ROM から作る（gb_music.py）。"""
     import pack_flash as PF
+    import gb_music
+    import lz10
     from dump_rom import fnv
     ev = ev or load_all()[2]
     hook, entry, saved = assemble_hook(ev)
-    img, info = PF.build(hook)
-    img = bytearray(img)
+    pics, pinfo = PF.build(b'')
+    pics = pics[:pinfo['end']]
+    zp = lz10.compress(pics)
+    zs, sinfo = b'', {}
+    if ev.get('classic_audio') and GB_ROM.exists():
+        song, sinfo = gb_music.build(GB_ROM.read_bytes())
+        zs = lz10.compress(song)
+    img = bytearray(b'\xff' * PF.SIZE)
+    img[0:0x40] = bytes(0x40)
+    img[0:4] = b'RED\x02'
+    struct.pack_into('<HHHH', img, 4, len(pinfo['pics']), PF.HOOK_OFF, len(hook), 0)
+    img[0x40:0x40 + len(hook)] = hook
+    hook_end = 0x40 + len(hook)
+    p_off = (hook_end + 3) & ~3
+    s_off = (p_off + len(zp) + 3) & ~3 if zs else 0
+    end = (s_off + len(zs)) if zs else p_off + len(zp)
+    if hook_end > 4096:
+        raise ValueError('常駐コードが区画 30 に入らない')
+    if end > PF.SIZE:
+        raise ValueError(f'区画に入らない（{end} バイト／{PF.SIZE}。常駐 {len(hook)}・絵 {len(zp)}・曲 {len(zs)}）')
+    if zs and s_off < sinfo['size']:
+        raise ValueError('曲の展開先が圧縮された曲に重なる')
+    img[p_off:p_off + len(zp)] = zp
+    if zs:
+        img[s_off:s_off + len(zs)] = zs
     struct.pack_into('<II', img, 0x30, entry, saved)
-    struct.pack_into('<I', img, 0x0C, 0)
+    struct.pack_into('<HHH', img, 0x38, p_off, s_off, sinfo.get('reloc_off', 0))
     struct.pack_into('<I', img, 0x0C, fnv(bytes(img)))
-    info.update(entry=entry, saved=saved)
+    info = {'pics': pinfo['pics'], 'hook': len(hook), 'pics_lz': len(zp), 'pics_raw': len(pics),
+            'song_lz': len(zs), 'song_raw': sinfo.get('size', 0), 'end': end, 'entry': entry, 'saved': saved,
+            'p_off': p_off, 's_off': s_off}
     return bytes(img), info
 
 
@@ -298,7 +336,9 @@ def build(cfg=None, dlg=None, ev=None, classic=None, local_id=None):
     s.put(CALLASM, struct.pack('<I', CALL_VIA_R2), ARM_FILL)
     entry = s.here()
     # コードは長さが決まってから置く（番地の差を --defsym で渡すため、一度仮に組んで長さを知る）
-    hdefs = {'HOOK_BASE': HOOK_BASE, 'BGM_SONG': ev.get('battle_bgm', 299)}   # 299 = MUS_VS_CHAMPION
+    # 299 = MUS_VS_CHAMPION。初代の曲（classic_audio）は常駐が鳴らすので、ここでは 0 = 止めるだけ
+    hdefs = {'HOOK_BASE': HOOK_BASE,
+             'BGM_SONG': 0 if ev.get('classic_audio') and GB_ROM.exists() else ev.get('battle_bgm', 299)}
     probe = assemble({'HDR_OFF': 0x1001, 'PARTY_OFF': 0x1002, 'PARTY_LEN': 0x1003, 'RESUME_OFF': 0x1004,
                       **hdefs})  # 小さい値は movs に縮み、同じ値は1つにまとまるので、別々の大きな値で
     code_len = (len(probe) + 3) & ~3

@@ -24,10 +24,12 @@
 @   RESUME_OFF 入口から見た、戦闘のあとに続ける位置（waitstate の命令）
 @   HOOK_BASE  戦闘中の常駐コードを読み込む先（gSaveDataBuffer の中。battle_hook.s の説明）
 @ 常駐コードはフラッシュの区画 30 に入っている（tools/red_event/pack_flash.py）。見出し +0x30 に入口、+0x34 に saved の番地。
-@ 区画に 'RED' 版 1 が無ければ、常駐は入れずに戦闘だけ始める（絵も肩書きも FRLG のまま）。
+@ 区画に 'RED' 版 2 が無ければ、常駐は入れずに戦闘だけ始める（絵も肩書きも FRLG のまま）。
     .equ INTR_VBLANK,     0x03002740   @ gIntrTable の VBlank の口
     .equ READ_FLASH,      0x081C6071   @ ReadFlash(区画, 位置, 写し先, 長さ)
-    .equ MAGIC,           0x01444552   @ 'RED' 版 1
+    .equ MAGIC,           0x02444552   @ 'RED' 版 2
+    .equ MPLAY_BGM,       0x030073D0   @ gMPlayInfo_BGM
+    .equ MPLAY_STOP,      0x081C4F15   @ m4aMPlayStop
     .equ PLAY_CHOSEN_BGM, 0x08046EDD   @ PlayMapChosenOrBattleBGM(曲)。e-Reader 型は 0（普通のトレーナー戦の曲）で呼ばれる
     .equ PLTT_UNFADED,    0x02037128   @ gPlttBufferUnfaded（続く 0x400 バイトが gPlttBufferFaded）
 
@@ -98,8 +100,13 @@ thumb_start:
     bne     3b
     ldr     r2, =START_SPECIAL
     bl      call_r2
+    .if BGM_SONG
     ldr     r0, =BGM_SONG               @ 曲を差し替える（同じフレームなので、元の曲は鳴らない）
     ldr     r2, =PLAY_CHOSEN_BGM
+    .else
+    ldr     r0, =MPLAY_BGM              @ 初代の曲は戦闘の画面が始まってから常駐が鳴らす。それまでは止めておく
+    ldr     r2, =MPLAY_STOP
+    .endif
     bl      call_r2
 
     @ 相手の手持ちを、SB2 に置いた 6 匹に差し替える（暗号・検査値つきの 100 バイトそのまま）

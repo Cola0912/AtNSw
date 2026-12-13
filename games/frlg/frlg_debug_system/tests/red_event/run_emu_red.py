@@ -255,6 +255,20 @@ def party_summary(raw):
     return out
 
 
+_bgm_last = [None]
+
+
+def bgm_trace(b, tag, say):
+    """BGM の見出し・status・sCurrentMapMusic が変わったときだけ書く（RED_BGM_TRACE=1 のとき）"""
+    if not os.environ.get('RED_BGM_TRACE'):
+        return
+    info = b.u32(0x084617C8)
+    cur = (b.u32(info), b.u32(info + 4) & 0x8000FFFF, b.u16(0x030010C0))
+    if cur != _bgm_last[0]:
+        _bgm_last[0] = cur
+        say(f'  [曲] {tag}: 見出し {cur[0]:08X} status {cur[1]:08X} 番号 {cur[2]} cb1 {b.u32(0x030022E0):08X} cb2 {b.u32(0x030022E4):08X}')
+
+
 def shot(b, name, log):
     p = b.shot()
     if p:
@@ -454,13 +468,17 @@ def main():
             if not moved: errs.append('いいえ のあと動けない')
             say('合格' if not errs else '不合格:\n  ' + '\n  '.join(errs))
             return 1 if errs else 0
+        bgm_trace(b, 'はいの前', say)
         b.press(A, frames=8, after=40)               # はい
         for i in range(len(dlg['yes'])):
             b.press(A, frames=8, after=40)
+        bgm_trace(b, '光る前', say)
         b.run(1.0)                                   # 白く光る
         for i in range(len(dlg['yes_after_flash'])):
             b.press(A, frames=8, after=20)
+            bgm_trace(b, f'光ったあと {i}', say)
         b.run(0.4)
+        bgm_trace(b, 'モノクロ', say)
         shot(b, 'red_02_mono', log)                  # 画面が一瞬モノクロになる
         faded = struct.unpack('<256H', bytes(b.read(0x02037528, 512)))     # BG の 256 色
         n_gray = sum(((c & 31) == ((c >> 5) & 31) == ((c >> 10) & 31)) for c in faded)
@@ -474,7 +492,12 @@ def main():
             if b.u32(CB1) != FIELD_CB1:
                 started = True
                 break
-            b.run(0.5)
+            if os.environ.get('RED_BGM_TRACE'):
+                for _ in range(10):
+                    b.step_frames(3)
+                    bgm_trace(b, f'{i * 0.5:.1f} 秒ごろ', say)
+            else:
+                b.run(0.5)
         if not started:
             errs.append('戦闘が始まらない')
             shot(b, 'red_02_nobattle', log)
@@ -485,7 +508,11 @@ def main():
             repl = MB.gametext.encode(ev.get('title', 'しゅじんこう'), end=False)
             saw_key = saw_repl = False
             for k in range(40):
-                b.run(0.1)
+                if os.environ.get('RED_BGM_TRACE'):
+                    b.step_frames(6)
+                    bgm_trace(b, f'戦闘 {k * 0.1:.1f} 秒', say)
+                else:
+                    b.run(0.1)
                 st = bytes(b.read(DISP_STR, 64))
                 saw_key |= key in st
                 saw_repl |= st.startswith(repl)
@@ -522,11 +549,33 @@ def main():
                     fight_turn(b, a.lose)
                 if n == 3:
                     shot(b, 'red_04_battle', log)
-                    song = b.u16(0x030010C0)             # sCurrentMapMusic（PlayNewMapMusic 0x08074A30 の literal）
-                    want_song = MB.load_all()[2].get('battle_bgm', 299)
-                    say(f'戦闘の曲 {song}（{want_song} のはず）')
-                    if song != want_song:
-                        errs.append('戦闘の曲が差し替わっていない')
+                    ev_cfg = MB.load_all()[2]
+                    bgm = b.u32(0x084617C8)              # gMPlayInfo_BGM（+0 songHeader、+4 status）
+                    if ev_cfg.get('classic_audio') and MB.GB_ROM.exists() and not a.no_flash:
+                        gfx = b.u32(0x02023F78)
+                        s3 = b.u32(gfx + 16) if gfx else 0
+                        head, st = b.u32(bgm), b.u32(bgm + 4)
+                        say(f'初代の曲: 見出し {head:08X}（sprites[3] {s3:08X} のはず）、status {st:08X}')
+                        if head != s3 or st & 0x80000000 or (st & 7) != 7:
+                            errs.append('初代の曲が鳴っていない')
+                        si = b.u32(0x03007FF0)
+                        cg = b.u32(si + 0x1C)
+                        for k in range(4):
+                            rows = []
+                            for c in range(3):
+                                ch = bytes(b.read(cg + 0x40 * c, 0x10))
+                                rows.append(f'ch{c + 1} 状態 {ch[0]:02X} key {ch[8]} 音量 {ch[9]}/{ch[10]}')
+                            say('GB 音源: ' + '、'.join(rows))
+                            b.run(0.25)
+                        heard = b.u32(bgm)
+                        if heard != head:
+                            errs.append('初代の曲が途中で止まった')
+                    else:
+                        song = b.u16(0x030010C0)             # sCurrentMapMusic（PlayNewMapMusic 0x08074A30 の literal）
+                        want_song = ev_cfg.get('battle_bgm', 299)
+                        say(f'戦闘の曲 {song}（{want_song} のはず）')
+                        if song != want_song:
+                            errs.append('戦闘の曲が差し替わっていない')
                     if not a.no_flash:                   # 敵の HP の枠・バーが灰色のパレットを使っているか
                         sp = bytes(b.read(SPRITES, 0x44 * 64))
                         found = []

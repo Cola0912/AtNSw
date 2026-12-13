@@ -4,7 +4,7 @@
   python frlg_debug_system/tools/red_event/pack_flash.py --check # Python の展開と convert_gfx の 4bpp を突き合わせる
 
 中身（すべて区画 30 の先頭からの位置。区画 31 はそのまま続き）:
-  +0x00 'RED' 版 1
+  +0x00 'RED' 版 2（module_builder.build_flash が、この形を LZ77 で縮めて常駐コード・曲と一緒に並べ直す）
   +0x04 u16 絵の数 n、u16 常駐コードの位置（HOOK_OFF = 0x40）
   +0x08 u16 常駐コードの長さ、u16 絵の表の位置
   +0x0C u32 全体の FNV-1a（+0x0C を 0 として計算）
@@ -158,7 +158,7 @@ def build(hook=b'', colors=None):
         table += struct.pack('<IHBb', fp, pos + len(blobs), kind, yoff)
         blobs += blob
     img = bytearray(SIZE)
-    img[0:4] = b'RED\x01'
+    img[0:4] = b'RED\x02'
     struct.pack_into('<HHHH', img, 4, len(ps), HOOK_OFF, len(hook), table_off)
     img[0x10:0x30] = CG.palette_bytes(colors)
     img[HOOK_OFF:HOOK_OFF + len(hook)] = hook

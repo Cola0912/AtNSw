@@ -6,9 +6,10 @@
   "sb2_party_offset": 352,
   "npc": null,
   "classic_gfx": false,
-  "classic_audio": false,
+  "classic_audio": true,
   "title": "モノクロ",
   "title_from": "しゅじんこう",
   "battle_bgm": 299,
-  "_説明_battle_bgm": "戦闘の曲の番号。299 = MUS_VS_CHAMPION（FRLG のチャンピオン戦。初代の最後のライバル戦の編曲）"
+  "_説明_battle_bgm": "戦闘の曲の番号。299 = MUS_VS_CHAMPION（FRLG のチャンピオン戦。初代の最後のライバル戦の編曲）",
+  "_説明_classic_audio": "true なら戦闘の曲を初代の「最後のライバル戦」そのもの（初代 ROM から変換し、GBA の GB 音源で鳴らす）にする。手もとに初代 ROM が無ければ battle_bgm"
 }

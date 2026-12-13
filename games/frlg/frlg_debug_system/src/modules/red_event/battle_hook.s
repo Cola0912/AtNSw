@@ -13,6 +13,9 @@
 @   - 最後に saved（元の VBlank 処理、または B+SELECT の常駐）へそのまま飛ぶ
 @
 @ battle_cb1（戦闘中の gMain.callback1）: BattleMainCB1 を呼んだあと
+@   0. 戦闘で最初に呼ばれたとき: 区画 30・31（8192 バイト）を sprites[3] に読み、LZ77 の絵を sprites[2] へ、
+@      LZ77 の曲（初代の曲を m4a の GB 音源の曲にしたもの）を sprites[3] の頭へ展開して、番地を直して鳴らす
+@      （シングル戦では sprites[2]・[3] は使われない）。負けたら、戦闘の後始末で置き場が消える前に曲を止める
 @   1. title_fix: 戦闘の文章の「しゅじんこう」を「モノクロ」に置き換える（文章は callback1 で作られ、
 @      callback2 の RunTextPrinters で描かれるので、元の肩書きは画面に出ない）
 @   2. gfx_fix: 敵の絵（gMonSpritesGfxPtr->sprites[1] の 1 コマ目）を初代の絵に描き直す
@@ -38,7 +41,11 @@
     .equ PLTT_FADED,   0x02037528   @ gPlttBufferFaded
     .equ READ_FLASH,   0x081C6071   @ ReadFlash(区画, 位置, 写し先, 長さ)
     .equ OBJ_VRAM,     0x06010000
-    .equ MAGIC,        0x01444552   @ 'RED' 版 1
+    .equ MAGIC,        0x02444552   @ 'RED' 版 2（絵と曲は LZ77）
+    .equ MPLAY_BGM,    0x030073D0   @ gMPlayInfo_BGM（gMPlayTable[0].info。+0 songHeader）
+    .equ MPLAY_START,  0x081C4E31   @ MPlayStart(info, 曲の見出し)（m4aSongNumStart 0x081C46CC の bl）
+    .equ MPLAY_STOP,   0x081C4F15   @ m4aMPlayStop(info)（m4aMPlayAllStop 0x081C4800 の bl）
+    .equ OUTCOME,      0x02023DE6   @ gBattleOutcome
     .equ PAL_FADE,     0x020379E8   @ gPaletteFade（+7 の 7 ビット目が active）
     .equ PAL_TAGS,     0x03000DE8   @ sSpritePaletteTags（u16 × 16。空きは 0xFFFF。IndexOfSpritePaletteTag 0x0800BEE0 の literal）
     .equ PAL_RESERVED, 0x03003084   @ sReservedSpritePaletteCount（u8。戦闘では 0〜3 番がポケモン用に予約され、表には書かれない）
@@ -101,6 +108,9 @@ hook_vblank:
     bx      r0
 
     .align 2
+    .pool
+
+    .align 2
 battle_cb1:
     push    {r4-r7, lr}
     ldr     r0, =BATTLE_CB1
@@ -108,6 +118,7 @@ battle_cb1:
     bl      title_fix
     bl      gfx_fix
     bl      box_fix
+    bl      music_end
     pop     {r4-r7}
     pop     {r0}
     bx      r0
@@ -120,7 +131,7 @@ title_fix:
 10: ldrb    r0, [r4]
     cmp     r0, #0xFF
     beq     19f
-    adr     r5, key_len
+    ldr     r5, =key_len
     ldrb    r1, [r5]
     adds    r5, #2
     movs    r2, #0
@@ -131,7 +142,7 @@ title_fix:
     adds    r2, #1
     cmp     r2, r1
     blo     11b
-    adr     r5, key_len
+    ldr     r5, =key_len
     ldrb    r2, [r5, #1]
     adds    r5, #2
     adds    r5, r5, r1
@@ -164,35 +175,80 @@ gfx_fix:
     ldr     r0, =GFX_PTR
     ldr     r4, [r0]                    @ r4 = gMonSpritesGfxPtr
     cmp     r4, #0
-    beq     39f
-    ldr     r6, [r4, #16]               @ r6 = sprites[3]（区画の中身の置き場）
+    bne     1f
+    b       39f
+1:  ldr     r6, [r4, #12]               @ r6 = sprites[2]（展開した絵の置き場）
     ldr     r0, =loaded
     ldr     r0, [r0]
     cmp     r0, #0
     bne     30f
-    @ 初回: 区画 30・31 を読む
-    ldr     r0, =READ_FLASH
+    @ 初回: 区画 30・31 を sprites[3] に読む
+    ldr     r7, [r4, #16]               @ r7 = sprites[3]
+    movs    r5, #30
+24: ldr     r0, =READ_FLASH
     mov     r12, r0
-    movs    r0, #30
+    adds    r2, r5, #0
+    subs    r2, #30
+    lsls    r2, r2, #12
+    adds    r2, r7, r2                  @ 区画 30 → +0、31 → +4096
+    adds    r0, r5, #0
     movs    r1, #0
-    adds    r2, r6, #0
     movs    r3, #1
     lsls    r3, r3, #12                 @ 4096
     bl      call_r12
-    ldr     r0, =READ_FLASH
-    mov     r12, r0
-    movs    r0, #31
-    movs    r1, #0
-    movs    r3, #1
-    lsls    r3, r3, #12
-    adds    r2, r6, r3
-    bl      call_r12
-    ldr     r0, [r6]
+    adds    r5, #1
+    cmp     r5, #32
+    blo     24b
+    ldr     r0, [r7]
     ldr     r1, =MAGIC
     movs    r2, #2                      @ 2 = 中身が無い（何もしない）
     cmp     r0, r1
     bne     29f
-    movs    r2, #1
+    @ 絵（見出し＋表＋絵）→ sprites[2]
+    ldrh    r0, [r7, #0x38]
+    adds    r0, r7, r0
+    adds    r1, r6, #0
+    svc     #0x11                       @ LZ77UnCompWram
+    @ 曲 → sprites[3] の頭（圧縮された曲は後ろにあるので、書く所が読む所を追い越さない）
+    ldrh    r0, [r7, #0x3A]
+    cmp     r0, #0
+    beq     28f
+    ldrh    r5, [r7, #0x3C]             @ 番地を直す表（展開したあとの位置）
+    adds    r0, r7, r0
+    adds    r1, r7, #0
+    svc     #0x11
+    adds    r5, r7, r5
+    ldrh    r3, [r5]                    @ 数
+27: cmp     r3, #0
+    beq     26f
+    adds    r5, #2
+    ldrh    r0, [r5]
+    adds    r0, r7, r0                  @ 直す所（4 バイト。4 の倍数とは限らない）
+    movs    r1, #0
+    movs    r2, #3
+25: lsls    r1, r1, #8
+    ldrb    r6, [r0, r2]
+    orrs    r1, r6
+    subs    r2, #1
+    bpl     25b
+    adds    r1, r1, r7
+    strb    r1, [r0]
+    lsrs    r1, r1, #8
+    strb    r1, [r0, #1]
+    lsrs    r1, r1, #8
+    strb    r1, [r0, #2]
+    lsrs    r1, r1, #8
+    strb    r1, [r0, #3]
+    subs    r3, #1
+    b       27b
+26: ldr     r0, =MPLAY_BGM
+    adds    r1, r7, #0
+    ldr     r2, =MPLAY_START
+    mov     r12, r2
+    bl      call_r12
+    ldr     r0, =song
+    str     r7, [r0]
+28: movs    r2, #1
 29: ldr     r0, =loaded
     str     r2, [r0]
     b       39f                         @ 描き直しは次のフレームから
@@ -280,6 +336,9 @@ gfx_fix:
 39: pop     {r4-r7}
     pop     {r0}
     bx      r0
+
+    .align 2
+    .pool
 
 @ ---------------------------------------------------------------- 敵の枠を灰色に
 box_fix:
@@ -436,6 +495,27 @@ gray_pal:
     pop     {r0}
     bx      r0
 
+@ 負けて戦闘が終わるとき、曲がまだ自前の物なら止める（置き場の sprites[3] は戦闘の後始末で消える）。
+@ 勝ったときは勝利の曲に替わっているので何もしない
+music_end:
+    ldr     r3, =song
+    ldr     r1, [r3]
+    cmp     r1, #0
+    beq     49f
+    ldr     r0, =OUTCOME
+    ldrb    r0, [r0]
+    cmp     r0, #0
+    beq     49f
+    movs    r0, #0
+    str     r0, [r3]
+    ldr     r0, =MPLAY_BGM
+    ldr     r2, [r0]
+    cmp     r2, r1
+    bne     49f
+    ldr     r2, =MPLAY_STOP
+    bx      r2                          @ m4aMPlayStop(r0) から battle_cb1 へ直接戻る
+49: bx      lr
+
 @ r0 = パレットの番号（0〜31）。区画の +0x10 の 16 色を、unfaded と faded の両方へ。r6 = 区画の中身
 put_pal:
     push    {r4, lr}
@@ -559,6 +639,7 @@ loaded:    .word 0
 pending:   .word 0
 pend_kind: .word 0
 cur_yoff:  .word 8
+song:      .word 0                      @ 鳴らしている曲の見出し（sprites[3]）。0 = 鳴らしていない
 @ 組み立ての道具が書き込む表: 長さ 2 バイト（KEY・REPL）＋ KEY ＋ REPL
     .global key_len
 key_len:
