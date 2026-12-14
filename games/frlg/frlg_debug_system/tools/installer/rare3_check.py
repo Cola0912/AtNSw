@@ -17,6 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import me  # noqa: E402  主人公の名前（手元の data/me.json）
 import dist3 as D  # noqa: E402
 import dist3_check as DC  # noqa: E402
 import rare3 as R  # noqa: E402
@@ -68,7 +69,7 @@ def check_other(raw, i, teams, colo):
     ok(d['species'] == sp and not d['is_egg'] and d['flags'] & 2 and not d['flags'] & 5, '種族・タマゴの印・flags')
     ok(P.is_shiny(d['pid'], d['tid'], d['sid']), '色違いでない')
     ok(d['language'] == 1 and d['nickname'] == D.nickname(i['national'], sp_name, 1), '言語・ニックネーム')
-    ok(d['ot_name'] == R.ot_jp('レッド'), '親の名前')
+    ok(d['ot_name'] == R.ot_jp(me.NAME), '親の名前')
     o = d['origins']
     met_lv, game, ball, otg = o & 0x7F, (o >> 7) & 0xF, (o >> 11) & 0xF, o >> 15
     ok(ball == SD.POKE_BALL and otg == 0, 'ボール・親の性別')
@@ -121,7 +122,7 @@ def check_other(raw, i, teams, colo):
 
 def main():
     import gametext as T
-    tid, sid, ot = 36768, 59891, T.encode('レッド', end=False)
+    tid, sid, ot = 36768, 59891, T.encode(me.NAME, end=False)
     res, skipped = R.build()
     teams, colo = R.load_locks(), R.load_colo()
     xd_ids = {(i['tid'], i['sid']) for _, i in res if i['section'] == 'XD のイーブイ'}

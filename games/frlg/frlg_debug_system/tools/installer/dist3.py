@@ -32,6 +32,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 GAME = HERE.parents[2]
 sys.path[:0] = [str(HERE), str(GAME / 'scripts'), str(GAME / 'src')]
+import me  # noqa: E402  主人公の名前（手元の data/me.json）
 import pokemon as P  # noqa: E402
 import shiny_dex as SD  # noqa: E402
 import species as SP  # noqa: E402
@@ -41,8 +42,8 @@ PFR = SD.PFR
 M32 = 0xFFFFFFFF
 
 # ルビーで孵したタマゴの親（このファイアレッドとは別の記録。名前は同じで ID は別）
-RUBY_TRAINER = dict(name='レッド', tid=52417, sid=10386, gender=0)
-PLAYER_GENDER = 0      # レッドは男の子
+RUBY_TRAINER = dict(name=me.NAME, tid=52417, sid=10386, gender=0)
+PLAYER_GENDER = 0      # 主人公は男の子
 
 LANG = {'Japanese': 1, 'English': 2, 'French': 3, 'Italian': 4, 'German': 5, 'Spanish': 7}
 VER = {'S': 1, 'R': 2, 'E': 3, 'FR': 4, 'LG': 5}
@@ -520,7 +521,7 @@ def build_batch(name, tid, sid, ot_name):
 def main():
     import gametext as T
     shiny = '--shiny' in sys.argv
-    res = (build_shiny_events if shiny else build_all)(36768, 59891, T.encode('レッド', end=False))
+    res = (build_shiny_events if shiny else build_all)(36768, 59891, T.encode(me.NAME, end=False))
     for raw, i in res:
         print(f"{i['section']:18s} {i['national']:3d} {SD.jp_name(i['species']):6s} Lv{i['level']:3d} "
               f"{'タマゴ→孵化 ' if i['egg'] else ''}{i['method']:9s} 親 {i['ot'] or '(孵した人)'} {i['tid']:05d}/{i['sid']:05d} "

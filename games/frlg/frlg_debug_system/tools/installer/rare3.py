@@ -13,7 +13,7 @@
   XD の御三家        MethodCXD.SetRandom（決まりなし）。親は XD のイーブイと同じ人
 チームの決まりの表は PKHeX のソースから読む（Encounters3Colo.cs・Encounters3ColoShadow.cs・Encounters3ColoTeams.cs）。
 
-親（このファイアレッドとは別の記録。名前は同じ レッド、ID は別）:
+親（このファイアレッドとは別の記録。名前は同じ（主人公の名前）、ID は別）:
   ルビー  dist3.RUBY_TRAINER（今までと同じ）
   エメラルド・コロシアム … 下の EMERALD_TRAINER・COLO_TRAINER（作り話の ID）
   XD      … イーブイの乱数から決まる
@@ -31,6 +31,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import me  # noqa: E402  主人公の名前（手元の data/me.json）
 import dist3 as D  # noqa: E402
 from dist3 import P, SD, SP  # noqa: E402
 
@@ -38,8 +39,8 @@ GAME = D.GAME
 PKHEX = GAME.parents[1] / 'external' / 'ref' / 'PKHeX' / 'PKHeX.Core' / 'Legality' / 'Encounters' / 'Data' / 'Gen3'
 M32 = 0xFFFFFFFF
 CXD = 15                     # 出身のゲーム（コロシアム・XD）
-COLO_TRAINER = dict(name='レッド', tid=40917, sid=23188, gender=0)
-EMERALD_TRAINER = dict(name='レッド', tid=8125, sid=61733, gender=0)
+COLO_TRAINER = dict(name=me.NAME, tid=40917, sid=23188, gender=0)
+EMERALD_TRAINER = dict(name=me.NAME, tid=8125, sid=61733, gender=0)
 NOT_FORCED = 0xFFFFFFFF
 
 # ---------------------------------------------------------------- XDRNG
@@ -406,7 +407,7 @@ def xd_eevee(rnd, batch=1 << 20):
     tot, start, ivs = best
     tid, sid = xnext(start) >> 16, xnext(start, 2) >> 16
     pid = ((xnext(start, 8) >> 16) << 16) | (xnext(start, 9) >> 16)
-    trainer = dict(name='レッド', tid=tid, sid=sid, gender=0)
+    trainer = dict(name=me.NAME, tid=tid, sid=sid, gender=0)
     raw, info = make(133, 10, trainer, CXD, 0, 10, pid, ivs, 0, [33, 39, 44, 28], fateful=True, how='XD のイーブイ',
                      extra=dict(seed=start, method='CXD（XD 最初のイーブイ）'))
     return raw, info, trainer
@@ -463,7 +464,7 @@ def dist_variants(rows, n, used, tid, sid, ot, rnd):
 
 def build(tid=36768, sid=59891, seed=0x20261214):
     import gametext as T
-    ot = T.encode('レッド', end=False)
+    ot = T.encode(me.NAME, end=False)
     rnd = random.Random(seed)
     res, skipped = [], []
     rows = D.load()

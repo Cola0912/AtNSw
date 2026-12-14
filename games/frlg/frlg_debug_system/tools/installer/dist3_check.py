@@ -12,6 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / 'scripts'), str(HERE.parents[2] / 'src')]
+import me  # noqa: E402  主人公の名前（手元の data/me.json）
 import dist3 as D  # noqa: E402
 import pokemon as P  # noqa: E402
 import shiny_dex as SD  # noqa: E402
@@ -112,7 +113,7 @@ def check_one(raw, i, tid, sid, ot_name):
 
 def main():
     import gametext as T
-    tid, sid, ot = 36768, 59891, T.encode('レッド', end=False)
+    tid, sid, ot = 36768, 59891, T.encode(me.NAME, end=False)
     res = (D.build_shiny_events if "--shiny" in sys.argv else D.build_all)(tid, sid, ot)
     bad = 0
     for raw, i in res:

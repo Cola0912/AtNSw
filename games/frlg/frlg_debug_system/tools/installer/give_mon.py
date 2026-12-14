@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GAME = ROOT.parent
 sys.path[:0] = [str(Path(__file__).parent), str(GAME / 'scripts'), str(GAME / 'src')]
+import me  # noqa: E402  主人公の名前（手元の data/me.json）
 import pokemon as P  # noqa: E402
 from dump_rom import fnv  # noqa: E402
 
@@ -63,7 +64,7 @@ def main():
     ap.add_argument('--box', type=int, default=5)
     ap.add_argument('--slot', type=int, default=0, help='0 なら空いている先頭')
     ap.add_argument('--name', default='', help='ニックネーム（日本語）')
-    ap.add_argument('--ot', default='レッド')
+    ap.add_argument('--ot', default=me.NAME)
     ap.add_argument('--write', action='store_true', help='実際に書く（既定は作って見せるだけ）')
     ap.add_argument('--dex', action='store_true', help='図鑑の「見た・捕まえた」も立てる')
     a = ap.parse_args()

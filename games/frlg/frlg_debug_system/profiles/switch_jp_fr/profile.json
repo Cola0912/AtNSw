@@ -12,7 +12,7 @@
     "gSaveBlock2Ptr": {
       "addr": "0x0300423C",
       "status": "confirmed_device",
-      "evidence": "2026-12-10 実機で完成版エディタで読んだ。値 0x02024558、指す先の先頭が主人公名 レッド（XX XX XX XX XX FF）"
+      "evidence": "2026-12-10 実機で完成版エディタで読んだ。値 0x02024558、指す先の先頭が主人公名（5 文字の文字コードと終わりの FF）"
     },
     "gSaveBlock1Ptr": {
       "addr": "0x03004238",

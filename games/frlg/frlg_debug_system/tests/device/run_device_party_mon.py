@@ -19,6 +19,7 @@ from pathlib import Path
 SYS = Path(__file__).resolve().parents[2]
 GAME = SYS.parent
 sys.path[:0] = [str(SYS / 'tools' / 'installer'), str(GAME / 'scripts'), str(GAME / 'src')]
+import me  # noqa: E402  主人公の名前（手元の data/me.json）
 import gametext as T  # noqa: E402
 import pokemon as P  # noqa: E402
 import species as SP  # noqa: E402
@@ -53,12 +54,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--preset', choices=sorted(PRESETS), required=True)
     ap.add_argument('--stats', type=int, default=999)
-    ap.add_argument('--dry', action='store_true', help='実機に触らず、TID 36768/SID 59891・レッド で組み立てるだけ')
+    ap.add_argument('--dry', action='store_true', help='実機に触らず、TID 36768/SID 59891・主人公の名前で組み立てるだけ')
     a = ap.parse_args()
     pr = PRESETS[a.preset]
 
     if a.dry:
-        ent = build(T.encode('レッド', end=False), (59891 << 16) | 36768, stats=a.stats, **pr)
+        ent = build(T.encode(me.NAME, end=False), (59891 << 16) | 36768, stats=a.stats, **pr)
         d = P.decode(ent)
         print(f"組み立てOK: 種族 {d['species']} PID {d['pid']:08X} 性格 {P.NATURES[d['pid'] % 25]}"
               f" 色違い {P.is_shiny(d['pid'], 36768, 59891)} 印 {d['ribbons'] >> 31}")

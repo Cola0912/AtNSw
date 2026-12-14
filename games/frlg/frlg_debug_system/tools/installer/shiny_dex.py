@@ -39,6 +39,7 @@ HERE = Path(__file__).resolve().parent
 GAME = HERE.parents[2]
 PFR = GAME / 'sources' / 'pokefirered'
 sys.path[:0] = [str(HERE), str(GAME / 'scripts'), str(GAME / 'src')]
+import me  # noqa: E402  主人公の名前（手元の data/me.json）
 import pokemon as P  # noqa: E402
 import species as SP  # noqa: E402
 
@@ -486,7 +487,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--json')
     a = ap.parse_args()
-    res = build_all(36768, 59891, T.encode('レッド', end=False))
+    res = build_all(36768, 59891, T.encode(me.NAME, end=False))
     rows = []
     for raw, pl in res:
         chain = ' → '.join(jp_name(d) for _, _, d in pl['chain'])

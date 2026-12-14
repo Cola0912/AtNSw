@@ -15,6 +15,7 @@ from pathlib import Path
 SYS = Path(__file__).resolve().parents[2]
 GAME = SYS.parent
 sys.path[:0] = [str(SYS / 'tools' / 'installer'), str(GAME / 'scripts'), str(GAME / 'src')]
+import me  # noqa: E402  主人公の名前（手元の data/me.json）
 import boot  # noqa: E402
 import box_ace  # noqa: E402
 import device_walk as DW  # noqa: E402
@@ -60,7 +61,7 @@ def main():
         raise SystemExit(f'箱 {a.box} は編集環境なので使わない')
 
     mon = P.make(a.species, a.level, TID, SID, nature=a.nature, shiny=True,
-                 moves=[1, 0, 0, 0], pp=[35, 0, 0, 0], ot_name=T.encode('レッド', end=False))
+                 moves=[1, 0, 0, 0], pp=[35, 0, 0, 0], ot_name=T.encode(me.NAME, end=False))
     mod = G.build(box=a.box)
     io = box_ace.Io(note='配布イベント')
     try:
