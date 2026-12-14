@@ -135,3 +135,6 @@ OBS経由の映像を autonsw/capture.py の index 3 で確認。HOME上のフ�
 
 ### 2026-12-06 15:40 JST　リポジトリの整理（Claude）
 ユーザーの指示で F:\AutoNSW を GitHub の Cola0912/AutoNSW（非公開）にまとめた。champions_rl は games/champions に移した（中身は変えていない。作業場所は F:\AutoNSW\games\champions）。共通の autonsw は lib/autonsw（capture.py・pabb2.py はここ）。vendor/ の3つはサブモジュール、data/pokemon.sqlite3 はリポジトリに含めない（PokéAPI の CSV から作り直せる）。
+
+### 2026-12-06　cola実機編成（Codex）
+チーム1の1番手にドラパルト、2番手にミミッキュを登録。3番手は既存アシレーヌ。ボックス98/100から、未登録・使用不可技2個のスターミー1匹をHOMEに帰し、完了表示を確認。次にボーマンダ、サーフゴー、ルカリオを探す。既存パーティ組み替え・HOME遠征・利用機会の薄い個体による空き確保はユーザー承認済み。
