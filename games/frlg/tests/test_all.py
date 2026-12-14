@@ -1102,6 +1102,11 @@ class TestTrainee(unittest.TestCase):
         self._orig = R.load_party
         R.load_party = lambda: party
         self.addCleanup(lambda: setattr(R, "load_party", self._orig))
+        # 進化すると図鑑の記録（data/story_replay/dex.json）に足すので、試験では本物の記録に書かない
+        from state import dex
+        orig_add = dex.add
+        dex.add = lambda species, how, path=None: False
+        self.addCleanup(lambda: setattr(dex, "add", orig_add))
         return r, R
 
     def test_switch_to_main(self):
@@ -1368,6 +1373,8 @@ class TestTrainee(unittest.TestCase):
 
     def test_evo_hint_event(self):
         from recognition.text_events import parse
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表（Pokemon Automation のリソース）が無い")
         self.assertIn("evo_hint", [e["type"] for e in parse("......おや!? キャ")])
         self.assertIn("evo_hint", [e["type"] for e in parse("……おや1? キャ")])            # 実機の読み違い
         ev = parse("おや!? キャタピーの ようすが......!")
@@ -1616,6 +1623,8 @@ class TestBattleAI(unittest.TestCase):
 
     def test_stage_text(self):
         from recognition.text_events import parse
+        if not __import__("recognition.names", fromlist=["x"]).species_by_jp():
+            self.skipTest("日本語の名前の表（Pokemon Automation のリソース）が無い")
         ev = [e for e in parse("やせいの トランセルの\nぼうぎょりょくが あがった!") if e["type"] == "stage"]
         self.assertEqual([(e["side"], e["stat"], e["delta"], e["species"]) for e in ev], [("opp", "Defense", 1, "SPECIES_METAPOD")])
         ev = [e for e in parse("リザードの\nすばやさが さがった") if e["type"] == "stage"]

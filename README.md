@@ -62,14 +62,20 @@ Windows 11 で確かめている。コマンドは PowerShell で、リポジト
    | mGBA | 0.10.5（win64） | `external/toolchains/mgba/mGBA-0.10.5-win64/`。frlg_debug_system の試験台 |
    | Arm GNU Toolchain（arm-none-eabi） | 15.2.Rel1 | `external/toolchains/armgnu/`。frlg_debug_system の機械語づくり |
    | ESP-IDF・BTstack | v6.1・v1.8.3 | `external/toolchains/`。M5Stack のファーム（[README](firmware/m5stack-pabb2/README.md)） |
+   | Pokémon Automation（SerialPrograms） | 0.71.6（Windows x64） | `external/PA/SerialPrograms-0.71.6-Windows-x64/`。日本語の名前の表・乱数の表を読む（MIT。無くても試験は飛ばして通る） |
 
 4. ゲームのデータ（著作物なので含めない。自分の持っているソフトから用意する）
 
    - ファイアレッドの ROM: `games/frlg/data/research/rom/switch_jp_fr.gba`（Switch 版の日本語版。mGBA の試験台が使う）
    - 初代の赤・緑の ROM: `実機データ/Game Boy/`（初代レッド戦の絵・曲を取り出す。`tools/red_event/identify_rom.py` で照合）
-   - 地図のデータベース: `games/frlg/sources/pokefirered`（サブモジュール）から `python games/frlg/scripts/build_database.py` で作る
 
-5. 試験
+5. 地図のデータベースと画像を作る（サブモジュールの pokefirered から。合わせて 2 分ほど）
+
+   ```powershell
+   cd games/frlg; python scripts/build_database.py; python scripts/render_maps.py; cd ../..
+   ```
+
+6. 試験（まっさらに取り込んで 1〜5 をしたあと、どちらも通ることを確かめた）
 
    ```powershell
    python -m pytest -q games/frlg/frlg_debug_system/tests
@@ -78,7 +84,7 @@ Windows 11 で確かめている。コマンドは PowerShell で、リポジト
    python -m unittest discover -s games/frlg/tests
    ```
 
-6. 実機（任意）: M5Stack（PABotBase2 互換ファーム）を USB でつなぎ、キャプチャボードの映像を OBS の仮想カメラ・WebSocket で受ける。
+7. 実機（任意）: M5Stack（PABotBase2 互換ファーム）を USB でつなぎ、キャプチャボードの映像を OBS の仮想カメラ・WebSocket で受ける。
    COM ポート・カメラ番号は各自の環境に合わせる（下の決まりは作者の環境）。
 
 ## 機器を使うときの決まり
