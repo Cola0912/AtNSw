@@ -14,6 +14,8 @@
   {"op": "trainer_npc", "script": "..."}    トレーナーに話しかけて戦う（視線に入っても同じ戦闘になる）
   {"op": "step_on", "script": "...", ["x", "y"]}   座標イベントのマスを踏む
   {"op": "goto" | "enter", "map", "x", "y"}
+  {"op": "sail", "script": 船員の台本, "choice": 行き先メニューの番号（0 から）}    シーギャロップ号で渡る
+  {"op": "boulder", "map", "targets": [[x, y], ...]}    かいりきで岩を床のスイッチ・穴に入れる（解き方はその場で探す）
 出力の各手順は autoplay（Runner.run_op）がそのまま使う形（state_before / expect_after つき）
 """
 import argparse
@@ -109,6 +111,35 @@ def resolve(r, w, g, runner, gs):
         for k_ in ("item", "index", "price", "qty"):
             op[k_] = r[k_]
         return op
+    if k == "sail":
+        # 港の船員（talk_npc と同じに立つマスを決める）→ 行き先のメニューの choice 番目（0 から）
+        op = resolve({**r, "op": "talk_npc"}, w, g, runner, gs)
+        op["op"] = "sail"
+        op["choice"] = r["choice"]
+        return op
+    if k == "boulder":
+        # かいりきの岩押し（runner.boulder_puzzle）。解き方はその場の位置から探す
+        mid, x, y = runner.pos
+        if r.get("map") and r["map"] != mid:
+            raise SystemExit(f"岩押し {r['map']} の前に {mid} にいる")
+        op = {"op": "boulder", "map": mid, "x": x, "y": y, "targets": r.get("targets") or [], **base}
+        if r.get("reach"):
+            op["reach"] = r["reach"]
+        # 床のスイッチの台本が立てる変数（チャンピオンロードの VAR_MAP_SCENE_*=100）を段階の状態にも入れる。
+        # 入れないと、マップに入り直したとき OnLoad の call_if_ne が岩の壁を閉じた扱いに戻す
+        # （2026-12-13 回復に戻って 1F に入り直し、開いたはずの (12,14) を通れず「経路なし」になった）
+        vs = dict(r.get("vars_set") or {})
+        if not vs:
+            from parsers.scripts import parse_scripts
+            labels = parse_scripts()
+            for tx, ty in r.get("targets") or []:
+                for ev in w.coord_events.get((mid, tx, ty), []):
+                    for c, a in (labels.get(ev["script"]) or {}).get("cmds", []):
+                        if c == "setvar" and len(a) >= 2 and a[0].startswith("VAR_") and not a[0].startswith("VAR_TEMP_"):
+                            vs[a[0]] = int(a[1], 0)
+        if vs:
+            op["vars_set"] = vs
+        return op
     if k == "dex_gate":
         mid, x, y = runner.pos
         return {"op": "dex_gate", "map": mid, "x": x, "y": y, "n": r["n"], "maps": r.get("maps", []), **base}
@@ -151,6 +182,8 @@ def resolve(r, w, g, runner, gs):
     if k == "step_on":
         mid, x, y = find_coord(w, r["script"], r.get("x"), r.get("y"))
         return {"op": "step_on", "map": mid, "x": x, "y": y, "script": r["script"], **base}
+    if k == "goto_event":
+        return {"op": "goto_event", "map": r["map"], "x": r["x"], "y": r["y"], "warp_map": r["warp_map"], **base}
     if k in ("goto", "enter"):
         return {"op": k, "map": r["map"], "x": r["x"], "y": r["y"], **base}
     if k == "field_move":
@@ -159,6 +192,11 @@ def resolve(r, w, g, runner, gs):
     if k == "elevator":
         return {"op": "elevator", "map": r["map"], "x": r["x"], "y": r["y"], "face": r["face"], "dest": r["dest"],
                 "from_index": r["from_index"], "to_index": r["to_index"], **base}
+    if k == "ice_fall":
+        return {"op": "ice_fall", "map": r["map"], "x": r["x"], "y": r["y"], "off": r["off"], "to": r["to"], **base}
+    if k == "hall_of_fame":
+        mid, x, y = runner.pos
+        return {"op": "hall_of_fame", "map": mid, "x": x, "y": y, **{k_: v for k_, v in r.items() if k_ != "op"}, **base}
     if k in ("vermilion_trash", "teach_hm"):
         # 実機では画面を読みながら進める特別な手順（runner）。位置は書いたまま
         return {"op": k, "map": r["map"], "x": r["x"], "y": r["y"], **{k_: v for k_, v in r.items() if k_ not in ("op",)}, **base}
@@ -258,6 +296,8 @@ def main(argv=None):
                     runner.wait_field(Ctx(), prior=[g.pos[0]], expect=tuple(g.pos[:3]))
                 if op["op"] == "teach_hm" and op.get("move"):
                     runner.assume_moves.add(op["move"])
+                if op["op"] in ("sail", "goto_event") and runner.pos and runner.pos[0] == g.pos[0]:
+                    op["warp_map"] = g.pos[0]          # 着く港は見た目が同じ（実機の位置合わせで先に調べる）
                 if op.get("script") in ("EventScript_CutTree", "EventScript_RockSmash") and r.get("op") == "talk_npc":
                     # 仮想ゲームは手持ちの技を知らない（checkpartymove が分からない）。実機では いあいぎり で消える
                     _, n_ = find_npc(w, op["script"], op["map"]) if False else (None, None)
@@ -272,7 +312,7 @@ def main(argv=None):
                         g.sim.gs.flags.add(f_)          # 特別な手順が状態に足したもの（仮想ゲームにも反映）
                 m = w.maps[g.pos[0]]
                 if os.environ.get("ROUTE_DEBUG"):
-                    log(f"  → {g.pos[:3]} 不確定 {g.sim.uncertain[-2:]} 変数 {[(k, v) for k, v in g.sim.gs.vars.items() if 'TOWER' in k]} 旗 {sorted(f for f in g.sim.gs.flags if 'SILPH' in f)} 置き換え {len(g.sim.metatile_coll)}")
+                    log(f"  → {g.pos[:3]} 不確定 {g.sim.uncertain[-2:]} 変数 {[(k, v) for k, v in g.sim.gs.vars.items() if 'TOWER' in k or 'ISLAND' in k]} 旗 {sorted(f for f in g.sim.gs.flags if 'SILPH' in f)} 置き換え {dict(g.sim.metatile_coll)}")
                 op["expect_after"] = list(g.pos[:3]) + [int(m.elevation[g.pos[2], g.pos[1]]), False]
                 ops.append(op)
         except Stop as e:

@@ -30,6 +30,8 @@ def main(argv=None):
     ap.add_argument("--where")
     ap.add_argument("--start", help="最後に分かっている位置 MAP,x,y（森の中など一致度が低い場所で、近くの候補を採るため）")
     ap.add_argument("--no-fly", action="store_true", help="そらをとぶ を使わない")
+    ap.add_argument("--flags", default="", help="段階の状態に足すフラグ（カンマ区切り。段階を作っていない所を歩くとき）")
+    ap.add_argument("--vars", default="", help="段階の状態に足す変数 NAME=値（カンマ区切り）")
     ap.add_argument("--real", action="store_true")
     ap.add_argument("--allow-real", action="store_true")
     ap.add_argument("--cam", type=int, default=int(os.environ.get("AUTONSW_CAM", 3)))
@@ -40,6 +42,12 @@ def main(argv=None):
     goal = (m, int(x), int(y))
     proc = json.loads((DATA / "story_replay" / a.proc).read_text(encoding="utf-8"))
     gs = state_at(proc, a.state)
+    from controller.runner import load_flags_extra
+    gs.flags |= load_flags_extra()
+    gs.flags |= {f for f in a.flags.split(",") if f}
+    for kv in filter(None, a.vars.split(",")):
+        k_, _, v_ = kv.partition("=")
+        gs.vars[k_] = int(v_, 0)
     from autoplay import RealSource
     src = RealSource(a.cam)
     pad = RealPad("COM4", allow_real=True)

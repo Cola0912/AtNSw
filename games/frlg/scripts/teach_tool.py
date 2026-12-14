@@ -84,6 +84,16 @@ def case_menu(gba):
     return items if any("ひらく" in t for t in items) and any("やめる" in t for t in items) else None
 
 
+def forget_screen(gba):
+    """技を忘れる画面（「おぼえているわざ」。左上に紫の枠、その下に緑の説明の枠）か。
+    2026-12-13 実機のニドリーノの画面で測った色（BGR）: 紫 (176,122,157)・緑 (175,186,155)"""
+    import numpy as np
+    g = np.asarray(gba, dtype=float)
+    purple = g[30:60, 10:110].reshape(-1, 3).mean(0)
+    green = g[80:150, 5:120].reshape(-1, 3).mean(0)
+    return bool(np.abs(purple - (176, 122, 157)).max() < 22 and np.abs(green - (175, 186, 155)).max() < 22)
+
+
 class TeachTool(BagTool):
     def open_tm_case(self):
         """フィールドから バッグ → たいせつなもの → わざマシンケース → ひらく"""
@@ -174,6 +184,17 @@ class TeachTool(BagTool):
                 self.log(f"  文: {t}")
             if t and "おぼえられない" in t:
                 raise Stop(f"{jp} を覚えられない（{t}）")
+            if forget_idx is not None and not asked and forget_screen(g):
+                # 「わすれさせますか?」の文を読み落としたまま技の画面に来た（2026-12-13 実機: A を押し続けて
+                # 1 番目の いあいぎり で「たいせつなわざです」になり止まった）。カーソルは 1 番目から
+                asked = True
+                self.log("  技を忘れる画面（文は読めなかった）")
+                time.sleep(0.6)
+                for _ in range(forget_idx):
+                    self.press("DOWN", settle=0.5)
+                time.sleep(0.4)
+                self.press("A", settle=1.5)
+                continue
             if t and "わすれさせ" in t and not asked:
                 # 「〜を わすれさせますか?」→ はい（カーソルは最初 はい）→ 技の画面
                 if forget_idx is None:

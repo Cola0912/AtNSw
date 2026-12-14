@@ -184,15 +184,24 @@ class VirtualGame:
                 n = max(1, math.ceil(walk_ms / (RUN_MS if run else STEP_MS)))
                 for _ in range(n):
                     before = self.sim.state.map_id
+                    nlog = len(self.sim.log)
                     r, info = self.sim.walk(d)
                     if r == "warp" or self.sim.state.map_id != before and r == "warp":
                         self.black_frames = 2
                         self.events.append({"kind": "warp", "to": [self.sim.state.map_id, self.sim.state.x, self.sim.state.y]})
+                        # 着いたマップの場面（MAP_SCRIPT_ON_FRAME_TABLE。グレンでマサキに誘われる等）は会話として見せる
+                        scenes = [e for e in self.sim.log[nlog:] if e.get("ev") == "script"
+                                  and e.get("kind") == "MAP_SCRIPT_ON_FRAME_TABLE" and e.get("changes")]
+                        if scenes:
+                            ch = [c for e in scenes for c in e.get("changes", [])]
+                            self._start_script("scene", {"script": scenes[0].get("script"), "changes": ch})
                         break
                     if r in ("event", "trainer", "sign"):
                         self._start_script(r, info)
                         break
-                    if r == "bump":
+                    if r in ("bump", "pushed"):
+                        if r == "pushed":
+                            self.events.append({"kind": "boulder", "info": info})
                         break
                     if self._maybe_wild():
                         break

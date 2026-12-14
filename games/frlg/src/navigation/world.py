@@ -31,7 +31,7 @@ FUNCS = [
     "IsSlideNorth", "IsSlideSouth", "IsSlideEast", "IsSlideWest", "IsDeepSouthWarp",
 ]
 # 強制移動・滑走など本モジュールで未対応の床（通行不可として扱い、結果に明示する）
-UNSUPPORTED_FUNCS = ["IsIce", "IsThinIce", "IsCrackedIce", "IsCrackedFloor", "IsSpinRight", "IsSpinLeft", "IsSpinUp",
+UNSUPPORTED_FUNCS = ["IsCrackedIce", "IsCrackedFloor", "IsSpinRight", "IsSpinLeft", "IsSpinUp",
                      "IsSpinDown", "IsEastwardCurrent", "IsWestwardCurrent", "IsNorthwardCurrent", "IsSouthwardCurrent",
                      "IsWalkNorth", "IsWalkSouth", "IsWalkEast", "IsWalkWest", "IsSlideNorth", "IsSlideSouth",
                      "IsSlideEast", "IsSlideWest", "IsWaterfall"]

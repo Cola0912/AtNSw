@@ -79,6 +79,7 @@ class Caps:
     surf: bool = False
     cut: bool = False
     rock_smash: bool = False
+    waterfall: bool = False
 
 
 @dataclass
@@ -306,6 +307,34 @@ class Planner:
             x, y = tx, ty
             n += 1
 
+    def ice_slide(self, m, x, y, elev, d):
+        """氷の床（MB_ICE）(x, y) に乗った後に止まるマス (x, y, 高さ, 滑ったマス数)。
+        氷の上にいる間は同じ向きに進み続け、次のマスに進めなければそこで止まる。氷でないマスに乗ったら止まる
+        （field_player_avatar.c ForcedMovement_Slide。いてだきの洞窟 B1F）"""
+        objs = self.objects(m.map_id)
+        n = 0
+        while True:
+            b = int(m.behavior[y, x])
+            if not self.w.is_("IsIce", b):
+                return x, y, elev, n
+            dx, dy = DIRS[d]
+            tx, ty = x + dx, y + dy
+            if not m.inside(tx, ty):
+                return x, y, elev, n
+            tb = int(m.behavior[ty, tx])
+            te = int(m.elevation[ty, tx])
+            opened = (m.map_id, tx, ty) in self.opts.open_tiles
+            if ((m.collision[ty, tx] != 0 and not opened) or self.w.is_(OPPOSITE_BLOCK[d], b)
+                    or (self.w.is_(TARGET_BLOCK[d], tb) and not opened) or elevation_mismatch(elev, te)
+                    or (tx, ty) in objs or (m.map_id, tx, ty) in self.opts.blocked_tiles
+                    or (self.w.unsupported[tb] and not self.w.is_("IsIce", tb))):
+                return x, y, elev, n
+            elev = update_elevation(elev, int(m.elevation[y, x]), te)
+            x, y = tx, ty
+            n += 1
+            if n > 200:
+                return None
+
     def neighbors(self, s: State):
         w, c = self.w, self.costs
         m = w.maps[s.map_id]
@@ -336,7 +365,10 @@ class Planner:
             te = int(tm.elevation[ty, tx])
             tobjs = self.objects(tm.map_id)
             # 扉ワープ（北向きで正面が MB_WARP_DOOR）
-            if self.opts.use_warps and d == DIR_NORTH and w.is_("IsWarpDoor", tb):
+            # 台本の setmetatile で開いたマスにワープがあれば扉とみなす（四天王の部屋の出口: 勝つと
+            # PokemonLeague_EventScript_SetDoorOpen が (6,2) を MB_CAVE_DOOR の絵に替える。地図の元の動作は MB_NORMAL）
+            opened_door = (tm.map_id, tx, ty) in self.opts.open_tiles and bool(tm.warps.get((tx, ty)))
+            if self.opts.use_warps and d == DIR_NORTH and (w.is_("IsWarpDoor", tb) or opened_door):
                 # GetInFrontOfPlayerPosition: 今いるマスの高さが0なら0、それ以外はプレイヤーの高さ
                 wp = w.warp_at(tm, tx, ty, s.elev if ce != 0 else 0)
                 if wp:
@@ -357,6 +389,29 @@ class Planner:
                     ns = State(tm.map_id, fx, fy, fe, False)
                     yield ns, Step(ns, "spin", dn, c.walk * (1 + 0.5 * n_) + self._enter_cost(tm, fx, fy, False),
                                    f"回転床 ({tx},{ty}) から {n_} マス滑る")
+                continue
+            if not s.surf and not crossed and w.is_("IsIce", tb) and tm.collision[ty, tx] == 0 \
+                    and (tx, ty) not in tobjs and not elevation_mismatch(s.elev, te) \
+                    and not w.is_(OPPOSITE_BLOCK[d], cb) and not w.is_(TARGET_BLOCK[d], tb) \
+                    and (tm.map_id, tx, ty) not in self.opts.blocked_tiles \
+                    and not (self._coord_triggers(tm.map_id, tx, ty) and (tm.map_id, tx, ty) not in self.opts.allow_coord):
+                r_ = self.ice_slide(tm, tx, ty, update_elevation(s.elev, ce, te), d)
+                if r_ is not None:
+                    fx, fy, fe, n_ = r_
+                    ns = State(tm.map_id, fx, fy, fe, False)
+                    yield ns, Step(ns, "ice", dn, c.walk * (1 + 0.5 * n_) + self._enter_cost(tm, fx, fy, False),
+                                   f"氷 ({tx},{ty}) から {n_} マス滑る")
+                continue
+            if s.surf and d == DIR_NORTH and not crossed and w.is_("IsWaterfall", tb):
+                # たきのぼり: 滝のマスを北へ上り続け、滝でないマスで止まる（FLAG_BADGE07_GET と技。上りだけ扱う）
+                if self.caps.waterfall:
+                    fx, fy, n_ = tx, ty, 0
+                    while tm.inside(fx, fy - 1) and w.is_("IsWaterfall", int(tm.behavior[fy, fx])):
+                        fy -= 1
+                        n_ += 1
+                    if not w.is_("IsWaterfall", int(tm.behavior[fy, fx])) and int(tm.terrain[fy, fx]) == TILE_TERRAIN_WATER:
+                        ns = State(tm.map_id, fx, fy, update_elevation(s.elev, ce, int(tm.elevation[fy, fx])), True)
+                        yield ns, Step(ns, "waterfall", dn, c.surf_start + c.walk * (n_ + 1), f"たきのぼり {n_ + 1} マス")
                 continue
             if w.unsupported[tb] and (tm.map_id, tx, ty) not in self.opts.open_tiles:
                 self.unsupported_hits.add((tm.map_id, tx, ty, w.bname.get(tb, tb)))

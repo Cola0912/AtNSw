@@ -18,6 +18,14 @@ def _num(s):
         return None
 
 
+def door_coll(name, coll):
+    """開いた扉の絵（…Door_Unlocked / …Door_Open）にする setmetatile は、衝突 1 でも扉（北へ歩くとワープ）として通す。
+    5 の島 ロケット団の倉庫の扉（FiveIsland_Meadow_EventScript_SetWarehouseDoorUnlocked: 衝突 1。扉の動作で入れる）"""
+    if coll and "Door" in name and (name.endswith("_Unlocked") or name.endswith("_Open")):
+        return 0
+    return coll
+
+
 def _tiles(labels, lab, depth=0):
     """ラベルの setmetatile（call の先も 2 段まで）→ [(x, y, 衝突)]"""
     d = labels.get(lab)
@@ -26,7 +34,7 @@ def _tiles(labels, lab, depth=0):
     out = []
     for c, a in d["cmds"]:
         if c == "setmetatile" and len(a) >= 4:
-            x, y, coll = _num(a[0]), _num(a[1]), _num(a[3])
+            x, y, coll = _num(a[0]), _num(a[1]), door_coll(a[2], _num(a[3]))
             if x is not None and y is not None and coll is not None:
                 out.append((x, y, coll))
         elif c == "call" and a:
@@ -39,7 +47,7 @@ def _tiles(labels, lab, depth=0):
 @lru_cache(None)
 def load(map_dirs):
     """map_dirs: ((map_id, 地図のディレクトリ名), ...) → {map_id: [(条件, [(x, y, 衝突)])]}
-    条件: ("always",) / ("flag_set", F) / ("flag_unset", F) / ("defeated", T) / ("not_defeated", T)"""
+    条件: ("always",) / ("flag_set", F) / ("flag_unset", F) / ("defeated", T) / ("not_defeated", T) / ("var", 比較, VAR, 値)"""
     labels = parse_scripts()
     out = {}
     for mid, dname in map_dirs:
@@ -60,10 +68,15 @@ def load(map_dirs):
             elif c in ("call_if_defeated", "call_if_not_defeated") and len(a) >= 2:
                 cond = ("not_defeated" if "not" in c else "defeated", a[0])
                 rules.append((cond, _tiles(labels, a[1])))
+            elif c in ("call_if_eq", "call_if_ne", "call_if_lt", "call_if_ge", "call_if_le", "call_if_gt") \
+                    and len(a) >= 3 and a[0].startswith("VAR_") and not a[0].startswith("VAR_TEMP_") and _num(a[1]) is not None:
+                # 変数の比較（チャンピオンロードの岩の壁: call_if_ne VAR_MAP_SCENE_VICTORY_ROAD_1F, 100, ...）。
+                # VAR_TEMP_* は段階の状態に残らない（マップに入るたびに 0）ので扱わない（アジト B4F は TRAINER_BARRIERS）
+                rules.append((("var", c[8:], a[0], _num(a[1])), _tiles(labels, a[2])))
             elif c == "call" and a:
                 rules.append((("always",), _tiles(labels, a[0])))
             elif c == "setmetatile" and len(a) >= 4:
-                x, y, coll = _num(a[0]), _num(a[1]), _num(a[3])
+                x, y, coll = _num(a[0]), _num(a[1]), door_coll(a[2], _num(a[3]))
                 if x is not None and y is not None and coll is not None:
                     direct.append((x, y, coll))
             elif c in ("end", "return"):
@@ -90,6 +103,13 @@ def active(cond, gs):
         return cond[1] in beaten
     if k == "not_defeated":
         return cond[1] not in beaten
+    if k == "var":
+        _, op, name, want = cond
+        cur = gs.var(name) if hasattr(gs, "var") else None
+        if cur is None:
+            cur = 0
+        return {"eq": cur == want, "ne": cur != want, "lt": cur < want, "ge": cur >= want,
+                "le": cur <= want, "gt": cur > want}[op]
     return False
 
 

@@ -14,6 +14,7 @@ pokefirered の仕様に沿って追う。経路探索用の Planner.neighbors �
 - スクリプトの applymovement は衝突判定なしで動く。walk_* / slide_* / jump_* は1マス、jump_2_* は2マス、in_place / face_* は向きのみ
 - 条件分岐の値が分からない（はい/いいえ、手持ち確認の special 等）ときは推測せず、そこで実行を止めて「不確定」を返す
 """
+import os
 import copy
 import re
 import sqlite3
@@ -38,6 +39,15 @@ QUERY_CMDS = {"checkitem", "checkmoney", "checkcoins", "checkpcitem", "checkdeco
               "checkmonmodernfatefulencounter", "checkfieldmove", "random"}
 YESNO_TYPES = {"MSGBOX_YESNO"}
 
+
+
+# src/seagallop.c sSeag（SEAGALLOP_* → 着く所）
+SEAGALLOP_DEST = {0: ("MAP_VERMILION_CITY", 0x17, 0x20), 1: ("MAP_ONE_ISLAND_HARBOR", 8, 5),
+                  2: ("MAP_TWO_ISLAND_HARBOR", 8, 5), 3: ("MAP_THREE_ISLAND_HARBOR", 8, 5),
+                  4: ("MAP_FOUR_ISLAND_HARBOR", 8, 5), 5: ("MAP_FIVE_ISLAND_HARBOR", 8, 5),
+                  6: ("MAP_SIX_ISLAND_HARBOR", 8, 5), 7: ("MAP_SEVEN_ISLAND_HARBOR", 8, 5),
+                  8: ("MAP_CINNABAR_ISLAND", 0x15, 7), 9: ("MAP_NAVEL_ROCK_HARBOR", 8, 5),
+                  10: ("MAP_BIRTH_ISLAND_HARBOR", 8, 5)}
 
 class Unknown(Exception):
     pass
@@ -74,6 +84,7 @@ class Sim:
         self.consts.update(ASM_CONSTS)
         self.gs = gs or GameState.new_game(db_path)
         self.assume_bag_space = assume_bag_space
+        self.choices = []                       # はい/いいえ 以外の選択肢の答え（項目番号。船の行き先など）
         self.yesno = list(yesno or [])          # はい/いいえ の答え（指定がなければ yesno_default、それも無ければ不確定）
         self.yesno_default = yesno_default      # 1=はい（Aで決定・カーソル初期位置）/ 0=いいえ / None=不確定
         self.state = None
@@ -161,7 +172,7 @@ class Sim:
     # ---------- マップ進入 ----------
     def enter_map(self, st: State, via="warp"):
         self.state = st
-        self.gs.flags = {f for f in self.gs.flags if not f.startswith("FLAG_TEMP_")}
+        self.gs.flags = {f for f in self.gs.flags if not f.startswith("FLAG_TEMP_") and f != "FLAG_SYS_USE_STRENGTH"}
         for k in [k for k in self.consts if k.startswith("VAR_TEMP_") and re.fullmatch(r"VAR_TEMP_[0-9A-F]", k)]:
             self.gs.vars[k] = 0
             self.gs.unknown_vars.discard(k)
@@ -170,8 +181,10 @@ class Sim:
         self.perm_pos = {}
         self.dyn_pos, self.dyn_hidden, self.dyn_shown, self.metatile_coll = {}, set(), set(), {}
         self.log.append({"ev": "enter", "map": st.map_id, "x": st.x, "y": st.y, "via": via})
-        types = ["MAP_SCRIPT_ON_TRANSITION"] + (["MAP_SCRIPT_ON_LOAD", "MAP_SCRIPT_ON_WARP_INTO_MAP_TABLE"]
-                                                if via == "warp" else [])
+        # 接続を渡ったときも LoadMapFromCameraTransition → InitMap が MAP_SCRIPT_ON_LOAD を流す（fieldmap.c）。
+        # 前は接続のときに流さず、5 の島の草原へ戻ると倉庫の扉が閉じたままになった（2026-12-13）
+        types = ["MAP_SCRIPT_ON_TRANSITION", "MAP_SCRIPT_ON_LOAD"] + (["MAP_SCRIPT_ON_WARP_INTO_MAP_TABLE"]
+                                                                     if via == "warp" else [])
         for t in types:
             self.run_map_script(t)
         for _ in range(4):
@@ -334,6 +347,27 @@ class Sim:
                 elif c == "getplayerxy":
                     self.setv(a[0], self.state.x, local)
                     self.setv(a[1], self.state.y, local)
+                elif c == "specialvar" and a[1] == "GetSelectedSeagallopDestination":
+                    # 船の行き先の表（script_menu.c DrawSeagallopDestinationMenu / GetSelectedSeagallopDestination）。
+                    # 0 ページ: バーミリオン〜4 の島のうち出発地を除く 4 つ・その他・やめる。1 ページ: 5〜7（出発地が 5 以上なら 4〜7 から除く）の 3 つ・その他・やめる
+                    start_ = self.val("VAR_0x8004", local)
+                    page_ = self.val("VAR_0x8005", local)
+                    if page_ == 1:
+                        dests_ = [d for d in ((5, 6, 7) if start_ < 5 else (4, 5, 6, 7)) if d != start_][:3]
+                    else:
+                        dests_ = [d for d in (0, 1, 2, 3, 4) if d != start_][:4]
+                    k_ = self.choices.pop(0) if self.choices else None
+                    if k_ is None:
+                        raise Unknown("船の行き先の選び方が無い")
+                    res_ = dests_[k_] if k_ < len(dests_) else (self.consts.get("SEAGALLOP_MORE", 254) if k_ == len(dests_) else 127)
+                    self.setv(a[0], res_, local)
+                elif c == "specialvar" and a[1] == "GetPokedexCount":
+                    # 図鑑の数（src/pokedex.c）: VAR_0x8005 = 見つけた数、VAR_0x8006 = 捕まえた数。仮想ゲームでは
+                    # 記録の数（gs.dex_caught）か、無ければカントーを捕まえ終えた数（151）とみなす
+                    n_ = getattr(self.gs, "dex_caught", None) or 151
+                    local["VAR_0x8005"], local["VAR_0x8006"] = n_, n_
+                    self._assume(f"図鑑の数は {n_}")
+                    self.setv(a[0], 1, local)
                 elif c == "specialvar":
                     self.setv(a[0], self._specialvar(a[1]), local)
                 elif c == "checkmoney" and self.assume_bag_space:
@@ -381,6 +415,9 @@ class Sim:
                         rec["changes"].append(f"answer={ans}" + (f"@{text}" if text else ""))
                         if not self.yesno:
                             self._assume(f"はい/いいえ は {'はい' if ans else 'いいえ'} と答える（既定値）")
+                    elif c.startswith("multichoice") and self.choices:
+                        local["VAR_RESULT"] = self.choices.pop(0)
+                        rec["changes"].append(f"choice={local['VAR_RESULT']}@{a[2] if len(a) > 2 else ''}")
                     else:
                         local["VAR_RESULT"] = None
                 elif c.startswith("trainerbattle"):
@@ -424,8 +461,9 @@ class Sim:
                 elif c == "setdynamicwarp":
                     self.dynamic_warp = a
                 elif c == "setmetatile":
+                    from navigation.closures import door_coll
                     self.metatile_coll[(self.val(a[0], local), self.val(a[1], local))] = \
-                        1 if self._int(a[3]) else 0
+                        1 if door_coll(a[2], self._int(a[3])) else 0
                 elif c in ("special", "callnative", "callstd", "msgbox", "message", "lock", "lockall", "release",
                            "releaseall", "faceplayer", "waitmovement", "waitmessage", "closemessage", "delay",
                            "playse", "waitse", "playbgm", "fadedefaultbgm", "textcolor", "famechecker", "waitstate",
@@ -452,6 +490,15 @@ class Sim:
                             fname = next((k for k, v in self.consts.items() if k.startswith("FLAG_") and v == num), None)
                             if fname:
                                 self.gs.flags.add(fname)
+                        if a[0] == "EnableNationalPokedex":
+                            self.gs.flags.add("FLAG_SYS_NATIONAL_DEX")
+                        if a[0] == "DoSeagallopFerryScene":
+                            # 船（src/seagallop.c sSeag）: VAR_0x8006 の行き先の港へ移る
+                            dest = self.val("VAR_0x8006", local)
+                            to = SEAGALLOP_DEST.get(dest)
+                            if to is None:
+                                raise Unknown(f"船の行き先 {dest} が不明")
+                            self._pending_warp = ("warp", [to[0], "255", str(to[1]), str(to[2])])
                         if a[0] == "StartMarowakBattle":
                             # シルフスコープを持っていれば正体が分かり、倒すと VAR_RESULT = FALSE（CB2_EndMarowakBattle）
                             self._assume("ポケモンタワーのガラガラの幽霊に勝つ")
@@ -488,6 +535,8 @@ class Sim:
             return self.facing
         if func == "IsPlayerNotInTrainerTowerLobby":     # gMapHeader が MAP_TRAINER_TOWER_LOBBY でなければ TRUE
             return 0 if self.state.map_id == "MAP_TRAINER_TOWER_LOBBY" else 1
+        if func == "IsNationalPokedexEnabled":           # 全国図鑑（src/pokedex.c）。旗で持つ
+            return 1 if "FLAG_SYS_NATIONAL_DEX" in self.gs.flags else 0
         if func == "BufferUnionRoomPlayerName":          # ワイヤレス通信の相手がいなければ 0
             self._assume("ワイヤレス通信の相手はいない")
             return 0
@@ -648,6 +697,10 @@ class Sim:
             if t and t[0].map_id == st.map_id and self.metatile_coll.get((t[1], t[2])):
                 return "bump", None
         if step is None:
+            if "FLAG_SYS_USE_STRENGTH" in self.gs.flags:
+                r = self._push_boulder(d)
+                if r:
+                    return r
             return "bump", None
         if step.action.startswith("warp"):
             self.log.append({"ev": step.action, "from": [st.map_id, st.x, st.y], "note": step.note})
@@ -664,6 +717,44 @@ class Sim:
 
     def turn(self, d):
         self.facing = d
+
+    def _push_boulder(self, d):
+        """かいりきの岩を押す（field_player_avatar.c TryPushBoulder）。押せたら ("pushed", 情報)、押せなければ None。
+        岩が床のスイッチに乗れば座標イベントの台本、穴に入れば消して下の階の岩を出す"""
+        from navigation.sokoban import _enter_ok, MB_FALL_WARP, MB_STRENGTH_BUTTON
+        st = self.state
+        m = self.w.maps[st.map_id]
+        dx, dy = DIRS[d]
+        tx, ty = st.x + dx, st.y + dy
+        objs = self.objects_at(st.map_id)
+        n = objs.get((tx, ty))
+        if not n or "PUSHABLE_BOULDER" not in (n.get("graphics_id") or ""):
+            return None
+        bx, by = tx + dx, ty + dy
+        blocked = {(x, y) for y in range(m.height) for x in range(m.width) if m.collision[y, x]}
+        for (x, y), v in self.metatile_coll.items():
+            (blocked.add if v else blocked.discard)((x, y))
+        k = {DIR_NORTH: "U", DIR_SOUTH: "D", DIR_WEST: "L", DIR_EAST: "R"}[d]
+        if (bx, by) in objs or not _enter_ok(m, blocked, int(m.elevation[ty, tx]), tx, ty, bx, by, k, fall_ok=True):
+            return None
+        idx = n["npc_index"]
+        self.dyn_pos[idx] = (bx, by)
+        info = {"boulder": idx, "to": [bx, by]}
+        b = int(m.behavior[by, bx])
+        if b == MB_FALL_WARP:
+            # 消える（removeobject と同じく自分の旗を立てる）。下の階の岩の旗（trainer_type 欄）を下ろす
+            self.dyn_hidden.add(idx)
+            if n.get("flag") and n["flag"] != "0":
+                self.gs.flags.add(n["flag"])
+            reveal = n.get("trainer_type") or ""
+            if reveal.startswith("FLAG_"):
+                self.gs.flags.discard(reveal)
+            info["fell"] = True
+        elif b == MB_STRENGTH_BUTTON:
+            for ev in self.w.coord_events.get((st.map_id, bx, by), []):
+                info["switch"] = self.run_script(ev["script"], kind="boulder_switch")
+        self.log.append({"ev": "boulder", "map": st.map_id, **info})
+        return "pushed", info
 
     def _after_step(self):
         st = self.state
@@ -743,7 +834,13 @@ class Sim:
         if n is None and tb == self.mb.get("MB_COUNTER"):
             dx, dy = DIRS[self.facing]
             n = objs.get((tx + dx, ty + dy))
-        if n is not None and (elevations_compatible(st.elev, n["elevation"] or 0) or tb == self.mb.get("MB_COUNTER")):
+        if n is not None:
+            # 人の高さは毎フレーム足元のマスの高さに合わせられる（event_object_movement.c
+            # UpdateObjectEventElevationAndPriority → ObjectEventUpdateElevation。高さ 15 のマスでは変わらない）
+            nx_, ny_ = self.npc_pos(tm.map_id, n)
+            te_ = int(tm.elevation[ny_, nx_]) if tm.inside(nx_, ny_) else 15
+            n_elev = (n["elevation"] or 0) if te_ == 15 else te_
+        if n is not None and (elevations_compatible(st.elev, n_elev) or tb == self.mb.get("MB_COUNTER")):
             r = self.run_script(n["script"], kind="talk", last_talked=n["npc_index"])
             r["npc"] = [tm.map_id, n["npc_index"], n["local_id"], n["graphics_id"]]
             return "npc", r
@@ -775,6 +872,21 @@ class Sim:
                 self._assume("手持ちのだれかが なみのり を覚えている")
                 self.state = step.state
                 rec = {"ev": "surf_start", "x": step.state.x, "y": step.state.y}
+                self.log.append(rec)
+                return "surf", rec
+        if st.surf and self.facing == DIR_NORTH and "FLAG_BADGE07_GET" in self.gs.flags:
+            # 北の滝に向いて A → たきのぼり（field_control_avatar.c。手持ちが覚えているとみなす）
+            old = self.planner.caps.waterfall
+            self.planner.caps.waterfall = True
+            try:
+                step = next((s_ for _, s_ in self.planner.neighbors(st)
+                             if s_.direction == DIR_NAME[self.facing] and s_.action == "waterfall"), None)
+            finally:
+                self.planner.caps.waterfall = old
+            if step is not None:
+                self._assume("手持ちのだれかが たきのぼり を覚えている")
+                self.state = step.state
+                rec = {"ev": "waterfall", "x": step.state.x, "y": step.state.y}
                 self.log.append(rec)
                 return "surf", rec
         bn = self.w.bname.get(tb, str(tb))

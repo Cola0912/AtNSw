@@ -71,6 +71,9 @@ DOOR_OPEN_DIFF = 12.0              # カードキーの扉: 押す前と後の�
 HOLD_EARLY_MS = 60          # 長押しは n マス分よりこれだけ早く離す
 TURN_MS = 60                # 向きが違うとき、向き変更の分だけ長く押す（実機の値は未確認。足りなければ閉ループで補う）
 OPPOSITE = {"UP": "DOWN", "DOWN": "UP", "LEFT": "RIGHT", "RIGHT": "LEFT"}
+DIRS_XY = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0)}
+# 出ると中の仕掛けが戻るマップ（Route23 の OnTransition が VAR_MAP_SCENE_VICTORY_ROAD_* を 0 にする）。回復はセンターより道具を先に
+RESET_ON_EXIT_MAPS = {"MAP_VICTORY_ROAD_1F", "MAP_VICTORY_ROAD_2F", "MAP_VICTORY_ROAD_3F"}
 # フラグが立つと台本（setmetatile）で通れるようになるマス。地図の衝突は変わらないので経路探索に教える
 # 倒すまで setmetatile の柵が閉じているマス（マップを読み込むたびの台本 OnLoad）。経路探索の地図には無いので、ふさがったマスとして渡す
 TRAINER_BARRIERS = {
@@ -117,6 +120,28 @@ def hold_ms(n, d, facing):
             return round((n - 1) * STEP_MS + (TURN_MS + STEP_MS) / 2)
     return n * STEP_MS - HOLD_EARLY_MS + (0 if facing == d else TURN_MS)
 SPIN_ORDER = ("UP", "RIGHT", "DOWN", "LEFT")   # その場で回る順（時計回り）
+
+
+_TMHM_CACHE = {}
+
+
+def can_learn_tmhm(species, item):
+    """pokefirered の src/data/pokemon/tmhm_learnsets.h で、その種がそのわざマシン・ひでんマシンを覚えられるか。
+    表が読めないときは True（止めない）。ITEM_HM06 → HM06_*、ITEM_TM26 → TM26_*"""
+    import re
+    if not _TMHM_CACHE:
+        from pathlib import Path
+        p_ = Path(__file__).resolve().parents[2] / "sources" / "pokefirered" / "src" / "data" / "pokemon" / "tmhm_learnsets.h"
+        try:
+            txt = p_.read_text(encoding="utf-8")
+        except OSError:
+            return True
+        for m_ in re.finditer(r"\[(SPECIES_\w+)\]\s*=\s*TMHM_LEARNSET\((.*?)\),\n", txt, re.S):
+            _TMHM_CACHE[m_.group(1)] = set(re.findall(r"TMHM\(((?:TM|HM)\d\d)_", m_.group(2)))
+    key = item.replace("ITEM_", "")
+    if species not in _TMHM_CACHE:
+        return True
+    return key in _TMHM_CACHE[species]
 
 
 class Stop(Exception):
@@ -248,6 +273,7 @@ class Runner:
         self.surfing = False             # なみのり中（経路探索の出発の状態。水に入る・上がる・ワープで切り替える）
         self.run_ok = True               # シューズがあれば走る（False で常に歩く）
         self.temp_hidden = set()         # (マップ, 人の番号) その場で消した木・岩（マップを出ると戻る）
+        self.boulder_pos = {}            # (マップ, 人の番号) -> (x, y) かいりきで動かした岩（マップを出ると戻る）
         self.assume_moves = set()        # 仮想ゲーム用: 覚えたとみなす技（ひでんマシンを覚えさせた手順のあと）
         self.can_run = False
         self.dry_run = dry_run
@@ -2703,6 +2729,7 @@ class Runner:
         m = self.w.maps[mid]
         elev = int(m.elevation[y, x])
         self.temp_hidden = {k for k in self.temp_hidden if k[0] == mid}    # 切った木はマップを出ると戻る
+        self.boulder_pos = {k: v for k, v in self.boulder_pos.items() if k[0] == mid}   # 動かした岩も戻る
         opened = {(m_, x_, y_) for f_, (m_, tiles) in FLAG_OPENS.items() if f_ in getattr(gs, "flags", set())
                   for x_, y_ in tiles}
         barrier = {(m_, x_, y_) for m_, (need, tiles) in TRAINER_BARRIERS.items()
@@ -2719,15 +2746,25 @@ class Runner:
                                           if f_ in getattr(gs, "flags", set()) for t_ in ts}
         if tuple(goal) not in passable:
             allow_coord |= passable
-        opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord), blocked_tiles=set(self.blocked) | barrier,
-                       hidden_npcs=set(self.temp_hidden), open_tiles=opened, dynamic_warp=self.dynamic_warp)
+        moved = {(m_, x_, y_) for (m_, _), (x_, y_) in self.boulder_pos.items()}
+        # いてだきの洞窟 1F の薄い氷: 1 度踏むとひびが入り、もう 1 度踏むと割れて B1F へ落ちる（field_tasks.c
+        # IcefallCaveIcePerStepCallback）。ひびはマップを出ると戻る（一時的な旗）。ひびの入ったマスは通らない
+        if getattr(self, "_ice_map", None) != mid:
+            self.cracked_ice = set()          # 別のマップへ出た（ひびは一時的な旗なので戻る）
+            self._ice_map = mid
+        opts = Options(npc_policy="state", game_state=gs, allow_coord=set(allow_coord),
+                       blocked_tiles=set(self.blocked) | barrier | moved | self.cracked_ice,
+                       hidden_npcs=set(self.temp_hidden) | set(self.boulder_pos), open_tiles=opened,
+                       dynamic_warp=self.dynamic_warp)
         self.can_run = self.run_ok and "FLAG_SYS_B_DASH" in getattr(gs, "flags", set())
         flags = getattr(gs, "flags", set())
         cut = self.caps.cut or ("FLAG_BADGE02_GET" in flags and self.knows("MOVE_CUT"))
         # なみのり: ピンクバッジ（FLAG_BADGE05_GET）と、手持ちのだれかが覚えていること（field_move.c / FLDEFF_USE_SURF）
         surf = self.caps.surf or ("FLAG_BADGE05_GET" in flags and self.knows("MOVE_SURF"))
         smash = self.caps.rock_smash or ("FLAG_BADGE06_GET" in flags and self.knows("MOVE_ROCK_SMASH"))
-        caps = Caps(run=self.can_run, surf=surf, cut=cut, rock_smash=smash)
+        # たきのぼり: FLAG_BADGE07_GET と覚えていること（field_control_avatar.c: 北向きに波乗りして A）
+        waterfall = getattr(self.caps, "waterfall", False) or ("FLAG_BADGE07_GET" in flags and self.knows("MOVE_WATERFALL"))
+        caps = Caps(run=self.can_run, surf=surf, cut=cut, rock_smash=smash, waterfall=waterfall)
         r = find_route(self.w, State(mid, x, y, elev, bool(self.surfing)), goal[0], (goal[1], goal[2]), self.costs, caps, opts)
         try:
             # 停止時の保存（telemetry/dump.py）に残す最後の経路探索の要約
@@ -2738,6 +2775,27 @@ class Runner:
         except Exception:
             pass
         return r
+
+    THIN_ICE = 0x26        # MB_THIN_ICE（いてだきの洞窟 1F）
+
+    def _mark_thin_ice(self, before, now):
+        """before から now へまっすぐ歩いた間の薄い氷のマスに、ひびが入ったと記録する（同じマップの中だけ）"""
+        if not before or not now or before[0] != now[0]:
+            return
+        m = self.w.maps[now[0]]
+        x0, y0, x1, y1 = before[1], before[2], now[1], now[2]
+        if x0 != x1 and y0 != y1:
+            return
+        n = max(abs(x1 - x0), abs(y1 - y0))
+        dx, dy = (x1 > x0) - (x1 < x0), (y1 > y0) - (y1 < y0)
+        for i in range(1, n + 1):
+            x, y = x0 + dx * i, y0 + dy * i
+            if m.inside(x, y) and int(m.behavior[y, x]) == self.THIN_ICE:
+                if not hasattr(self, "cracked_ice"):
+                    self.cracked_ice = set()
+                if (now[0], x, y) not in self.cracked_ice:
+                    self.cracked_ice.add((now[0], x, y))
+                    self.log(f"  薄い氷 ({x},{y}) にひびが入った（もう一度踏むと下の階へ落ちる）")
 
     def knows(self, move):
         """手持ちのだれかがその技を覚えているか（記録の技。仮想ゲームでは assume_moves も見る）"""
@@ -2851,6 +2909,19 @@ class Runner:
             self.log(f"  なみのり で {target[1]},{target[2]} の水に入った")
         else:
             raise Stop(f"なみのり で水に入れなかった（いま {self.pos}、予定 {target}）")
+
+    def waterfall_up(self, step):
+        """波乗りで滝の下から北を向いて A →「たきのぼりを つかいますか？」に はい → 滝の上へ
+        （field_control_avatar.c TryStartInteractionScript / EventScript_UseWaterfall）"""
+        self.face("UP")
+        self.press("A")
+        target = (step["map_id"], step["x"], step["y"])
+        self.wait_field(Ctx(answers=[True]), settle_s=self.event_settle, expect=target)
+        if self.pos and tuple(self.pos) == target:
+            self.surfing = True
+            self.log(f"  たきのぼり で {target[1]},{target[2]} へ上った")
+        else:
+            raise Stop(f"たきのぼり で上れなかった（いま {self.pos}、予定 {target}）")
 
     def run_tile(self, step):
         """その1マスを走れるか（ランニングシューズがあり、マップが走るのを許し、床が走れない種類でない）。
@@ -2968,6 +3039,9 @@ class Runner:
             if moves[0]["action"] == "surf_start":
                 self.surf_start(moves[0])
                 continue
+            if moves[0]["action"] == "waterfall":
+                self.waterfall_up(moves[0])
+                continue
             if moves[0]["action"] in ("walk", "run", "connection") and self.maybe_mount(moves, ctx):
                 continue
             if self.on_bike and moves[0]["action"] in ("walk", "run", "connection") and not self.bike_tile(moves[0])                     and moves[0]["map_id"] == self.pos[0]:
@@ -3043,6 +3117,7 @@ class Runner:
                         f_.write(chr(10))
                 except OSError:
                     pass
+            self._mark_thin_ice(before, now)
             # 途中で戦闘・会話が起きたら向きは分からない（トレーナーに見つかるとその人の方を向く）
             self.facing = d if ctx.ui == ui0 else None
             if now == expect:
@@ -3414,7 +3489,14 @@ class Runner:
                         best = (r["cost"], (mid, x, y))
                 if best is not None:
                     break
-            if self.item_hook and not self.dry_run and self._item_fix_ok() and (best is None or best[0] >= self.item_walk_min):
+            # 出るとやり直しになるマップ（チャンピオンロード: 23ばんどうろに出ると OnTransition が岩のスイッチの変数を 0 に戻す。
+            # 2026-12-13 仮想ゲームで回復に出て入り直し、開けた岩の壁が閉じて「経路なし」になった）では、センターより道具を先に使う
+            stay = self.pos[0] in RESET_ON_EXIT_MAPS
+            if stay and self.dry_run and self._item_fix_ok():
+                self._healed()
+                self.log("  （仮想ゲーム）出るとやり直しになるマップなので、回復の道具で回復したとみなす")
+                return
+            if self.item_hook and not self.dry_run and self._item_fix_ok() and (stay or best is None or best[0] >= self.item_walk_min):
                 # 2026-12-09 ユーザー「傷薬とかの回復アイテムを適宜買ったり使ったりして」: 遠いときは道具で回復する
                 try:
                     if self.item_hook():
@@ -3657,6 +3739,10 @@ class Runner:
         elif kind == "vermilion_trash":
             self.vermilion_trash(gs)
         elif kind == "teach_hm":
+            mons_ = [m_ for m_ in ([op["mon"]] if op.get("mon") else []) + list(op.get("mon_prefer") or [])]
+            bad_ = [m_ for m_ in mons_ if not can_learn_tmhm(m_, op["item"])]
+            if mons_ and len(bad_) == len(mons_):
+                raise Stop(f"{op['item']} を {mons_} は覚えられない（tmhm_learnsets.h）")
             if self.knows(op["move"]):
                 self.log(f"  {op['move']} はもう覚えている")
             elif self.dry_run:
@@ -3678,7 +3764,13 @@ class Runner:
                 raise Stop("ショップで買う仕組みが無い")
         elif kind == "field_move":
             # 手持ちの画面から技を使う（フラッシュ: 洞窟を明るくする。外に出ると消える overworld.c）
+            # いあいぎり: 遺跡の谷の点字の前（24,25）で北を向いて使うと点の穴の扉が開く（field_specials.c
+            # CutMoveRuinValleyCheck / CutMoveOpenDottedHoleDoor → FLAG_USED_CUT_ON_RUIN_VALLEY_BRAILLE）
+            if op["move"] not in ("MOVE_FLASH", "MOVE_CUT"):
+                raise Stop(f"{op['move']} を使う仕組みが無い")
             self.goto(goal, gs, ctx)
+            if op.get("face"):
+                self.face(op["face"])
             if not self.knows(op["move"]):
                 raise Stop(f"{op['move']} を覚えているポケモンがいない")
             if self.dry_run:
@@ -3686,15 +3778,18 @@ class Runner:
             elif self.field_move_hook:
                 self.field_move_hook(op)
                 self.pos = list(goal)
+                if op["move"] == "MOVE_CUT":
+                    self.wait_field(Ctx(), prior=[goal[0]], settle_s=1.0)
             if op["move"] == "MOVE_FLASH":
                 self.flash_active = True
-            else:
-                raise Stop(f"{op['move']} を使う仕組みが無い")
             sim = getattr(self.src, "sim", None)
             for f in op.get("flags_set", []):
                 gs.flags.add(f)
                 if sim is not None:
                     sim.gs.flags.add(f)
+            if sim is not None and op["move"] == "MOVE_CUT":
+                # 実機は CutMoveOpenDottedHoleDoor がその場で扉の絵を替える。仮想ゲームは読み込み時の台本をもう一度流す
+                sim.run_map_script("MAP_SCRIPT_ON_LOAD")
         elif kind == "elevator":
             # エレベーターの操作盤（看板）を調べ → 階のメニュー（カーソルは今の階）→ 下に (目的 - 今) 回 → A
             # → 動いた後、出口（MAP_DYNAMIC のワープ）は選んだ階へ着く（台本の setdynamicwarp）
@@ -3716,6 +3811,102 @@ class Runner:
             sim = getattr(self.src, "sim", None)
             if sim is not None:
                 sim.planner.opts.dynamic_warp = dest
+        elif kind == "sail":
+            # 港の船員に話しかけ → 行き先のメニュー（はい/いいえ ではない）→ 下へ choice 回 → A → 船で着く
+            self.goto(goal, gs, ctx)
+            self.face(op["face"])
+            prior = [op["warp_map"]] if op.get("warp_map") else ()
+            sim = getattr(self.src, "sim", None)
+            # choice は数か、ページをまたぐときは数の並び（にじいろパスの表: 4 番目「その他」で次のページ）
+            choices_ = op["choice"] if isinstance(op["choice"], list) else [op["choice"]]
+            if self.dry_run and sim is not None:
+                sim.choices = list(choices_)
+                self.press("A")
+            else:
+                self.press("A")
+                # 「どこに いきたいんだ?」とメニューが出るまで。トライパスの文は 2 ページで、送りの▼で止まる
+                # （2026-12-13 実機 クチバ: 1.6 秒で A を押すと、2 ページ目を送っただけで表を選べず「やめる」になった）。
+                # ▼が出ていれば A で送り、出ていなければ表とみなす
+                self.sleep(2.0)
+                for _ in range(4):
+                    g_ = to_gba(self.src.frame())
+                    if not text_waiting(g_):
+                        break
+                    self.press("A")
+                    self.sleep(1.6)
+                for j_, ch_ in enumerate(choices_):
+                    if j_:
+                        self.sleep(1.0)             # 次のページの表が出るまで
+                    for _ in range(ch_):
+                        self.press("DOWN")
+                        self.sleep(0.35)
+                    self.press("A")
+            self.pos = None
+            self.wait_field(Ctx(), settle_s=self.event_settle, prior=prior)
+        elif kind == "boulder":
+            self.boulder_puzzle(op, gs, ctx)
+        elif kind == "goto_event":
+            # 向かう途中で台本に別のマップへ運ばれる（グレンジムを出ると、マサキに誘われて船で 1 の島へ）。
+            # 運ばれた先（warp_map）に着いたら終わり
+            dest = op["warp_map"]
+            try:
+                self.goto(goal, gs, ctx, stop_on_ui=True)
+            except Stop:
+                if not (self.pos and self.pos[0] == dest):
+                    raise
+            if not (self.pos and self.pos[0] == dest):
+                self.pos = None
+                self.wait_field(ctx, settle_s=self.event_settle, prior=[dest])
+            if not (self.pos and self.pos[0] == dest):
+                raise Stop(f"{dest} へ運ばれなかった（{self.pos}）")
+            if not self.dry_run:
+                # 着いた先で台本が主人公を歩かせることがある（四天王の部屋の EnterRoom）。終わるのを待って位置を読み直す
+                # （2026-12-13 実機: 入口の (6,12) のままとして経路なしで止まった）
+                self.sleep(2.5)
+                self.pos = None
+                self.facing = None
+                self.wait_field(Ctx(), settle_s=self.event_settle, prior=[dest])
+        elif kind == "hall_of_fame":
+            # 殿堂入りのあと（special EnterHallOfFame → エンディング → タイトル → つづきから）。
+            # 仮想ゲーム: 殿堂入りの台本が立てる旗・変数を立て、復活地点（マサラの家 1F）へ移す。
+            # 実機: エンディングとタイトルのメニューは画面を見ながら手で進める（「さいしょから」を押さないため）
+            sim = getattr(self.src, "sim", None)
+            if self.dry_run and sim is not None:
+                sim.run_script("EventScript_SetDefeatedEliteFourFlagsVars", kind="hall_of_fame")
+                sim.gs.flags.add("FLAG_SYS_GAME_CLEAR")
+                mid, x, y = op.get("respawn", ("MAP_PALLET_TOWN_PLAYERS_HOUSE_1F", 8, 5))
+                self.src.fly_to(mid, x, y)
+                self.pos = None
+                self.wait_field(ctx, prior=[mid])
+                self.log(f"  （仮想ゲーム）殿堂入りの旗を立てて {mid} ({x},{y}) へ移した")
+            else:
+                raise Stop("殿堂入り: エンディングとタイトルの「つづきから」は手で進める（そのあと次の段階から再開）")
+        elif kind == "ice_fall":
+            # いてだきの洞窟 1F: 薄い氷 (x,y) に乗って（ひび）→ 隣（off の向き）へ降り → 戻って乗ると割れて
+            # 下の階（to）の同じ座標へ落ちる（FourIsland_IcefallCave_1F_EventScript_FallDownHole: warphole）
+            off = op["off"]
+            dx_, dy_ = DIRS_XY[off]
+            nb = (goal[0], goal[1] + dx_, goal[2] + dy_)
+            self.goto(goal, gs, ctx)
+            if self.dry_run:
+                self.goto(nb, gs, ctx)
+                if hasattr(self.src, "fly_to"):
+                    self.src.fly_to(op["to"], goal[1], goal[2])
+                self.log(f"  （仮想ゲーム）薄い氷 ({goal[1]},{goal[2]}) を割って {op['to']} へ落ちたとみなす")
+                self.pos = None
+                self.wait_field(Ctx(), prior=[op["to"]])
+            else:
+                self.cracked_ice = set(getattr(self, "cracked_ice", set())) | {tuple(goal)}
+                self._ice_map = goal[0]
+                self.goto(nb, gs, ctx)
+                back = OPPOSITE[off]
+                self.face(back)
+                self.press(back, ms=80)
+                self.pos = None
+                self.wait_field(Ctx(), settle_s=self.event_settle, prior=[op["to"]])
+            if not (self.pos and self.pos[0] == op["to"]):
+                raise Stop(f"薄い氷を割って {op['to']} へ落ちなかった（{self.pos}）")
+            self.facing = None
         elif kind == "dex_gate":
             # 図鑑で捕まえた数が n に届いていること（2番道路の研究員の フラッシュ は 10 匹）
             if self.dry_run:
@@ -3725,6 +3916,143 @@ class Runner:
             else:
                 raise Stop(f"図鑑の捕まえた数を {op['n']} にする仕組みが無い")
         return "done"
+
+    # ---------- かいりきの岩押し ----------
+    def _boulders_here(self, mid, gs):
+        """いまのマップの岩の位置 {人の番号: (x, y)} と、動かない物のマス"""
+        sim = getattr(self.src, "sim", None)
+        boul, others = {}, set()
+        for n in self.w.maps[mid].npcs:
+            if self.dry_run and sim is not None:
+                if not sim.npc_visible(mid, n):
+                    continue
+                xy = sim.npc_pos(mid, n)
+            else:
+                if (mid, n["npc_index"]) in self.temp_hidden or not gs.npc_visible(n.get("flag")):
+                    continue
+                xy = self.boulder_pos.get((mid, n["npc_index"]), (n["x"], n["y"]))
+            if "PUSHABLE_BOULDER" in (n.get("graphics_id") or ""):
+                boul[n["npc_index"]] = xy
+            else:
+                others.add(xy)
+        return boul, others
+
+    def boulder_puzzle(self, op, gs, ctx):
+        """かいりきで岩を押して、op["targets"] のマス（床のスイッチ・穴）のどれかに入れる（2026-12-13 チャンピオンロード）。
+        解き方はその場の位置から navigation/sokoban.py で探す。1 歩・1 押しごとに位置を確かめ、ずれたら探し直す"""
+        from navigation import closures, sokoban
+        mid = op["map"]
+        targets = {tuple(t) for t in op.get("targets") or []}
+        reach = {tuple(t) for t in op.get("reach") or []}       # 主人公が着けばよいマス（道をふさぐ岩をどかす）
+        m = self.w.maps[mid]
+        strength = False
+        sim = getattr(self.src, "sim", None)
+        if self.on_bike and not self.dry_run:
+            # 自転車では 1 マスの短い押しでも 2 マス進む。岩押しは歩いて 1 マスずつ
+            self.log("  岩押しの前に自転車を降りる")
+            self.press("MINUS")
+            self.sleep(0.6)
+            self.on_bike = False
+        for attempt in range(25):
+            if self.pos is None:
+                self.wait_field(Ctx(), prior=[mid])
+            if self.pos[0] != mid:
+                raise Stop(f"岩押し: {mid} にいない（{self.pos}）")
+            boul, others = self._boulders_here(mid, gs)
+            if any(xy in targets for xy in boul.values()):
+                self.log("  岩はもう目的のマスにある")
+                return
+            if (self.pos[1], self.pos[2]) in reach:
+                self.log("  もう目的のマスにいる")
+                return
+            if self.dry_run and sim is not None:
+                closed = {(x, y) for (x, y), v in sim.metatile_coll.items() if v}
+                opened = {(x, y) for (x, y), v in sim.metatile_coll.items() if not v}
+            else:
+                c_, o_ = closures.tiles_for(self.w, gs, maps={mid})
+                closed = {(x, y) for (m_, x, y) in c_}
+                opened = {(x, y) for (m_, x, y) in o_}
+            start = (self.pos[1], self.pos[2])
+            moves, _ = sokoban.solve(m, start, list(boul.values()), others, closed, opened, targets, reach=reach)
+            if moves is None:
+                raise Stop(f"岩押し: {start} から {sorted(targets) or sorted(reach)} への手順が見つからない（岩 {boul}）")
+            self.log(f"  岩押しの手順（{len(moves)} 手、{sum(c.islower() for c in moves)} 押し）: {moves}")
+            by_xy = {xy: i for i, xy in boul.items()}
+            px, py = start
+            ok = True
+            for c in moves:
+                d = {"U": "UP", "D": "DOWN", "L": "LEFT", "R": "RIGHT"}[c.upper()]
+                dx, dy = sokoban.DIRS[c.upper()]
+                if c.islower():
+                    if not strength:
+                        self.face(d)
+                        if self.dry_run and sim is not None:
+                            sim.gs.flags.add("FLAG_SYS_USE_STRENGTH")
+                        else:
+                            # 岩に話しかける → 「かいりきを つかいますか?」→ はい
+                            self.press("A")
+                            self.wait_field(Ctx(answers=[True]), prior=[mid], settle_s=1.0)
+                        strength = True
+                    self.face(d)
+                    self.press(d, ms=80)
+                    self.sleep(0.7)
+                    i = by_xy.pop((px + dx, py + dy))
+                    nb = (px + 2 * dx, py + 2 * dy)
+                    if int(m.behavior[nb[1], nb[0]]) == sokoban.MB_FALL_WARP:
+                        self.temp_hidden.add((mid, i))
+                        self.boulder_pos.pop((mid, i), None)
+                        n_ = next(n for n in m.npcs if n["npc_index"] == i)
+                        if n_.get("flag") and n_["flag"] != "0":
+                            gs.flags.add(n_["flag"])
+                        if (n_.get("trainer_type") or "").startswith("FLAG_"):
+                            gs.flags.discard(n_["trainer_type"])
+                    else:
+                        by_xy[nb] = i
+                        self.boulder_pos[(mid, i)] = nb
+                    now = self.wait_field(ctx, prior=[mid], expect=(mid, px, py), settle_s=0.5)
+                    if tuple(now) != (mid, px, py):
+                        # 押せずに歩いた＝岩が思っていた所に無い。岩の位置が分からなくなったので止める
+                        # （マップを出て入り直すと岩は元の位置に戻る。チャンピオンロードは 23ばんどうろに出ると最初から）
+                        raise Stop(f"岩押し: 押したあとの位置が {now}（予定 {(mid, px, py)}）。岩の位置が分からなくなった")
+                else:
+                    # 向きが違う・分からないときは先に向きだけ変えてから短く押す（2026-12-13 実機で、向きが分からないときの
+                    # 160ms の長押しで 2 マス進み、岩押しの手順がずれた）
+                    ui0 = ctx.ui
+                    if self.facing != d and not self.dry_run:
+                        # 向きが違う・分からない: 短く押す（向いていなければ向きだけ変わり、向いていれば 1 マス進む）。
+                        # 位置を読んで、進んでいなければもう一度押す（2026-12-13 実機: 向きが分からないときに
+                        # 「向きを変える押し＋歩く押し」で 2 マス進み、岩押しの手順がずれた）
+                        self.press(d, ms=50)
+                        self.sleep(0.35)
+                        now = self.wait_field(ctx, prior=[mid], expect=(mid, px + dx, py + dy))
+                        if tuple(now) == (mid, px, py) and ctx.ui == ui0:
+                            self.press(d, ms=80)
+                            now = self.wait_field(ctx, prior=[mid], expect=(mid, px + dx, py + dy))
+                    else:
+                        self.press(d, ms=80)
+                        now = self.wait_field(ctx, prior=[mid], expect=(mid, px + dx, py + dy))
+                    self.facing = d
+                    px, py = px + dx, py + dy
+                    if ctx.ui != ui0:
+                        self.facing = None
+                    if tuple(now) != (mid, px, py):
+                        self.log(f"  歩いた結果 {now}（予定 {(mid, px, py)}）。探し直す")
+                        if not self.dry_run and now[0] == mid and (now[1], now[2]) == (px + dx, py + dy):
+                            # 1 マスのつもりが同じ向きに 2 マス: 自転車に乗っている（前の実行で乗ったまま止まった。
+                            # 2026-12-13 実機のチャンピオンロードで 10 と 12 の間を行き来し続けた）
+                            self.log("  1 マスのつもりが 2 マス進んだ。自転車に乗っているとみなして降りる")
+                            self.press("MINUS")
+                            self.sleep(0.6)
+                            self.on_bike = False
+                        ok = False
+                        break
+            if ok:
+                hit = [xy for xy in by_xy if xy in targets]
+                self.log(f"  {'目的のマスに着いた' if reach and (px, py) in reach else f'岩を {hit or chr(31348)} に入れた'}")
+                for f_, v_ in op.get("vars_set", {}).items():
+                    gs.vars[f_] = v_
+                return
+        raise Stop("岩押し: 何度探し直しても目的のマスに入らない")
 
     # ---------- クチバジムのゴミ箱 ----------
     TRASH_MAP = "MAP_VERMILION_CITY_GYM"
