@@ -1,0 +1,10 @@
+# AutoNSW の Python の依存（Python 3.12 で確かめた版）
+# 入れ方: python -m pip install -r requirements.txt
+numpy==2.2.5
+opencv-python==5.1.0.95
+pillow==12.3.0
+pyserial==3.5         # M5Stack（PABotBase2）とのシリアル通信
+websockets==17.4      # OBS WebSocket（映像のスクリーンショット）
+aiohttp==3.14.3       # games/frlg/scripts/debug_server.py
+requests==2.34.2
+pytest==8.4.2         # 試験

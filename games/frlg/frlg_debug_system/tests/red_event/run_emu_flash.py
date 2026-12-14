@@ -69,7 +69,7 @@ def main():
     stub, vars_at = build_stub()
     errs, log = [], []
     say = lambda s: (log.append(s), print(s, flush=True))
-    keep = Path(r'C:\Users\user\AppData\Local\Temp\claude\s\160485288917\scratchpad') / 'flash_test.sav'
+    keep = WORK / 'flash_test.sav'   # 試験の作業場所（bench の WORK）に控える
     with Bench() as b:
         b.to_field()
         sav0 = (WORK / 'fr.sav').read_bytes()
