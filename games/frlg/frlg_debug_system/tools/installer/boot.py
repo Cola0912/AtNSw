@@ -94,7 +94,9 @@ def ensure_resident(io, log=print):
     io.press('B', 2.5, 'B', 2.0, gap=0.1)
     io.press('DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
     io.press('A', 2.5, gap=0.1)
-    io.press('DOWN', 'DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
+    # 「どこの パソコンに」の表の いちばん下「スイッチをきる」へ。殿堂入りのあとは「でんどういり」が増えて 5 行になり、
+    # 下へ 3 回では「でんどういり」を開いて固まった（2026-12-13 実機）。表は上へ回り込むので、上へ 1 回で行数によらず届く
+    io.press('UP', gap=0.4); time.sleep(0.4)
     io.press('A', 2.5, gap=0.1)
     open_v2.simple(io, open_v2.LAUNCHER_FIRST)
     io.pad.press('MINUS', ms=60); time.sleep(1.5)

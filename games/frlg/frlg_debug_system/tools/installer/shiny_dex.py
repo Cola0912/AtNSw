@@ -366,7 +366,48 @@ def unown_letter(pid):
     return (((pid >> 24) & 3) << 6 | ((pid >> 16) & 3) << 4 | ((pid >> 8) & 3) << 2 | (pid & 3)) % 28
 
 
+def jp_ot(name):
+    """日本語版の記録の親の名前（7 バイト）。セーブの名前の欄をそのまま写すので「名前・FF（6 バイト目まで）・00」になる
+    （PKHeX MiscVerifierG3.VerifyTrashJPN「Byte 7 & 8 are always zero」）。2026-12-14 PKHeX 本体で確かめて分かった。
+    それまでは名前のあとを全部 FF にしていて、PKHeX で「Final terminator missing」と出ていた"""
+    b = bytes(name)
+    b = b[:b.index(0xFF)] if 0xFF in b else b
+    return (b + b'\xff').ljust(6, b'\xff')[:6] + b'\x00'
+
+
+PIDIV_FILE = GAME / 'data' / 'shiny_dex_pidiv.json'
+PIDIV = {}
+
+
+def use_legal_pidiv(on=True):
+    """PKHeX で作った PID・個体値（data/shiny_dex_pidiv.json）を使うか。False なら前と同じ 6V（実機に入れた最初の物）"""
+    PIDIV.clear()
+    if on:
+        PIDIV.update({r['key']: r for r in json.loads(PIDIV_FILE.read_text(encoding='utf-8'))})
+
+
+def pidiv_requests(tries=400):
+    """pkhex_check.exe gen に渡す要求（タマゴ以外の全部）"""
+    import dist3 as D
+    nat = {v: k for k, v in D.national_to_species().items()}
+    out = []
+    for batch in ('dex', 'extra'):
+        for t in BATCHES[batch]():
+            target, _, letter = t.partition('#')
+            letter = int(letter or 0)
+            pl = plan_one(target, letter)
+            if pl.get('hatched') or pl.get('fateful'):
+                continue
+            stats = SP.base(species_ids()[target])['stats']
+            kind = 'slot' if pl['how'].startswith('野生') else 'static'
+            out.append(dict(key=t, species=nat[pl['met_species']], location=mapsec_ids()[pl['sec']], level=pl['met_level'],
+                            kind=kind, nature=pick_nature(target, stats), form=letter if target == 'SPECIES_UNOWN' else -1,
+                            slow=stats[3] <= SLOW, tries=tries, how=pl['how']))
+    return out
+
+
 def build(target, tid, sid, ot_name, rnd):
+    key = target                                        # PIDIV の見出し（要求と同じ書き方）
     target, _, letter = target.partition('#')          # アンノーンは 'SPECIES_UNOWN#字の番号'
     letter = int(letter or 0)
     pl = plan_one(target, letter)
@@ -381,7 +422,13 @@ def build(target, tid, sid, ot_name, rnd):
     if target == 'SPECIES_UNOWN':
         accept = lambda pid: unown_letter(pid) == letter      # noqa: E731  字は PID で決まる
     pid = shiny_pid(tid, sid, nature, rnd, accept)
-    if target in ('SPECIES_HITMONLEE', 'SPECIES_HITMONCHAN', 'SPECIES_HITMONTOP'):
+    ov = PIDIV.get(key) if not pl.get('hatched') else None
+    if ov:
+        # 2026-12-14 ユーザー「作り直して書き直す」: 6V をやめ、PKHeX の生成（野生は Method H、固定シンボルは Method 1）で作った
+        # 色違いの PID・個体値を使う（pkhex_check.exe gen。乱数は上の shiny_pid を回したあとなので、タマゴの個体は前と同じ）
+        pid, ivs = ov['pid'], list(ov['ivs'])
+        assert pid % 25 == nature and P.is_shiny(pid, tid, sid), key
+    if target in ('SPECIES_HITMONLEE', 'SPECIES_HITMONCHAN', 'SPECIES_HITMONTOP') and not ov:
         tb = SP.base(species_ids()['SPECIES_TYROGUE'])['stats']
         st = P.stat_values(tb, 20, ivs, [0] * 6, pid)
         want = {'SPECIES_HITMONLEE': 1, 'SPECIES_HITMONCHAN': -1, 'SPECIES_HITMONTOP': 0}[target]
@@ -397,7 +444,7 @@ def build(target, tid, sid, ot_name, rnd):
     # 特性が 1 つしかない種は番号を立てない（pokefirered CreateBoxMon: abilities[1] があるときだけ personality & 1）
     ability = (pid & 1) if base['abilities'][1] else 0
     raw = P.make(sp, pl['level'], tid, sid, pid=pid, ivs=ivs, ability=ability, moves=mv, pp=pp, curve=base['curve'],
-                 friendship=friendship, ot_name=ot_name, nickname=name_bytes(target),
+                 friendship=friendship, ot_name=jp_ot(ot_name), nickname=name_bytes(target),
                  met_location=sec_id, origins=origins, fateful=bool(pl.get('fateful') or pl.get('fateful_bit')))
     d = P.decode(raw)
     assert d['ok'] and d['species'] == sp and P.is_shiny(d['pid'], tid, sid)

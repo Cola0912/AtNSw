@@ -32,3 +32,10 @@
 - ふしぎなカード本体（SaveBlock1+0x3120〜）は今は書かない。ゲームはカードを正しいと認めるのに RamScript
   （SaveBlock1+0x361C〜）も正しいことを求め（ValidateSavedWonderCard → ValidateRamScript）、RamScript の場所には v2 エディタが
   入っている。RamScript を正しい形にすると、配達員に話しかけたとき v2 を台本として走らせてしまう（trywondercardscript）。
+
+## 2026-12-13 HOME に送れるか（実機）
+
+- HOME（Ver.4.1.0）の GBA シリーズれんどうは、出身が FR/LG でない個体を送れない（タマゴの絵に🚫）。
+  配信のうちルビー・サファイア出身の 149 匹はすべてこれ。FR で孵した体のタマゴ配信は送れる（なみのり を覚えた
+  Pichu Egg with Surf は ひでんわざ で送れない）。詳しくは `tools/installer/home_rules.py`、実機の確かめは
+  `tools/device/home_check.py`。

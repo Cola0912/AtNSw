@@ -39,7 +39,11 @@ def check_one(raw, pl, tid, sid, ot_name):
     want_iv = [31] * 6
     if base['stats'][3] <= SD.SLOW:
         want_iv[3] = 0
-    ok(d['ivs'] == want_iv, f"個体値 {d['ivs']}（6V、遅い種は素早さ 0 を期待）")
+    key = pl['species'] + (f"#{pl['letter']}" if pl.get('letter') else '')
+    if key in SD.PIDIV and not pl.get('hatched'):          # --legal: PKHeX で作った PID・個体値（6V ではない）
+        ok(d['pid'] == SD.PIDIV[key]['pid'] and d['ivs'] == SD.PIDIV[key]['ivs'], 'PKHeX で作った PID・個体値と違う')
+    else:
+        ok(d['ivs'] == want_iv, f"個体値 {d['ivs']}（6V、遅い種は素早さ 0 を期待）")
     ok(d['pid'] % 25 == SD.pick_nature(pl['species'], base['stats']), '性格が決まりと違う')
     if pl['species'] == 'SPECIES_UNOWN':
         ok(SD.unown_letter(d['pid']) == pl['letter'] and pl['sec'] == f"MAPSEC_{SD.unown_chamber(pl['letter'])}_CHAMBER",
@@ -86,7 +90,9 @@ def check_one(raw, pl, tid, sid, ot_name):
 def main():
     import gametext as T
     tid, sid, ot = 36768, 59891, T.encode('レッド', end=False)
-    batch = sys.argv[1] if len(sys.argv) > 1 else 'dex'
+    args = [x for x in sys.argv[1:] if not x.startswith('--')]
+    batch = args[0] if args else 'dex'
+    SD.use_legal_pidiv('--legal' in sys.argv)     # 2026-12-14 から: タマゴ以外は PKHeX で作った PID・個体値
     mons = SD.build_all(tid, sid, ot, batch=batch)
     bad = 0
     seen = set()

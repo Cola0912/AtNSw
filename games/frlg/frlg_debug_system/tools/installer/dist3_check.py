@@ -69,6 +69,7 @@ def check_one(raw, i, tid, sid, ot_name):
         pid, ivs = regen(i, idxor)
         ok(d['pid'] == pid and d['ivs'] == ivs, 'seed から作り直した PID・個体値と違う')
         ok(seed_ok(i), 'seed が配信の範囲の外')
+        ok(D.fixed_gender_ok(r['ot_gender'], i['seed']), '親の性別が seed と合わない（RandD3_0/1）')
     shiny = P.is_shiny(d['pid'], d['tid'], d['sid'])
     if r['shiny'] == 'Never':
         ok(not shiny, '色違いになっている（配信は色違いなし）')
@@ -85,7 +86,7 @@ def check_one(raw, i, tid, sid, ot_name):
         ok(d['met_location'] == (D.HATCH_RSE if r['version'] == 'R' else D.HATCH_FRLG), '孵した場所')
         ok(met_lv == 0 and P.exp_for(5, base['curve']) <= d['exp'] < P.exp_for(6, base['curve']), '孵化のレベル')
         ok(d['friendship'] == 120, 'なつき度')
-        want_ot = D.enc_jp(D.RUBY_TRAINER['name'], 7) if r['version'] == 'R' else ot_name.ljust(7, b'\xff')[:7]
+        want_ot = SD.jp_ot(D.enc_jp(D.RUBY_TRAINER['name'], 7) if r['version'] == 'R' else ot_name)
         ok(d['ot_name'] == want_ot, '親の名前（孵した人）')
         if r['version'] != 'R':
             ok((d['tid'], d['sid']) == (tid, sid), '孵した人の ID')
@@ -112,7 +113,7 @@ def check_one(raw, i, tid, sid, ot_name):
 def main():
     import gametext as T
     tid, sid, ot = 36768, 59891, T.encode('レッド', end=False)
-    res = D.build_all(tid, sid, ot)
+    res = (D.build_shiny_events if "--shiny" in sys.argv else D.build_all)(tid, sid, ot)
     bad = 0
     for raw, i in res:
         e = check_one(raw, i, tid, sid, ot)

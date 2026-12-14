@@ -37,7 +37,7 @@ def ace_install(io):
     io.press('B', 2.5, 'B', 2.0, gap=0.1)
     io.press('DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
     io.press('A', 2.5, gap=0.1)
-    io.press('DOWN', 'DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
+    io.press('UP', gap=0.4); time.sleep(0.4)        # スイッチをきる（殿堂入り後は 5 行。上へ回り込む。boot.ensure_resident と同じ）
     io.press('A', 2.5, gap=0.1)
     open_v2.simple(io, open_v2.LAUNCHER_FIRST)      # 「0000 70」。違えば押さずに止める
     io.pad.press('MINUS', ms=60); time.sleep(1.5)   # SELECT → launcher2

@@ -88,7 +88,7 @@ def quick(io, at=1, log=None):
     io.press('B', 2.5, 'B', 2.0, gap=0.1)                                 # メニューへ
     io.press('DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
     io.press('A', 2.5, gap=0.1)                                           # さようなら
-    io.press('DOWN', 'DOWN', 'DOWN', gap=0.4); time.sleep(0.4)
+    io.press('UP', gap=0.4); time.sleep(0.4)                              # 殿堂入り後は 5 行。上へ回り込んで いちばん下
     io.press('A', 2.5, gap=0.1)                                           # スイッチをきる
     simple(io, LAUNCHER_FIRST)                                            # 「0000 70」。違えば押さずに止める
     io.pad.press('MINUS', ms=60); time.sleep(1.5)

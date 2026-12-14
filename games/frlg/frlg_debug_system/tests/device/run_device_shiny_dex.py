@@ -43,15 +43,34 @@ def runs_of(items, addr_of):
     return out
 
 
+def rare3_mons(tid, sid, ot_name):
+    """data/rare3/（tools/installer/rare3.py --save の出力）を読む。親は架空の持ち主なので主人公とは比べない"""
+    d = GAME / 'data' / 'rare3'
+    lst = json.loads((d / 'list.json').read_text(encoding='utf-8'))['pokemon']
+    files = sorted(d.glob('*.pk3'))
+    assert len(files) == len(lst), 'rare3 の一覧とファイルの数が合わない'
+    out = []
+    for f, e in zip(files, lst):
+        raw = f.read_bytes()[:80]
+        sp = e['species'] if str(e['species']).startswith('SPECIES_') else f"SPECIES_{e['species']}"
+        out.append((raw, dict(species=sp, species_id=SD.P.decode(raw)['species'], comment=f"rare3: {e['section']} {e.get('comment') or ''}".strip())))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry', action='store_true')
     ap.add_argument('--batch', default='dex', help='dex / extra / dist1 / dist2 をカンマでつないでよい')
     ap.add_argument('--clear-old', action='store_true',
                     help='前に入れて残っている自分の個体（記録とハッシュが一致する物だけ）を 0 にする（2026-12-13 ユーザー「上書きして良い」）')
+    ap.add_argument('--home-only', action='store_true',
+                    help='HOME に送れる個体だけ（home_rules.reasons が空の物）を入れる（2026-12-13 ユーザー「送れない個体は飛ばして」）')
+    ap.add_argument('--fill', action='store_true', help='空きが足りなければ、並びの前から入るだけ入れて残りは次の回に回す')
     ap.add_argument('--redo', default='', help='上書きしてよい枠（箱:番号 をカンマ区切り。ユーザーが許した所だけ）')
+    ap.add_argument('--old6v', action='store_true', help='PKHeX で作った PID・個体値を使わず、前の 6V で組み立てる')
     a = ap.parse_args()
     assert not set(BOXES) & G.KEEP_OUT
+    SD.use_legal_pidiv(not a.old6v)      # 2026-12-14 ユーザー「作り直して書き直す」: タマゴ以外は PKHeX で合法になる PID・個体値
 
     import boot
     import box_ace
@@ -80,8 +99,15 @@ def main():
         for bt in a.batch.split(','):
             if bt in SD.BATCHES:
                 mons += SD.build_all(tid, sid, ot_name, batch=bt)
+            elif bt == 'rare3':
+                mons += rare3_mons(tid, sid, ot_name)
             else:
                 mons += dist3.build_batch(bt, tid, sid, ot_name)
+        if a.home_only:
+            import home_rules
+            n0 = len(mons)
+            mons = [m for m in mons if not home_rules.reasons(m[0])]
+            print(f'HOME に送れない {n0 - len(mons)} 匹を飛ばした', flush=True)
         print(f'{len(mons)} 匹を組み立てた', flush=True)
         by_hash = {fnv(raw): i for i, (raw, _) in enumerate(mons)}
         storage = int.from_bytes(h.dump(G.STORAGE_PTR, 4), 'little')
@@ -134,6 +160,10 @@ def main():
                           f"・ハッシュ {v:08X}）", flush=True)
         todo = [i for i in range(len(mons)) if i not in done]
         print(f'ボックス置き場 {storage:08X}／書ける枠 {len(free)}／入れ済み {len(done)}／これから {len(todo)}', flush=True)
+        if a.fill and len(free) < len(todo):
+            later = todo[len(free):]
+            todo = todo[:len(free)]
+            print(f'空きが足りないので {len(later)} 匹は次の回（先頭: {mons[later[0]][1].get("species")}）', flush=True)
         if len(free) < len(todo):
             raise SystemExit('空きが足りないので、何も書かない')
         plan = list(zip(free, todo))
