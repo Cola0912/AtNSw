@@ -60,7 +60,8 @@ function onMsg(m) {
     case "snapshot":
       S.frame = m.frame; S.battle = m.battle; S.logs = m.logs || []; S.inputs = m.inputs || [];
       if (m.ocr_state) S.ocrState = m.ocr_state;
-      Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped, obs: m.obs });
+      Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped, obs: m.obs,
+                         imgSrc: m.img_src });
       break;
     case "frame":
       S.frame = m.frame;
@@ -94,7 +95,8 @@ function onMsg(m) {
     case "stopped": S.stopped = m.stopped; break;
     case "ocr_state": S.ocrState = m.ocr_state; break;
     case "status":
-      Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped, obs: m.obs });
+      Object.assign(S, { link: m.link, age: m.age, records: m.records || {}, ocr: m.ocr || [], stopped: m.stopped, obs: m.obs,
+                         imgSrc: m.img_src });
       break;
   }
   dirty = true;
@@ -136,8 +138,12 @@ function drawOverlay() {
     banner.className = "stopped";
     banner.textContent = `停止: ${S.stopped.reason}（${hhmmss(S.stopped.t)}）`;
   } else if (stale) {
-    banner.className = "stale";
+    // 自動攻略のデータが来ていなくても、OBS のスクリーンショットから画面は出している（debug_server の obs_feed）。
+    // そのときは映像を隠さないよう、小さく短く出す
+    const obsLive = S.link !== "SERVER_DOWN" && S.imgSrc === "obs" && gbaT && Date.now() - gbaT < 3000;
+    banner.className = obsLive ? "stale obs" : "stale";
     banner.textContent = S.link === "SERVER_DOWN" ? "デバッグサーバーに接続できない"
+      : obsLive ? `OBS の映像（実時間）・自動進行のデータなし（最終 ${hhmmss(S.frame?.t)}）`
       : `${S.link}（最終更新 ${hhmmss(S.frame?.t)}${S.age != null ? "、" + Math.round(S.age) + " 秒前" : ""}）`;
   } else banner.className = "hidden";
   if (!f || mode === "normal") return;
@@ -200,6 +206,8 @@ function renderStatus() {
     ["M5Stack（ESP32）", padCell(st.pad)],
     ["OBS 接続", obsCell(S.obs)],
     ["映像", geom ? `${geom.capture_w}x${geom.capture_h}、カメラ ${esc(st.camera ?? "?")}` : UNK],
+    ["GBA 画面の出どころ", S.imgSrc === "obs" ? "OBS のスクリーンショット（自動進行の画像なし）"
+      : S.imgSrc === "runner" ? "自動進行（認識の入力）" : "—"],
     ["認識の回数", fps ? `${fps.toFixed(1)} 回/秒` : "—"],
     ["入力遅延", latencyCell(f.perf && f.perf.latency)],
     ["マップ", esc((f.pos && f.pos[0]) || "—")],

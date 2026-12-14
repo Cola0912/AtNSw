@@ -9,6 +9,9 @@
 - 受信が途絶えたら STALE（2秒）/ DISCONNECTED（10秒）として配る。最後の状態と停止理由は残すが、
   最終更新時刻と経過秒を付け、今の状態としては扱わない。最後の状態は logs/debug_last.json にも残す（再起動後も表示）。
 - 手持ち・努力値・ボールは記録ファイル（party.json / ev_tally.json）を 1 秒ごとに読む（自動攻略に手を入れずに済む）。
+- 自動攻略から GBA 画面が 2 秒来ないときは、OBS WebSocket のスクリーンショット（GetSourceScreenshot。読むだけ）で
+  映像キャプチャを取り、GBA 画面を切り出して配る（既定 5 回/秒、見ているブラウザーがあるときだけ）。
+  仮想カメラも COM4 も開かないので、実機を動かすプロセスの邪魔をしない。--obs-hz 0 で止める。
 """
 import argparse
 import asyncio
@@ -41,6 +44,9 @@ class Hub:
         self.frame = None            # 最後の frame（gba_jpeg は別に持つ）
         self.gba_jpeg = None
         self.gba_t = 0.0
+        self.img_src = None          # いまの GBA 画面の出どころ: "runner"（自動攻略）/ "obs"（OBS のスクリーンショット）
+        self.runner_img_t = 0.0      # 自動攻略から最後に画像が来た時刻
+        self.img_wanted_t = 0.0      # /gba.jpg を最後に取りに来た時刻（映像を見ている人がいるか）
         self.battle = {}             # 段階（move / stay / switch）ごとの最後の判断
         self.stopped = None
         self.logs = deque(maxlen=200)
@@ -67,6 +73,7 @@ class Hub:
             jpg = m.pop("gba_jpeg", None)
             if jpg:
                 self.gba_jpeg, self.gba_t = jpg, m.get("t", time.time())
+                self.runner_img_t, self.img_src = time.time(), "runner"
             self.frame = m
             if self.stopped and m.get("state", {}).get("system") != "STOPPED":
                 self.stopped = None      # 起動し直した
@@ -75,6 +82,7 @@ class Hub:
             jpg = m.get("gba_jpeg")
             if jpg:
                 self.gba_jpeg, self.gba_t = jpg, m.get("t", time.time())
+                self.runner_img_t, self.img_src = time.time(), "runner"
                 self.push_image()
         elif t == "log":
             if self.logs and self.logs[-1]["text"] == m["text"] and self.logs[-1]["cat"] == m["cat"]:
@@ -141,7 +149,8 @@ class Hub:
         link, age = self.link()
         return {"type": "status", "t": time.time(), "link": link, "age": age, "rx": self.rx,
                 "last_rx": self.last_rx, "stopped": self.stopped, "records": self.records,
-                "ocr": list(self.ocr), "clients": len(self.clients), "obs": self.obs}
+                "ocr": list(self.ocr), "clients": len(self.clients), "obs": self.obs,
+                "img_src": self.img_src, "img_t": self.gba_t or None}
 
     def snapshot(self):
         return {"type": "snapshot", "frame": self.frame, "battle": self.battle, "logs": list(self.logs)[-30:],
@@ -285,6 +294,80 @@ async def obs_poll(hub):
         await asyncio.sleep(OBS_POLL_S)
 
 
+RUNNER_FRESH_S = 2.0        # 自動攻略の画像がこれより新しければ、OBS からは取らない
+
+
+async def obs_feed(hub, hz, source=None):
+    """自動攻略から画像が来ていない間、OBS の映像キャプチャを OBS WebSocket のスクリーンショットで取り、
+    GBA 画面（240x160）を切り出して配る。OBS のシーン・ソース・設定は変えない（GetSourceScreenshot は読むだけ）。
+    仮想カメラ・COM4 には触らないので、実機を動かすプロセスがカメラを開くのを邪魔しない。"""
+    import base64
+    import cv2
+    import numpy as np
+    from recognition.localize import to_gba
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from obs_setup import OBS
+
+    def convert(data):
+        raw = base64.b64decode(data.split(",", 1)[-1])
+        im = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+        if im is None:
+            return None
+        ok, enc = cv2.imencode(".jpg", to_gba(im), [cv2.IMWRITE_JPEG_QUALITY, 90])
+        return base64.b64encode(enc.tobytes()).decode() if ok else None
+
+    loop = asyncio.get_running_loop()
+    period = 1.0 / hz
+    obs, src, idle_since, fails = None, source, None, 0
+    while True:
+        t0 = time.monotonic()
+        now = time.time()
+        wanted = bool(hub.img_clients) or now - hub.img_wanted_t < 5.0
+        runner_fresh = now - hub.runner_img_t < RUNNER_FRESH_S
+        if not wanted or runner_fresh:
+            # 見ている人がいない・自動攻略が送っている。しばらく使わなければ接続も閉じる
+            idle_since = idle_since or now
+            if obs is not None and now - idle_since > 30.0:
+                try:
+                    await obs.ws.close()
+                except Exception:
+                    pass
+                obs = None
+            await asyncio.sleep(0.25)
+            continue
+        idle_since = None
+        try:
+            if obs is None:
+                obs = await asyncio.wait_for(OBS.connect(), 5.0)
+            if not src:
+                lst = (await asyncio.wait_for(obs.req("GetInputList", {"inputKind": "dshow_input"}), 3.0)).get("inputs", [])
+                if not lst:
+                    raise RuntimeError("OBS に映像キャプチャデバイス（dshow_input）が無い")
+                src = lst[0]["inputName"]
+            r = await asyncio.wait_for(obs.req("GetSourceScreenshot", {
+                "sourceName": src, "imageFormat": "jpg", "imageWidth": 960, "imageHeight": 540,
+                "imageCompressionQuality": 90}), 3.0)
+            jpg = await loop.run_in_executor(None, convert, r.get("imageData", ""))
+            if jpg and time.time() - hub.runner_img_t >= RUNNER_FRESH_S:
+                hub.gba_jpeg, hub.gba_t, hub.img_src = jpg, time.time(), "obs"
+                hub.push_image()
+            fails = 0
+        except Exception as e:
+            fails += 1
+            if fails in (1, 10) or fails % 100 == 0:
+                msg = type(e).__name__ if isinstance(e, asyncio.TimeoutError) else f"{type(e).__name__}: {str(e)[:120]}"
+                print(f"OBS の映像を取れない（{fails} 回目）: {msg}", flush=True)
+            if obs is not None:
+                try:
+                    await obs.ws.close()
+                except Exception:
+                    pass
+            obs, src = None, source
+            await asyncio.sleep(min(10.0, 1.0 * fails))
+            continue
+        await asyncio.sleep(max(0.0, period - (time.monotonic() - t0)))
+
+
 TOKEN_PATH = DATA / "debug_ui_token.txt"      # data/ は公開リポジトリに入らない
 LOOPBACK = ("127.0.0.1", "::1")
 AUTH = web.RequestKey("auth", bool)          # この接続は合言葉を確かめたか（この PC は常に真）
@@ -372,6 +455,7 @@ def make_app(hub, token=None):
 
     async def gba(_):
         import base64
+        hub.img_wanted_t = time.time()
         if not hub.gba_jpeg:
             raise web.HTTPNotFound()
         return web.Response(body=base64.b64decode(hub.gba_jpeg), content_type="image/jpeg",
@@ -604,7 +688,7 @@ def make_app(hub, token=None):
     return app
 
 
-async def main_async(port, udp_port, lan=False):
+async def main_async(port, udp_port, lan=False, obs_hz=5.0, obs_source=None):
     hub = Hub()
     loop = asyncio.get_running_loop()
     await loop.create_datagram_endpoint(lambda: UDP(hub), local_addr=("127.0.0.1", udp_port))
@@ -617,6 +701,9 @@ async def main_async(port, udp_port, lan=False):
         print(f"ほかの機器から: http://<この PC の IP>:{port}/ （合言葉なしは見るだけの制限モード。"
               f"操作もするなら ?k=合言葉 か画面の入力欄で。合言葉は {TOKEN_PATH}）", flush=True)
     asyncio.ensure_future(obs_poll(hub))
+    if obs_hz > 0:
+        asyncio.ensure_future(obs_feed(hub, obs_hz, obs_source))
+        print(f"自動攻略から画像が来ない間は、OBS のスクリーンショットから GBA 画面を配る（{obs_hz:g} 回/秒）", flush=True)
     await ticker(hub)
 
 
@@ -626,9 +713,12 @@ def main():
     ap.add_argument("--udp", type=int, default=47811)
     ap.add_argument("--lan", action="store_true",
                     help="スマホ・別の PC からも見られるようにする（0.0.0.0 で待つ。この PC 以外は合言葉が要る）")
+    ap.add_argument("--obs-hz", type=float, default=5.0,
+                    help="自動攻略から画像が来ない間、OBS のスクリーンショットで画面を取る回数/秒（0 で取らない）")
+    ap.add_argument("--obs-source", default=None, help="OBS の映像キャプチャの名前（既定: 最初の dshow_input）")
     a = ap.parse_args()
     try:
-        asyncio.run(main_async(a.port, a.udp, a.lan))
+        asyncio.run(main_async(a.port, a.udp, a.lan, a.obs_hz, a.obs_source))
     except KeyboardInterrupt:
         pass
 

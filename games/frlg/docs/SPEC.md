@@ -448,6 +448,7 @@ runner ──UDP 127.0.0.1:47811（JSON、ノンブロッキング）──▶ s
 ```
 - 送る側は `src/telemetry/client.py`（`Telemetry`。送れなくても動きは変わらない。`--no-telemetry` で止める）。`tm.set`（状態）・`tm.input`（入力）・`tm.battle`（戦闘の判断）・`tm.log`・GBA 画像（最大 5Hz）。
 - `debug_server.py`（aiohttp）: 既定は 127.0.0.1:47812。`--lan` で LAN からも見られ、合言葉（`data/debug_ui_token.txt`）付きの機器だけ停止・再開ができる（Cookie 30 日・HttpOnly・SameSite=Strict、5 回間違えると 5 分受け付けない）。ほかのサイトのページからの操作は拒否（`Origin` と `X-FRLG` を確かめる）。
+- 自動進行から GBA 画面が 2 秒来ない間は、OBS WebSocket の `GetSourceScreenshot`（読むだけ）で映像キャプチャを取り、GBA 画面を切り出して配る（`obs_feed`、既定 5 回/秒、見ている人がいるときだけ、`--obs-hz 0` で止める）。カメラ・COM4 は開かない。常駐は `scripts/view_server.ps1 start|stop|status`（落ちたら起動し直す）。
 - 受信が途絶えたら STALE（2 秒）/ DISCONNECTED（10 秒）。最後の状態を `logs/debug_last.json` に残す。
 - 記録ファイル（`party.json`・`ev_tally.json`・`ocr_stream.jsonl` など）を 1 秒ごとに読んで表示する。
 - 主な口: `/api/control`（状態）、`/api/control/{stop|cancel|resume}`（停止予約・取り消し・再開。ボタン入力の口は無い）、`/map/{mid}.png`・`/mapmeta/{mid}`（ミニマップ・人・道具・回復地点）、`/gba.jpg`、`/api/stops`、`/ui/party.png`・`/ui/icon/{species}.png`（ゲームの画像から描き、保存しない）。

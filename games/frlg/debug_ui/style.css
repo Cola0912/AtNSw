@@ -167,6 +167,8 @@ body.phone section { display: block !important; overflow: visible; }
 body.phone #detailBox, body.phone #pInput { display: none !important; }
 body.phone #game { aspect-ratio: 3 / 2; width: 100% !important; order: -1; border-radius: 6px; overflow: hidden; }
 body.phone #banner { font-size: 15px; left: 6px; top: 6px; right: 6px; padding: 6px 10px; }
+#banner.obs { font-size: 16px; padding: 4px 10px; opacity: 0.85; }
+body.phone #banner.obs { font-size: 10px; right: auto; top: 3px; left: 3px; padding: 2px 6px; }
 body.phone #pStatus { order: 0; } body.phone #pProgress { order: 1; }
 body.phone #progress { grid-template-columns: 1fr 1fr; } body.phone #pParty { order: 2; } body.phone #pBattle { order: 3; }
 body.phone #pLog { order: 4; } body.phone #pNav { order: 5; } body.phone #pScreen { order: 6; }
