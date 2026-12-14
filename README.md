@@ -40,7 +40,7 @@ Nintendo Switch のゲームを、PC から自動で遊ぶための個人のリ�
 - `games/frlg/sources/pokefirered` … [pret/pokefirered](https://github.com/pret/pokefirered)（ファイアレッドを分解して作り直したソース。公式のソースではない）
 - `games/champions/vendor/{damage-calc,pokeapi,pokemon-showdown}` … smogon・PokeAPI のリポジトリ
 
-取り込むとき: `git clone --recurse-submodules https://github.com/Cola0912/AutoNSW` （後からなら `git submodule update --init`）
+取り込むとき: `git clone --recurse-submodules https://github.com/Cola0912/AtNSw` （後からなら `git submodule update --init`）
 
 ## 環境を作る（ほかの PC で再現する）
 
@@ -49,7 +49,7 @@ Windows 11 で確かめている。コマンドは PowerShell で、リポジト
 1. 取り込む（外部のリポジトリはサブモジュール）
 
    ```powershell
-   git clone --recurse-submodules https://github.com/Cola0912/AutoNSW
+   git clone --recurse-submodules https://github.com/Cola0912/AtNSw
    ```
 
 2. Python 3.12 の依存を入れる（版は `requirements.txt` に固定）
