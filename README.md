@@ -98,3 +98,13 @@ Windows 11 で確かめている。コマンドは PowerShell で、リポジト
 - COM4 とカメラは同時に1つのプログラムしか使えない。FRLG とチャンピオンズで使うときは、使い始めと終わりを `作業記録.md` に書く
 - Switch 本体の設定（画面の明るさなど）は変えない
 - ファイアレッドでは許可なくレポート（セーブ）を書かない
+
+## ライセンス
+
+このリポジトリのコードと文書は [MIT ライセンス](LICENSE)。ただし次は元のライセンスに従う。
+
+- `firmware/m5stack-pabb2/third_party/pa_arduino_source/` … Pokémon Automation（Arduino-Source）の一部。MIT（[LICENSE](firmware/m5stack-pabb2/third_party/pa_arduino_source/LICENSE)）
+- サブモジュール（`games/frlg/sources/pokefirered`、`games/champions/vendor/*`）… それぞれのリポジトリのライセンス。中身はこのリポジトリに含まない
+- `games/champions/data/`・`games/champions/runs/` の対戦のデータ・記録 … Pokémon Showdown のデータ（MIT）と公開リプレイから取った物
+
+ポケモンの名前・ゲームの仕組みなどの権利は任天堂・株式会社ポケモン・ゲームフリーク・クリーチャーズにある。
